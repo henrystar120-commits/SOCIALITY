@@ -1,0 +1,8 @@
+{
+    "appId":  "com.sociality.app",
+    "appName":  "SOCIALITY",
+    "webDir":  "out",
+    "android":  {
+                    "backgroundColor":  "#10141c"
+                }
+}

@@ -1,69 +1,3380 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useMemo, useRef, useState } from "react";
+
+const STORAGE_KEY = "sociality-the-new-universe-v1";
+const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
+const avatarUrl = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=160&h=160&q=85`;
+
+const people = {
+  maya: { id: "maya", name: "Maya", handle: "@maya.r", avatar: avatarUrl("photo-1534528741775-53994a69daeb"), online: true, verified: true },
+  noah: { id: "noah", name: "Noah", handle: "@noah.frames", avatar: avatarUrl("photo-1500648767791-00dcc994a43e"), online: true },
+  lina: { id: "lina", name: "Lina", handle: "@lina.jpg", avatar: avatarUrl("photo-1524504388940-b1c1722653e1"), online: false },
+  adam: { id: "adam", name: "Adam", handle: "@adam.wav", avatar: avatarUrl("photo-1506794778202-cad84cf45f1d"), online: true },
+  sara: { id: "sara", name: "Sarah", handle: "@sarahcreates", avatar: avatarUrl("photo-1531123897727-8f129e1688ce"), online: false },
+  ethan: { id: "ethan", name: "Ethan", handle: "@ethan.jpg", avatar: avatarUrl("photo-1507003211169-0a1dd7228f2d"), online: false },
+  ines: { id: "ines", name: "Inès", handle: "@ines.studio", avatar: avatarUrl("photo-1531123897727-8f129e1688ce"), online: true },
+};
+
+const currentUser = {
+  id: "me",
+  name: "Toi",
+  handle: "@toi",
+  nickname: "",
+  avatar: avatarUrl("photo-1534528741775-53994a69daeb"),
+  bio: "Je partage mes découvertes, mes projets et les moments qui comptent.",
+};
+
+const demoProfileGraph = {
+  me: { followers: ["sara", "ethan", "ines"], following: [] },
+  maya: { followers: ["noah", "sara"], following: ["noah", "sara"] },
+  noah: { followers: ["maya", "adam"], following: ["maya", "adam"] },
+  lina: { followers: ["ines"], following: ["sara"] },
+  adam: { followers: ["noah"], following: ["maya"] },
+  sara: { followers: ["maya"], following: ["ethan"] },
+  ethan: { followers: ["lina"], following: ["noah"] },
+  ines: { followers: ["sara"], following: ["maya"] },
+};
+
+const categories = ["Tout", "Lifestyle", "Créativité", "Technologie", "Gaming", "Sport", "Musique", "Voyage"];
+
+const initialStories = [
+  { id: "story-maya", ...people.maya, text: "Petit moment au soleil ☀️", seen: false, createdAt: Date.now() - 1000 * 60 * 8 },
+  { id: "story-noah", ...people.noah, text: "Une balade en ville 📸", seen: false, createdAt: Date.now() - 1000 * 60 * 18 },
+  { id: "story-lina", ...people.lina, text: "Mood du jour ✨", seen: false, createdAt: Date.now() - 1000 * 60 * 34 },
+  { id: "story-adam", ...people.adam, text: "On avance.", seen: true, createdAt: Date.now() - 1000 * 60 * 55 },
+  { id: "story-sara", ...people.sara, text: "Nouveau projet en cours.", seen: false, createdAt: Date.now() - 1000 * 60 * 72 },
+];
+
+const initialPosts = [
+  {
+    id: 101, author: people.maya, category: "Lifestyle", time: "Il y a 12 min", createdAt: Date.now() - 1000 * 60 * 12,
+    text: "Un peu de soleil, un bon café et du temps pour soi. C'est tout ce qu'il fallait aujourd'hui. ☀️",
+    image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1200&q=85", likes: 248, comments: 18, tags: ["lifestyle", "slowday"],
+  },
+  {
+    id: 102, author: people.noah, category: "Créativité", time: "Il y a 38 min", createdAt: Date.now() - 1000 * 60 * 38,
+    text: "Quelques images de ma dernière balade. J'aime ces moments où la ville ralentit. 📸",
+    image: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=85", likes: 391, comments: 32, tags: ["photographie", "citylife"],
+  },
+  {
+    id: 103, author: people.lina, category: "Voyage", time: "Il y a 1 h", createdAt: Date.now() - 1000 * 60 * 65,
+    text: "Collectionner les endroits qui donnent envie de rester un peu plus longtemps. 💜",
+    image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=85", likes: 176, comments: 11, tags: ["voyage", "nature"],
+  },
+  {
+    id: 104, author: people.adam, category: "Gaming", time: "Il y a 2 h", createdAt: Date.now() - 1000 * 60 * 130,
+    text: "Setup presque terminé. La prochaine étape : partager le projet et les coulisses. 🎮",
+    image: "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1200&q=85", likes: 94, comments: 9, tags: ["gaming", "setup"],
+  },
+];
+
+const conversations = [people.maya, people.noah, people.lina, people.adam, people.sara, { id: "studio-team", name: "Studio créatif", handle: "Groupe · 4 membres", avatar: avatarUrl("photo-1524758631624-e2822e304c36"), online: true, group: true, memberIds: ["me", "sara", "noah", "maya"], members: 4, description: "Un espace pour préparer et partager des idées créatives.", visibility: "Privé" }];
+
+const initialNotes = [
+  { id: "note-maya", personId: "maya", text: "En route ✈️", createdAt: Date.now() - 1000 * 60 * 20 },
+  { id: "note-noah", personId: "noah", text: "Focus 🎧", createdAt: Date.now() - 1000 * 60 * 35 },
+  { id: "note-adam", personId: "adam", text: "Game ?", createdAt: Date.now() - 1000 * 60 * 50 },
+  { id: "note-ines", personId: "ines", text: "Hello ✨", createdAt: Date.now() - 1000 * 60 * 70 },
+  { id: "note-sara", personId: "sara", text: "Création 🎨", createdAt: Date.now() - 1000 * 60 * 95 },
+];
+
+const initialMessages = {
+  maya: [
+    { id: "m1", from: "them", text: "Coucou ! Tu as vu les nouvelles photos ?", time: "14:32" },
+    { id: "m2", from: "me", text: "Oui, elles sont superbes ! ✨", time: "14:34", read: true },
+  ],
+  noah: [{ id: "n1", from: "them", text: "On se capte bientôt pour le projet ?", time: "13:58" }],
+  lina: [{ id: "l1", from: "them", text: "Merci pour ton retour 💜", time: "Hier" }],
+  adam: [{ id: "a1", from: "them", text: "Tu joues ce soir ?", time: "Hier" }],
+  sara: [{ id: "s1", from: "them", text: "J'ai une idée à te montrer !", time: "Lun." }],
+  "studio-team": [{ id: "g1", from: "them", sender: "Sarah", text: "J'ai ajouté les premières inspirations au dossier.", time: "12:20" }],
+};
+
+const starterReels = [
+  { id: "r1", author: people.maya, title: "Golden hour ✨", description: "Quelques secondes de lumière dorée pour ralentir un peu.", audio: "Son original · maya.r", views: "12,4 k", likes: "2 840", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1200&q=88", category: "Lifestyle" },
+  { id: "r2", author: people.noah, title: "City moments", description: "La ville a son propre rythme. Tu préfères le matin ou la nuit ?", audio: "City lights · noah.frames", views: "8,2 k", likes: "1 920", image: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=88", category: "Créativité" },
+  { id: "r3", author: people.adam, title: "Game night", description: "Setup prêt. Quelle est ta prochaine partie ? 🎮", audio: "Original sound · adam.wav", views: "5,7 k", likes: "980", image: "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1200&q=88", category: "Gaming" },
+  { id: "r4", author: people.lina, title: "Slow days", description: "Un endroit calme, loin du bruit. 💜", audio: "Soft ambient · lina.jpg", views: "3,1 k", likes: "745", image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=1200&q=88", category: "Voyage" },
+  { id: "r5", author: people.sara, title: "Creative flow", description: "Les coulisses d'une journée de création.", audio: "Studio loop · sarahcreates", views: "2,8 k", likes: "612", image: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=88", category: "Créativité" },
+  { id: "r6", author: people.ethan, title: "Weekend mood", description: "Les petits moments font les meilleurs souvenirs.", audio: "Weekend edit · ethan.jpg", views: "1,9 k", likes: "431", image: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=88", category: "Lifestyle" },
+  { id: "r7", author: people.adam, title: "Football · entraînement technique", description: "Travail, répétition et plaisir du jeu. ⚽", audio: "Matchday rhythm · adam.wav", views: "Nouveau", likes: "128", image: "https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1200&q=88", category: "Sport" },
+];
+
+const iconPaths = {
+  home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>,
+  search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
+  explore: <><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4 5.4-2.2Z"/></>,
+  play: <path d="m9 6 10 6-10 6V6Z"/>,
+  message: <><path d="M21 11.5a8.4 8.4 0 0 1-8.8 8.4 9.5 9.5 0 0 1-4-.9L3 20l1.2-4.4a8 8 0 0 1-.9-3.8A8.4 8.4 0 0 1 12 3.5a8.4 8.4 0 0 1 9 8Z"/></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></>,
+  bookmark: <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z"/>,
+  plus: <><path d="M12 5v14M5 12h14"/></>,
+  heart: <path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z"/>,
+  comment: <path d="M20 11.5a7.5 7.5 0 0 1-7.8 7.5 8.5 8.5 0 0 1-3.6-.8L4 20l1.1-4a7.2 7.2 0 0 1-.8-3.5A7.5 7.5 0 0 1 12 5a7.5 7.5 0 0 1 8 6.5Z"/>,
+  share: <><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></>,
+  image: <><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></>,
+  video: <><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></>,
+  send: <><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></>,
+  more: <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
+  close: <path d="m6 6 12 12M18 6 6 18"/>,
+  crown: <><path d="m3 8 4.3 3.2L12 5l4.7 6.2L21 8l-2 11H5L3 8Z"/><path d="M5 22h14"/><path d="m18.5 3 .3 1.1L20 4.5l-1.2.4-.3 1.1-.4-1.1-1.1-.4 1.1-.4.4-1.1Z"/></>,
+  users: <><path d="M16 20v-1.5a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4V20"/><circle cx="10" cy="7" r="3.5"/><path d="M20 20v-1.5a4 4 0 0 0-3-3.9M16 3.7a3.5 3.5 0 0 1 0 6.7"/></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
+  user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
+  check: <path d="m5 12 4 4L19 6"/>,
+  hash: <><path d="M5 9h14M4 15h14M10 3 8 21M16 3l-2 18"/></>,
+  spark: <><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></>,
+  arrow: <><path d="M5 12h14M13 6l6 6-6 6"/></>,
+  chevronDown: <path d="m6 9 6 6 6-6"/>,
+  chart: <><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 5-7"/></>,
+  back: <><path d="m15 18-6-6 6-6"/></>,
+  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></>,
+  moon: <path d="M20.8 14.2A8.7 8.7 0 0 1 9.8 3.2 9 9 0 1 0 20.8 14.2Z"/>,
+  monitor: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></>,
+  edit: <><path d="m12 20 9-9-4-4-9 9-1 5 5-1Z"/><path d="m14 6 4 4"/></>,
+  smile: <><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></>,
+  settings: <><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z" transform="translate(-1 -1) scale(1.08)"/></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"/></>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></>,
+  shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
+  link: <><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></>,
+  phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.35 1.9.68 2.8a2 2 0 0 1-.45 2.11L8.07 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.84.56 2.8.68A2 2 0 0 1 22 16.92Z"/>,
+  videoCamera: <><rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/></>,
+  pin: <><path d="m16 3 5 5-4 1-4 4-1 5-2-2-5 5-2-2 5-5-2-2 5-1 4-4 1-4Z"/></>,
+  archive: <><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M9 13h6"/></>,
+  info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></>,
+  crop: <><path d="M6 3v12a3 3 0 0 0 3 3h12M18 21V9a3 3 0 0 0-3-3H3"/></>,
+  music: <><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></>,
+  sliders: <><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M2 14h4M10 8h4M18 16h4"/></>,
+  type: <><path d="M4 6V4h16v2M12 4v16M8 20h8"/></>,
+  wand: <><path d="m15 4 5 5M4 20l11-11M6 4v3M4.5 5.5h3M19 15v4M17 17h4"/></>,
+  members: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1"/></>,
+  align: <><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></>,
+  volume: <><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11"/></>,
+  layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
+};
+
+function Icon({ name, size = 20, className = "" }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">{iconPaths[name] || iconPaths.grid}</svg>;
+}
+
+function Avatar({ person, size = "h-10 w-10", ring = false, online = false }) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <span className={`relative block shrink-0 ${size} ${ring ? "rounded-full bg-gradient-to-tr from-violet-500 via-fuchsia-500 to-amber-300 p-[2px]" : ""}`}>
+      <img src={person?.avatar || currentUser.avatar} alt={person?.name || "Profil"} className={`h-full w-full rounded-full object-cover ${ring ? "border-2 border-white" : ""}`} />
+      {online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />}
+    </span>
+  );
+}
+
+function BrandMark() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[13px] bg-[#211b32] text-white shadow-[0_5px_14px_rgba(45,33,75,.16)]"><img src="/sociality-mark.png" alt="" className="h-[22px] w-[29px] object-contain"/><svg className="absolute right-[5px] top-[4px] h-[8px] w-[8px]" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.2 9.8 22.5 12l-8.3 2.2L12 22.5l-2.2-8.3L1.5 12l8.3-2.2L12 1.5Z" fill="white"/></svg></span>
+      <span className="flex flex-col items-start leading-none"><span className="text-[20px] font-black tracking-[-1.1px] text-[#f0f2f7]">SOCIALITY</span><span className="mt-1 text-[7px] font-extrabold tracking-[.25em] text-[#8893a5]">YOUR UNIVERSE</span></span>
     </div>
   );
+}
+
+function SectionTitle({ eyebrow, title, subtitle, action }) {
+  return (
+    <div className="mb-5 flex items-end justify-between gap-4">
+      <div><p className="mb-1 text-[10px] font-extrabold uppercase tracking-[.18em] text-[#9daabc]">{eyebrow}</p><h1 className="text-[26px] font-black tracking-[-1.2px] text-[#f0f2f7] sm:text-[30px]">{title}<span className="text-[#a78bfa]">.</span></h1>{subtitle && <p className="mt-1 text-sm text-[#a1adbf]">{subtitle}</p>}</div>
+      {action}
+    </div>
+  );
+}
+
+function formatCount(value) {
+  if (value >= 1000) return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(".", ",")} k`;
+  return String(value);
+}
+
+const SOCIALITY_MEDIA_DB = "sociality-local-media-v1";
+function openSocialityMediaDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB indisponible"));
+    const request = indexedDB.open(SOCIALITY_MEDIA_DB, 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("assets")) request.result.createObjectStore("assets"); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Ouverture du stockage média impossible"));
+  });
+}
+async function saveSocialityMedia(file) {
+  const db = await openSocialityMediaDb();
+  const key = `media-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction("assets", "readwrite");
+    transaction.objectStore("assets").put(file, key);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error("Enregistrement média impossible"));
+  });
+  db.close();
+  return key;
+}
+async function restoreSocialityMedia(key) {
+  if (!key) return "";
+  const db = await openSocialityMediaDb();
+  const blob = await new Promise((resolve, reject) => {
+    const request = db.transaction("assets", "readonly").objectStore("assets").get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error("Lecture média impossible"));
+  });
+  db.close();
+  return blob ? URL.createObjectURL(blob) : "";
+}
+
+function cleanLocalSnapshot(value) {
+  if (value === null || value === undefined) return value;
+  if (typeof Blob !== "undefined" && value instanceof Blob) return undefined;
+  if (Array.isArray(value)) return value.map(cleanLocalSnapshot);
+  if (typeof value === "object") {
+    const result = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "file" || key === "blob") continue;
+      const cleaned = cleanLocalSnapshot(entry);
+      if (cleaned !== undefined) result[key] = cleaned;
+    }
+    return result;
+  }
+  if (typeof value === "string" && value.startsWith("blob:")) return "";
+  return value;
+}
+
+async function restoreLocalMediaField(record, field, keyField = "mediaKey") {
+  if (!record || typeof record !== "object") return record;
+  if (record[keyField] && (!record[field] || (typeof record[field] === "string" && record[field].startsWith("blob:")))) {
+    try { return { ...record, [field]: await restoreSocialityMedia(record[keyField]) }; }
+    catch (error) { console.warn("Média local introuvable", record[keyField], error); return { ...record, [field]: "" }; }
+  }
+  return record;
+}
+
+async function restoreLocalMediaList(items, field = "url") {
+  if (!Array.isArray(items)) return [];
+  return Promise.all(items.map((item) => restoreLocalMediaField(item, field)));
+}
+
+function getHexLuminance(hex) {
+  const clean = String(hex || "#ffffff").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((part) => part + part).join("") : clean;
+  const number = parseInt(full.slice(0, 6), 16);
+  const channels = [(number >> 16) & 255, (number >> 8) & 255, number & 255].map((value) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) * 255;
+}
+
+async function inspectWallpaperFile(file) {
+  const objectUrl = URL.createObjectURL(file);
+  let source = null;
+  try {
+    if (file.type.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.src = objectUrl;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(new Error("Cette vidéo ne peut pas être lue."));
+      });
+      if (!Number.isFinite(video.duration) || video.duration > 20) {
+        throw new Error("Choisis une vidéo courte de 20 secondes maximum.");
+      }
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error("Impossible de lire l'aperçu de cette vidéo."));
+      });
+      if (video.duration > 0.5) {
+        video.currentTime = Math.min(0.5, video.duration / 3);
+        await new Promise((resolve) => { video.onseeked = resolve; setTimeout(resolve, 700); });
+      }
+      source = video;
+    } else {
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+      source = image;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 36;
+    canvas.height = 36;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return "light";
+    context.drawImage(source, 0, 0, 36, 36);
+    const pixels = context.getImageData(0, 0, 36, 36).data;
+    let total = 0;
+    let count = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] < 40) continue;
+      total += 0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2];
+      count += 1;
+    }
+    return count && total / count < 128 ? "dark" : "light";
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function AlgoFace({ expression = "idle", color = "#a78bfa", enabled = true, motion = "normal", tone = "dark", className = "" }) {
+  const safeExpression = ["idle", "neutral", "morning", "evening", "sleep", "happy", "writing", "thinking", "speaking", "satisfied", "confused"].includes(expression) ? expression : "idle";
+  const faceColor = enabled ? color : "#b8b8c2";
+  return (
+    <span className={`algo-face algo-face--${safeExpression} ${className}`} data-motion={motion} data-tone={tone} style={{ "--algo-face-color": faceColor }} aria-hidden="true">
+      <span className="algo-face-shine"/>
+      <span className="algo-face-eyes">
+        <i className="algo-face-eye"><b/></i>
+        <i className="algo-face-eye"><b/></i>
+      </span>
+      <span className="algo-face-cheeks"><i/><i/></span>
+      <span className="algo-face-mouth"/>
+      <span className="algo-face-sparkle">✦</span>
+    </span>
+  );
+}
+
+/* ALGO V18 — local response-pattern composer.
+   10 intent families × 10 openers × 10 core phrasings × 10 helpful details × 5 closings
+   = 50,000 potential French response combinations. These are local rule-based patterns,
+   not 50,000 manually authored facts and not a remote generative AI model. */
+const ALGO_PATTERN_BANK = {
+  openers: [
+    "Bien sûr", "Avec plaisir", "D'accord", "Je vois", "Très bien", "On regarde ça ensemble", "Pas de souci", "Bonne question", "Allons-y", "Je suis prêt à t'aider"
+  ],
+  closings: [
+    "Tu peux revenir vers moi pour la suite.",
+    "On peut continuer tranquillement, une étape après l'autre.",
+    "Commence par le point le plus important et on part de là.",
+    "On adapte la suite à ton objectif et à ton rythme.",
+    "Tu peux me donner ton prochain objectif."
+  ],
+  families: {
+    greeting: {
+      match: /^(salut|slt|bonjour|bonsoir|coucou|yo|hey|hello|bjr|bon matin)(\b|[!,. ]|$)/,
+      cores: ["Content de te retrouver ici.", "Je suis disponible pour discuter et t'aider.", "On peut commencer par ce qui te passe par la tête.", "Bienvenue dans ton espace SOCIALITY.", "Je suis prêt à explorer une idée avec toi.", "Tu peux me parler simplement, sans formule particulière.", "On reprend quand tu veux, à ton rythme.", "Je suis là pour tes questions et tes projets.", "On peut parler de cours, de création ou de SOCIALITY.", "Une nouvelle discussion, c'est un bon point de départ."],
+      details: ["Je peux aussi t'aider à organiser une tâche ou clarifier une idée.", "Tu peux écrire une phrase courte ou détailler ton besoin.", "Je connais les commandes locales de SOCIALITY et leurs limites.", "On peut aborder un sujet pratique ou juste échanger quelques messages.", "Je peux t'aider à transformer une idée en petites étapes.", "Les réponses restent simples et adaptées à ta question.", "Tu peux me demander une explication avec un exemple.", "Tu peux aussi me demander de retrouver une fonction de l'application.", "Pas besoin de tout préparer avant de commencer.", "Une seule question suffit pour lancer la discussion."]
+    },
+    thanks: {
+      match: /(merci|thanks|je te remercie|c'est gentil|super merci|parfait merci)/,
+      cores: ["Avec plaisir, c'est exactement le genre de coup de main que je peux apporter.", "Ravi que cette réponse t'ait été utile.", "Pas de quoi : l'essentiel est que tu aies une piste claire.", "Merci à toi d'avoir précisé ta demande.", "Content que l'on ait pu faire avancer le sujet.", "Tu peux revenir sur cette étape dès que nécessaire.", "C'est un plaisir de rendre les choses plus simples.", "Parfait, on garde cette avancée comme point de départ.", "Tu as maintenant une base pour continuer.", "Bien joué d'avoir pris le temps de vérifier."] ,
+      details: ["Garde la méthode, elle pourra resservir sur un autre exercice.", "Une petite vérification évite souvent les erreurs.", "Tu peux avancer sans chercher à tout faire d'un coup.", "La prochaine étape peut rester très simple.", "Je peux expliquer le raisonnement autrement si besoin.", "Le plus important est de comprendre ce que tu fais.", "Tu peux conserver cette solution comme repère.", "N'hésite pas à préciser ce qui reste flou.", "On peut aussi passer à la suite de ton projet.", "Cette avancée compte, même si elle paraît petite."]
+    },
+    help: {
+      match: /(aide[- ]?moi|j'ai besoin d'aide|besoin d'aide|peux-tu m'aider|tu peux m'aider|je suis bloqu|je ne comprends pas|je comprends pas|comment faire|comment je fais)/,
+      cores: ["On va découper ton problème en petites étapes faciles à vérifier.", "Commence par me dire ce que tu essaies d'obtenir.", "Le plus utile est d'identifier précisément l'étape qui bloque.", "On peut partir de ce que tu as déjà essayé.", "Je peux t'expliquer le principe, puis te guider avec un exemple.", "Une consigne ou une capture peut m'aider à comprendre le contexte.", "On va chercher une solution claire sans compliquer inutilement.", "Tu n'as pas besoin de tout résoudre en une seule fois.", "Je peux proposer une méthode, puis vérifier ton résultat.", "On peut faire un diagnostic avant de modifier quoi que ce soit."],
+      details: ["Envoie l'énoncé, le message d'erreur ou décris le résultat attendu.", "Dis-moi ce qui fonctionne déjà et à quel moment ça bloque.", "Je distinguerai les faits vérifiés des hypothèses.", "Si c'est un projet, on préservera d'abord ce qui fonctionne.", "Si c'est un cours, on verra la règle avant l'application.", "Si c'est une question pratique, donne seulement le contexte utile.", "On peut tester une étape à la fois pour repérer la cause.", "Je peux reformuler les consignes avec des mots plus simples.", "Je vais éviter de présenter une fonction non testée comme opérationnelle.", "Un exemple concret permet souvent de trouver plus vite la bonne méthode."]
+    },
+    study: {
+      match: /(devoir|révision|revision|école|ecole|cours|exercice|maths?|français|francais|anglais|svt|histoire|géographie|geographie|contrôle|controle|ds\b)/,
+      cores: ["Pour apprendre efficacement, commence par comprendre la règle avant de mémoriser.", "On peut transformer ton cours en étapes courtes : notion, exemple, entraînement.", "Le meilleur point de départ est une question précise sur la notion.", "Je peux te faire réviser progressivement avec des exercices adaptés.", "Essaie d'abord une réponse seul, puis on corrige le raisonnement.", "Une fiche courte avec les définitions et un exemple peut aider.", "On peut travailler une notion à la fois pour éviter de mélanger les méthodes.", "Je peux t'expliquer le vocabulaire puis te proposer une application.", "Pour un devoir, vérifie toujours la consigne et justifie les étapes demandées.", "Une petite série d'exercices corrigés aide à repérer ce qui est acquis."],
+      details: ["Envoie la consigne exacte et je t'expliquerai la méthode pas à pas.", "Je peux créer un mini-quiz, mais je ne prétendrai pas qu'il vient de ton professeur.", "Essaie de justifier chaque réponse avec une règle ou un indice du cours.", "On peut commencer par un exemple facile puis augmenter progressivement.", "Après ta tentative, je peux relever précisément ce qui est juste ou à revoir.", "Garde quelques minutes pour relire les signes, unités et accords.", "Une pause courte entre deux notions peut aider à rester concentré.", "Je peux aussi te donner des moyens mnémotechniques simples.", "Si la notion n'a pas encore été vue en classe, dis-le et on reste sur le programme connu.", "On visera la compréhension, pas seulement la réponse finale."]
+    },
+    coding: {
+      match: /(code|codage|programmat|javascript|typescript|react|next\.js|nextjs|html|css|python|node|npm|powershell|github|vercel|bug|erreur|terminal|site web|application)/,
+      cores: ["Pour déboguer proprement, il faut d'abord reproduire le problème.", "On peut isoler la partie concernée sans refaire toute l'application.", "Commence par vérifier le message d'erreur exact et le fichier indiqué.", "La méthode la plus fiable est de modifier une chose à la fois.", "Je peux expliquer le rôle du composant avant de proposer une modification.", "Un petit test ciblé permet souvent d'éviter une régression.", "On doit préserver les gestionnaires et les données déjà opérationnels.", "Une structure simple et des noms cohérents facilitent la maintenance.", "Le terminal donne souvent plus d'informations que l'écran d'accueil.", "On peut séparer le problème d'interface du problème serveur."],
+      details: ["Partage le code concerné et l'erreur complète, sans mots de passe ni clés privées.", "Avant un patch, fais une copie de la version qui fonctionne.", "Vérifie ensuite la syntaxe, puis le build et enfin le comportement dans le navigateur.", "Ne confonds pas un prototype local avec une synchronisation serveur.", "Pour Next.js, le fichier et le contexte client/serveur sont importants.", "Pour Git, contrôle le dossier courant et le statut avant de valider.", "Si une dépendance manque, il faut vérifier le package.json du vrai projet.", "Une modification minimale est plus facile à tester et à annuler.", "Je signalerai les parties que je n'ai pas pu exécuter.", "Évite de publier des identifiants ou secrets dans le code partagé."]
+    },
+    writing: {
+      match: /(rédige|redige|écris|ecris|corrige|reformule|message|mail|email|lettre|caption|légende|legende|texte|présentation|presentation|discours)/,
+      cores: ["Un bon texte commence par une intention claire et un destinataire bien identifié.", "Je peux t'aider à rendre le message plus fluide et naturel.", "Le plus efficace est d'annoncer l'idée principale dès le début.", "On peut garder ton style tout en clarifiant la formulation.", "Une phrase courte est souvent plus facile à comprendre.", "Je peux adapter le ton : simple, poli, professionnel ou enthousiaste.", "Une structure en introduction, idée principale et conclusion aide à garder le fil.", "Je peux corriger les accords et la ponctuation sans changer le sens.", "On peut rendre le texte plus convaincant avec des arguments concrets.", "Le vocabulaire doit rester adapté à la personne qui va lire le message."],
+      details: ["Indique le destinataire, le but et le ton souhaité.", "Je peux préserver les informations importantes et retirer les répétitions.", "Évite d'ajouter des détails personnels qui ne sont pas nécessaires.", "Une relecture finale permet de vérifier le sens et les noms propres.", "Si c'est un devoir, garde les idées que tu peux expliquer toi-même.", "Si c'est un message à envoyer, je peux fournir une version prête à copier.", "Une bonne accroche doit rester fidèle au contenu réel.", "On peut raccourcir les phrases sans rendre le texte froid.", "La clarté compte davantage que les mots compliqués.", "Tu peux coller ton brouillon même s'il n'est pas terminé."]
+    },
+    planning: {
+      match: /(organise|organisation|planning|planifie|programme|emploi du temps|routine|priorité|priorite|objectif|to do|liste de tâches|liste de taches)/,
+      cores: ["Commence par noter les tâches, puis classe-les selon leur importance.", "Un planning réaliste prévoit aussi du temps pour les imprévus.", "Découpe ton objectif en actions suffisamment petites pour être commencées.", "Fais d'abord ce qui a une échéance proche ou débloque le reste.", "Une liste courte est souvent plus utile qu'un programme trop chargé.", "Prévois un moment de vérification à la fin de chaque étape.", "Alterne les tâches qui demandent beaucoup de concentration avec des pauses.", "Un objectif mesurable aide à savoir quand le travail est terminé.", "Garde une marge de flexibilité au lieu de remplir chaque minute.", "On peut organiser ta semaine à partir de tes horaires réels."],
+      details: ["Donne-moi la durée disponible et les échéances connues.", "On peut prévoir une priorité principale et deux tâches secondaires.", "Évite de planifier plus que le temps dont tu disposes réellement.", "Une étape de dix minutes peut suffire pour commencer.", "Vérifie ton avancement et ajuste le programme si nécessaire.", "Garde les pauses et le sommeil dans ton organisation.", "Je peux transformer une longue liste en ordre d'exécution.", "Note ce qui dépend d'une autre personne ou d'un outil.", "Prévois une solution de repli pour les tâches importantes.", "Le planning doit t'aider, pas devenir une contrainte impossible."]
+    },
+    motivation: {
+      match: /(décourag|decourag|fatigué|fatigue|j'abandonne|j abandonne|je n'y arrive pas|je n y arrive pas|difficile|stressé|stresse|motivation|confiance)/,
+      cores: ["Tu peux avancer sans devoir tout réussir du premier coup.", "Une difficulté indique souvent ce qu'il faut retravailler, pas ce que tu vaux.", "Reviens à une petite action concrète que tu peux faire maintenant.", "Prends le temps de souffler, puis reprends avec un objectif plus simple.", "Les progrès peuvent être graduels et rester réels.", "Compare ton résultat à ton point de départ plutôt qu'à celui des autres.", "Tu as le droit de demander une explication différente.", "Une erreur peut servir de repère pour la prochaine tentative.", "Tu n'as pas besoin de tout porter en même temps.", "Choisis une seule étape réaliste pour relancer le mouvement."],
+      details: ["On peut réduire la tâche à cinq ou dix minutes pour commencer.", "Si tu es vraiment épuisé, une pause et du repos peuvent être plus utiles.", "Demande aussi l'aide d'une personne de confiance quand la situation te dépasse.", "Repère une chose que tu as déjà comprise ou terminée.", "Un plan plus léger vaut mieux qu'un programme impossible à tenir.", "Tu peux me dire quelle partie te semble la plus difficile.", "L'objectif est de progresser à ton rythme, pas de te comparer.", "Je peux t'aider à trouver une première étape concrète.", "Si la pression devient trop forte, parle-en à un adulte de confiance.", "On peut revoir la stratégie au lieu de conclure trop vite que tu ne peux pas y arriver."]
+    },
+    sociality: {
+      match: /(sociality|f\s*&\s*t|f&t|profil|publication|story|stories|réels|reels|messagerie|message privé|abonné|abonnés|abonnements|thème|theme|mode sombre|mode clair|algo)/,
+      cores: ["Dans SOCIALITY, le plus simple est de partir de la destination que tu veux ouvrir.", "Je peux t'expliquer les fonctions visibles de l'application.", "Les changements locaux ne signifient pas automatiquement que les données sont synchronisées.", "Pour modifier ton espace, passe par les paramètres correspondant à la fonction.", "Tu peux retrouver les actions sociales depuis le profil et les publications.", "La messagerie locale et une vraie messagerie multi-utilisateur sont deux niveaux différents.", "Le rendu peut être personnalisé sans modifier le fonctionnement des actions.", "Les réglages du thème et du fond d'écran doivent rester distincts.", "Je peux t'aider à vérifier une fonctionnalité sans prétendre qu'elle existe si elle n'est pas branchée.", "On peut examiner la fonction concernée avant de toucher à son code."],
+      details: ["Précise si tu es sur le fil, le profil, les messages, les Réels ou les paramètres.", "Dis-moi ce que tu vois à l'écran et ce que tu voudrais obtenir.", "Pour un vrai compte partagé, il faut une authentification et un serveur.", "Pour garder des fichiers locaux, le navigateur doit conserver ses données de site.", "Une simple maquette ne suffit pas : il faut tester l'action réelle.", "Je peux te proposer un correctif limité à la partie concernée.", "Les photos enregistrées localement ne sont pas visibles automatiquement sur un autre appareil.", "Un test sur téléphone et ordinateur aide à repérer les différences d'affichage.", "On vérifiera que les boutons existants continuent à ouvrir les bonnes pages.", "Je distinguerai toujours les fonctions locales et les services connectés."]
+    },
+    explain: {
+      match: /(explique|c'est quoi|qu'est-ce que|quest-ce que|que signifie|définition|definition|pourquoi|comment fonctionne|comment ça marche|comment ca marche)/,
+      cores: ["Je peux commencer par une définition simple, puis donner un exemple.", "L'idée principale est plus facile à comprendre quand on la découpe.", "On peut distinguer le principe, son utilité et un cas concret.", "Je vais privilégier des mots simples avant les termes techniques.", "Un exemple permet de vérifier si la notion est bien comprise.", "Il faut d'abord identifier les éléments qui interviennent.", "On peut comparer cette idée à une situation du quotidien.", "Je peux reformuler autrement si la première explication ne suffit pas.", "Le raisonnement devient plus clair si l'on avance dans l'ordre.", "Je peux aussi présenter les limites de cette explication."],
+      details: ["Dis-moi le niveau de détail attendu et le contexte.", "Je peux ajouter un exemple très court après la définition.", "Si c'est une notion de cours, indique la matière et le chapitre.", "On peut ensuite vérifier la compréhension avec une question rapide.", "Je signalerai les cas où la réponse dépend du contexte.", "Une définition ne remplace pas toujours la règle complète du cours.", "Je peux éviter les termes compliqués ou les définir au passage.", "On peut résumer la notion en une phrase à retenir.", "Un contre-exemple peut aider à éviter une confusion.", "Si tu as un document, colle l'extrait précis à expliquer."]
+    }
+  }
+};
+
+function hashAlgoPatternSeed(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function buildAlgoPatternReply(raw) {
+  const normalized = String(raw || "").toLocaleLowerCase("fr").trim();
+  const familyPriority = ["study", "coding", "writing", "planning", "sociality", "explain", "help", "motivation", "greeting", "thanks"];
+  const familyEntry = familyPriority.map((name) => [name, ALGO_PATTERN_BANK.families[name]]).find(([, family]) => family.match.test(normalized));
+  if (!familyEntry) return null;
+  const [, family] = familyEntry;
+  const salt = Date.now();
+  // Independent hash salt per slot avoids correlated indexes between phrase banks.
+  const choose = (items, slot) => items[hashAlgoPatternSeed(`${normalized}|${salt}|${slot}`) % items.length];
+  const opener = choose(ALGO_PATTERN_BANK.openers, 0);
+  const core = choose(family.cores, 1);
+  const detail = choose(family.details, 2);
+  const closer = choose(ALGO_PATTERN_BANK.closings, 3);
+  return `${opener} ! ${core}
+
+${detail}
+
+${closer}`;
+}
+
+function calculateSimpleAlgoMath(raw) {
+  const value = String(raw || "").toLocaleLowerCase("fr")
+    .replace(/^(?:algo[, ]*)?(?:combien font|calcule|calculer|résous|resous|fais le calcul de)\s*/i, "")
+    .replace(/[?=]$/, "")
+    .trim();
+  const match = value.match(/^(-?\d+(?:[.,]\d+)?)\s*([+\-−×x*÷/])\s*(-?\d+(?:[.,]\d+)?)$/i);
+  if (!match) return null;
+  const left = Number(match[1].replace(",", "."));
+  const right = Number(match[3].replace(",", "."));
+  const operator = match[2];
+  let result;
+  if (operator === "+") result = left + right;
+  else if (["-", "−"].includes(operator)) result = left - right;
+  else if (["×", "x", "*"].includes(operator)) result = left * right;
+  else if (["÷", "/"].includes(operator)) {
+    if (right === 0) return "La division par zéro n'est pas définie. Choisis un autre diviseur.";
+    result = left / right;
+  }
+  if (!Number.isFinite(result)) return null;
+  const formatted = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 }).format(result);
+  return `${left} ${operator} ${right} = ${formatted}.
+
+Tu peux m'envoyer une autre opération ou me demander d'expliquer la méthode.`;
+}
+
+function SocialityOriginalApp() {
+  const [page, setPage] = useState("Accueil");
+  const [universeMenuOpen, setUniverseMenuOpen] = useState(false);
+  const [premiumInterestSaved, setPremiumInterestSaved] = useState(false);
+  const [algoButtonPosition, setAlgoButtonPosition] = useState(null);
+  const algoButtonRef = useRef(null);
+  const algoDragRef = useRef({ active: false, pointerId: null, offsetX: 0, offsetY: 0 });
+  const [feedTab, setFeedTab] = useState("Pour toi");
+  const [feedMode, setFeedMode] = useState("Pour toi");
+  const [recommendationIntensity, setRecommendationIntensity] = useState(55);
+  const [recommendationFrequency, setRecommendationFrequency] = useState("standard");
+  const [sponsoredPreferences, setSponsoredPreferences] = useState({ show: true, frequency: "modérée" });
+  const [interestProfiles, setInterestProfiles] = useState([{ id: "personal", name: "Personnel", scores: { Lifestyle: 1, Créativité: 2, Technologie: 1, Gaming: 1, Sport: 1, Musique: 1, Voyage: 1 } }]);
+  const [activeInterestProfile, setActiveInterestProfile] = useState("personal");
+  const [category, setCategory] = useState("Tout");
+  const [posts, setPosts] = useState(initialPosts);
+  const [stories, setStories] = useState(initialStories);
+  const [notes, setNotes] = useState(initialNotes);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [liked, setLiked] = useState({});
+  const [saved, setSaved] = useState({});
+  const [following, setFollowing] = useState({ Maya: true, Noah: true });
+  const [comments, setComments] = useState({});
+  const [commentDraft, setCommentDraft] = useState({});
+  const [commentsOpen, setCommentsOpen] = useState({});
+  const [interestScores, setInterestScores] = useState({ Lifestyle: 1, Créativité: 2, Technologie: 1, Gaming: 1, Sport: 1, Musique: 1, Voyage: 1 });
+  const [mutedCategories, setMutedCategories] = useState({});
+  const [hiddenPosts, setHiddenPosts] = useState({});
+  const [creatorAffinity, setCreatorAffinity] = useState({});
+  const [openPostMenu, setOpenPostMenu] = useState(null);
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [draftCategory, setDraftCategory] = useState("Lifestyle");
+  const [draftMedia, setDraftMedia] = useState(null);
+  const [draftMediaList, setDraftMediaList] = useState([]);
+  const [modal, setModal] = useState("");
+  const [storyText, setStoryText] = useState("");
+  const [activeStory, setActiveStory] = useState(null);
+  const [activeReel, setActiveReel] = useState(null);
+  const [reelFeedTab, setReelFeedTab] = useState("Pour toi");
+  const [reelCategory, setReelCategory] = useState("Tout");
+  const [activeReelIndex, setActiveReelIndex] = useState(0);
+  const [reelsMuted, setReelsMuted] = useState(true);
+  const [reelPaused, setReelPaused] = useState(false);
+  const [reelCommentDraft, setReelCommentDraft] = useState("");
+  const reelVideoRefs = useRef({});
+  const reelsFeedRef = useRef(null);
+  const lastRecordedReel = useRef(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [showAlgoInfo, setShowAlgoInfo] = useState(false);
+  const [ledColor, setLedColor] = useState("#d7e4ff");
+  const [ledIntensity, setLedIntensity] = useState("medium");
+  const [ledEnabled, setLedEnabled] = useState(true);
+  const [wallpaperStyle, setWallpaperStyle] = useState("minimal");
+  const [wallpaperPromptSeen, setWallpaperPromptSeen] = useState(false);
+  const [wallpaperMediaKey, setWallpaperMediaKey] = useState("");
+  const [wallpaperMediaType, setWallpaperMediaType] = useState("");
+  const [wallpaperMediaUrl, setWallpaperMediaUrl] = useState("");
+  const [wallpaperPattern, setWallpaperPattern] = useState("orbits");
+  const [wallpaperColorA, setWallpaperColorA] = useState("#f1f4fa");
+  const [wallpaperColorB, setWallpaperColorB] = useState("#cbd5e8");
+  const [wallpaperTone, setWallpaperTone] = useState("dark");
+  const [wallpaperDetectedTone, setWallpaperDetectedTone] = useState("dark");
+  // The user's display preference is independent from the wallpaper's detected brightness.
+  const [themePreference, setThemePreference] = useState("dark");
+  const [systemTheme, setSystemTheme] = useState("dark");
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [adminEnabled, setAdminEnabled] = useState(true);
+  const [savedThemes, setSavedThemes] = useState([]);
+  const [subscriptionTier, setSubscriptionTier] = useState("Free");
+  const [ftIdentity, setFtIdentity] = useState({ shareAvatar: true, shareHandle: true, shareBio: false, verified: false });
+  const [ftConnections, setFtConnections] = useState({ Gamity: false, Music: false, Workspace: false, SHOFT: false });
+  const [wellbeingSettings, setWellbeingSettings] = useState({ hideLikeCounts: false, hideViewCounts: false, focusMode: false, onlineStatus: true, smartNotifications: true, dailyLimitMinutes: 60, breakReminders: true });
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [creatorCalendarView, setCreatorCalendarView] = useState("Agenda");
+  const [showAlgoTuning, setShowAlgoTuning] = useState(false);
+  const [algoFocus, setAlgoFocus] = useState(null);
+  const [algoInput, setAlgoInput] = useState("");
+  const [algoPersonalization, setAlgoPersonalization] = useState(true);
+  const [algoChronological, setAlgoChronological] = useState(false);
+  const [algoFaceEnabled, setAlgoFaceEnabled] = useState(true);
+  const [algoFaceMotion, setAlgoFaceMotion] = useState("normal");
+  const [algoFaceExpression, setAlgoFaceExpression] = useState("idle");
+  const [algoCollections, setAlgoCollections] = useState([]);
+  const [lastAlgoResults, setLastAlgoResults] = useState([]);
+  const [algoMessages, setAlgoMessages] = useState([
+    { id: "algo-welcome", role: "assistant", text: "Salut ! Je suis ALGO, l'intelligence de SOCIALITY. 💜\n\nJ'apprends ce que tu aimes grâce à tes centres d'intérêt, tes abonnements et tes interactions. Je peux chercher des contenus, ajuster ton fil, expliquer mes recommandations et organiser tes collections. Tu gardes toujours le contrôle : tu peux modifier mes choix ou désactiver la personnalisation." }
+  ]);
+  const [messagesTab, setMessagesTab] = useState("Tout");
+  const [messageSearch, setMessageSearch] = useState("");
+  const [activeChat, setActiveChat] = useState("maya");
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [chatMessages, setChatMessages] = useState(initialMessages);
+  const [unread, setUnread] = useState({ maya: 0, noah: 1, lina: 0, adam: 1, sara: 0, "studio-team": 2 });
+  const [chatContacts, setChatContacts] = useState(conversations);
+  const [groupDraft, setGroupDraft] = useState({ name: "", description: "", participantIds: [], visibility: "Privé" });
+  const [groupInfoTarget, setGroupInfoTarget] = useState(null);
+  const [pinnedChats, setPinnedChats] = useState({ maya: true });
+  const [archivedChats, setArchivedChats] = useState({});
+  const [temporaryMessages, setTemporaryMessages] = useState(false);
+  const [replyingToMessage, setReplyingToMessage] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
+  const [messageAttachment, setMessageAttachment] = useState(null);
+  const [callPreview, setCallPreview] = useState(null);
+  const [drafts, setDrafts] = useState([]);
+  const [scheduledPosts, setScheduledPosts] = useState([]);
+  const [draftTags, setDraftTags] = useState("");
+  const [draftMentions, setDraftMentions] = useState("");
+  const [draftLocation, setDraftLocation] = useState("");
+  const [draftAudience, setDraftAudience] = useState("Public");
+  const [draftPollQuestion, setDraftPollQuestion] = useState("");
+  const [draftPollOptions, setDraftPollOptions] = useState("Oui,Non");
+  const [draftScheduleAt, setDraftScheduleAt] = useState("");
+  const [editingPostId, setEditingPostId] = useState(null);
+  const [postReactions, setPostReactions] = useState({});
+  const [reposts, setReposts] = useState({});
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [storyMedia, setStoryMedia] = useState(null);
+  const [storyArchive, setStoryArchive] = useState([]);
+  const [highlights, setHighlights] = useState([]);
+  const [storyAudience, setStoryAudience] = useState("Abonnés");
+  const [storyBackground, setStoryBackground] = useState("linear-gradient(145deg,#382c54,#6b477b 55%,#f0a6a6)");
+  const [storyTextColor, setStoryTextColor] = useState("#ffffff");
+  const [storyTextFont, setStoryTextFont] = useState("bold");
+  const [storyTextPosition, setStoryTextPosition] = useState("center");
+  const [storyTextAlign, setStoryTextAlign] = useState("center");
+  const [videoStudioMedia, setVideoStudioMedia] = useState(null);
+  const [videoStudioCaption, setVideoStudioCaption] = useState("");
+  const [videoStudioCategory, setVideoStudioCategory] = useState("Créativité");
+  const [videoStudioAudience, setVideoStudioAudience] = useState("Public");
+  const [videoStudioFilter, setVideoStudioFilter] = useState("none");
+  const [videoStudioMusic, setVideoStudioMusic] = useState("Son original");
+  const [videoStudioSpeed, setVideoStudioSpeed] = useState("1");
+  const [videoStudioMuted, setVideoStudioMuted] = useState(false);
+  const [videoStudioComments, setVideoStudioComments] = useState(true);
+  const [videoStudioDuration, setVideoStudioDuration] = useState(0);
+  const [videoStudioTrimStart, setVideoStudioTrimStart] = useState(0);
+  const [videoStudioTrimEnd, setVideoStudioTrimEnd] = useState(0);
+  const [videoStudioTitle, setVideoStudioTitle] = useState("");
+  const [videoStudioTextColor, setVideoStudioTextColor] = useState("#ffffff");
+  const [videoStudioAudio, setVideoStudioAudio] = useState(null);
+  const [videoStudioTextStart, setVideoStudioTextStart] = useState(0);
+  const [videoStudioTextEnd, setVideoStudioTextEnd] = useState(0);
+  const [videoStudioKeyframes, setVideoStudioKeyframes] = useState([]);
+  const [videoStudioExporting, setVideoStudioExporting] = useState(false);
+  const [videoStudioExportUrl, setVideoStudioExportUrl] = useState("");
+  const [videoStudioExportFile, setVideoStudioExportFile] = useState(null);
+  const [videoStudioProjectName, setVideoStudioProjectName] = useState("Mon montage");
+  const [savedVideoProjects, setSavedVideoProjects] = useState([]);
+  const [cameraStream, setCameraStream] = useState(null);
+  const [cameraFacing, setCameraFacing] = useState("user");
+  const [cameraError, setCameraError] = useState("");
+  const [isVideoRecording, setIsVideoRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const cameraPreviewRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const recordingStartedAtRef = useRef(0);
+  const videoStudioPreviewRef = useRef(null);
+  const [watchHistory, setWatchHistory] = useState([]);
+  const [reelLikes, setReelLikes] = useState({});
+  const [reelComments, setReelComments] = useState({});
+  const [communities, setCommunities] = useState([
+    { id: "com-design", name: "Design & Créativité", topic: "Créativité", description: "Partage tes créations, inspirations et retours constructifs.", members: 1280, joined: true, rules: "Respect, crédit des créations, retours bienveillants." },
+    { id: "com-foot", name: "Passion Football", topic: "Sport", description: "Matchs, entraînements, tactiques et actualités du football.", members: 2450, joined: false, rules: "Pas d'insultes, débats respectueux." },
+    { id: "com-tech", name: "Tech & IA", topic: "Technologie", description: "Programmation, innovations, projets et intelligence artificielle.", members: 890, joined: false, rules: "Aide les débutants et cite tes sources." },
+  ]);
+  const [communityPosts, setCommunityPosts] = useState([]);
+  const [events, setEvents] = useState([
+    { id: "event-1", title: "Atelier créatif en ligne", date: "2026-12-05T15:00", place: "En ligne", community: "Design & Créativité", attendees: 24, joined: false },
+  ]);
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [restrictedUsers, setRestrictedUsers] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [privacySettings, setPrivacySettings] = useState({ privateAccount: false, allowMessages: true, showActivity: true, filterComments: true, allowMentions: true, twoFactorDemo: false });
+  const [notificationSettings, setNotificationSettings] = useState({ likes: true, comments: true, follows: true, messages: true, groups: true });
+  const [closeFriends, setCloseFriends] = useState(["maya", "noah"]);
+  const [profileTabs, setProfileTabs] = useState("Publications");
+  const [profileLink, setProfileLink] = useState("");
+  const [profileBanner, setProfileBanner] = useState("");
+  const [profileBannerMediaKey, setProfileBannerMediaKey] = useState("");
+  const [profileViewUser, setProfileViewUser] = useState(null);
+  const [profileListTarget, setProfileListTarget] = useState(null);
+  const [profilePostDetail, setProfilePostDetail] = useState(null);
+  const [contactNicknames, setContactNicknames] = useState({});
+  const [activeCommunity, setActiveCommunity] = useState(null);
+  const [communityDraft, setCommunityDraft] = useState({ name: "", topic: "Créativité", description: "", rules: "Respect et bienveillance." });
+  const [eventDraft, setEventDraft] = useState({ title: "", date: "", place: "En ligne", community: "" });
+  const [hubSearch, setHubSearch] = useState("");
+  const [profile, setProfile] = useState(currentUser);
+  const [profileDraft, setProfileDraft] = useState({ name: currentUser.name, handle: currentUser.handle, nickname: currentUser.nickname || "", bio: currentUser.bio });
+  const [ftAccountEmail, setFtAccountEmail] = useState("");
+  const [ftEmailStatus, setFtEmailStatus] = useState("not-added");
+  const [ftEmailDraft, setFtEmailDraft] = useState("");
+  const [passwordHelpOpen, setPasswordHelpOpen] = useState(false);
+  const [themeNameDraft, setThemeNameDraft] = useState("Mon thème");
+  const [algorithmNow, setAlgorithmNow] = useState(0);
+  const [hydrated, setHydrated] = useState(false);
+  const messageEndRef = useRef(null);
+  const algoEndRef = useRef(null);
+  const scheduledProcessingRef = useRef(new Set());
+  const toastTimer = useRef(null);
+
+  // L'horloge est initialisée après l'hydratation pour rester compatible avec l'export Android.
+  useEffect(() => {
+    setAlgorithmNow(Date.now());
+    const clockTimer = window.setInterval(() => setAlgorithmNow(Date.now()), 60000);
+    return () => window.clearInterval(clockTimer);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !activeInterestProfile) return;
+    setInterestProfiles(current => {
+      const index = current.findIndex(item => item.id === activeInterestProfile);
+      if (index < 0) return current;
+      if (JSON.stringify(current[index].scores) === JSON.stringify(interestScores)) return current;
+      return current.map((item, i) => i === index ? { ...item, scores: { ...interestScores } } : item);
+    });
+  }, [hydrated, activeInterestProfile, interestScores]);
+
+  useEffect(() => {
+    const timer=window.setInterval(()=>setSessionSeconds(value=>value+1),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+
+  useEffect(() => {
+    if (!wellbeingSettings.breakReminders || wellbeingSettings.dailyLimitMinutes <= 0) return;
+    const limit=wellbeingSettings.dailyLimitMinutes*60;
+    if (sessionSeconds>0 && sessionSeconds%limit===0) notify("Petit rappel : prends une pause si tu en ressens le besoin.");
+  },[sessionSeconds,wellbeingSettings.breakReminders,wellbeingSettings.dailyLimitMinutes]);
+
+  const resolvedTheme = themePreference === "auto" ? systemTheme : themePreference;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.socialityTheme = resolvedTheme;
+    root.style.colorScheme = resolvedTheme;
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const syncSystemTheme = () => setSystemTheme(media.matches ? "dark" : "light");
+    syncSystemTheme();
+    media.addEventListener?.("change", syncSystemTheme);
+    return () => media.removeEventListener?.("change", syncSystemTheme);
+  }, []);
+
+  useEffect(() => {
+    if (!showAlgoInfo) {
+      const sleepTimer = window.setTimeout(() => setAlgoFaceExpression("sleep"), 90000);
+      return () => window.clearTimeout(sleepTimer);
+    }
+    return undefined;
+  }, [showAlgoInfo]);
+
+  useEffect(() => {
+    if (!["happy", "speaking", "satisfied", "confused"].includes(algoFaceExpression)) return;
+    const resetExpression = window.setTimeout(() => setAlgoFaceExpression("idle"), algoFaceExpression === "speaking" ? 1300 : 1900);
+    return () => window.clearTimeout(resetExpression);
+  }, [algoFaceExpression]);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const onKeyDown = (event) => { if (event.key === "Escape") setThemeMenuOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [themeMenuOpen]);
+
+  useEffect(() => {
+    if (!universeMenuOpen) return;
+    const onKeyDown = (event) => { if (event.key === "Escape") setUniverseMenuOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [universeMenuOpen]);
+
+  useEffect(() => {
+    const onMove = (event) => {
+      const drag = algoDragRef.current;
+      if (!drag.active || (drag.pointerId !== null && event.pointerId !== drag.pointerId)) return;
+      const width = algoButtonRef.current?.offsetWidth || 58;
+      const height = algoButtonRef.current?.offsetHeight || 58;
+      const left = Math.max(8, Math.min(window.innerWidth - width - 8, event.clientX - drag.offsetX));
+      const top = Math.max(76, Math.min(window.innerHeight - height - 86, event.clientY - drag.offsetY));
+      if (Math.abs(event.clientX - (drag.startX || event.clientX)) + Math.abs(event.clientY - (drag.startY || event.clientY)) > 6) drag.moved = true;
+      setAlgoButtonPosition({ left, top });
+    };
+    const onUp = (event) => {
+      if (algoDragRef.current.pointerId !== null && event.pointerId !== algoDragRef.current.pointerId) return;
+      algoDragRef.current.active = false;
+      algoDragRef.current.pointerId = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); };
+  }, []);
+
+  useEffect(() => {
+    const restoreLocalState = async () => {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY) || LEGACY_STORAGE_KEYS.map((key) => window.localStorage.getItem(key)).find(Boolean);
+      if (stored) {
+        const data = JSON.parse(stored);
+        if (Array.isArray(data.posts)) {
+          const restoredPosts = await Promise.all(data.posts.map(async (post) => {
+            const mediaItems = await restoreLocalMediaList(post.mediaItems || [], "url");
+            let restored = { ...post, mediaItems };
+            if (post.mediaKey && (!post.image || post.image.startsWith("blob:"))) restored = await restoreLocalMediaField(restored, "image");
+            if (!restored.image && mediaItems[0]?.url) restored.image = mediaItems[0].url;
+            return restored;
+          }));
+          setPosts(restoredPosts);
+        }
+        if (Array.isArray(data.stories)) {
+          const restoredStories = await Promise.all(data.stories.map((story) => restoreLocalMediaField(story, "media")));
+          setStories(restoredStories);
+        }
+        if (Array.isArray(data.notes)) setNotes(data.notes);
+        if (data.liked) setLiked(data.liked);
+        if (data.saved) setSaved(data.saved);
+        if (data.following) setFollowing(data.following);
+        if (data.comments) setComments(data.comments);
+        if (data.chatMessages) {
+          const restoredChats = await Promise.all(Object.entries(data.chatMessages).map(async ([chatId, list]) => [chatId, await Promise.all((list || []).map(async (message) => {
+            const attachment = message.attachment ? await restoreLocalMediaField(message.attachment, "url") : null;
+            // A local-only message cannot truthfully claim a recipient has read it.
+            const legacyStatus = message.from === "me" ? "sent" : (message.status || "received");
+            return { ...message, status: message.status || legacyStatus, read: message.from === "me" ? false : !!message.read, attachment };
+          }))]));
+          setChatMessages(Object.fromEntries(restoredChats));
+        }
+        if (data.interestScores) setInterestScores(data.interestScores);
+        if (data.mutedCategories) setMutedCategories(data.mutedCategories);
+        if (data.hiddenPosts) setHiddenPosts(data.hiddenPosts);
+        if (data.creatorAffinity) setCreatorAffinity(data.creatorAffinity);
+        if (data.profile) setProfile(await restoreLocalMediaField(data.profile, "avatar", "avatarMediaKey"));
+        if (data.unread) setUnread(data.unread);
+        if (Array.isArray(data.algoMessages) && data.algoMessages.length) setAlgoMessages(data.algoMessages);
+        if (Array.isArray(data.algoCollections)) setAlgoCollections(data.algoCollections);
+        if (["auto", "light", "dark"].includes(data.themePreference)) setThemePreference(data.themePreference);
+        else if (["auto", "light", "dark"].includes(data.wallpaperTone)) setThemePreference(data.wallpaperTone === "light" ? "light" : "dark");
+        if (data.algoFaceEnabled !== undefined) setAlgoFaceEnabled(data.algoFaceEnabled !== false);
+        if (["normal", "reduced", "off"].includes(data.algoFaceMotion)) setAlgoFaceMotion(data.algoFaceMotion);
+        if (data.algoPersonalization !== undefined) setAlgoPersonalization(data.algoPersonalization);
+        if (data.algoChronological !== undefined) setAlgoChronological(data.algoChronological);
+        if (data.ledColor) setLedColor(data.ledColor);
+        if (data.ledIntensity) setLedIntensity(data.ledIntensity);
+        if (data.ledEnabled !== undefined) setLedEnabled(data.ledEnabled);
+        if (["city", "minimal", "night", "design", "custom"].includes(data.wallpaperStyle)) setWallpaperStyle(["design", "custom"].includes(data.wallpaperStyle) ? data.wallpaperStyle : "minimal");
+        if (data.wallpaperPromptSeen !== undefined) setWallpaperPromptSeen(data.wallpaperPromptSeen);
+        if (data.wallpaperPattern) setWallpaperPattern(data.wallpaperPattern);
+        if (data.wallpaperColorA) setWallpaperColorA(data.wallpaperColorA);
+        if (data.wallpaperColorB) setWallpaperColorB(data.wallpaperColorB);
+        if (["auto", "light", "dark"].includes(data.wallpaperTone)) setWallpaperTone(data.wallpaperTone);
+        if (["light", "dark"].includes(data.wallpaperDetectedTone)) setWallpaperDetectedTone(data.wallpaperDetectedTone);
+        if (data.wallpaperMediaKey) {
+          setWallpaperMediaKey(data.wallpaperMediaKey);
+          setWallpaperMediaType(data.wallpaperMediaType || "image");
+          try { setWallpaperMediaUrl(await restoreSocialityMedia(data.wallpaperMediaKey)); }
+          catch (mediaError) { console.warn("Fond personnalisé indisponible", mediaError); setWallpaperStyle("city"); setWallpaperMediaKey(""); setWallpaperMediaType(""); }
+        }
+        if (data.adminEnabled !== undefined) setAdminEnabled(data.adminEnabled);
+        if (data.feedMode) setFeedMode(data.feedMode);
+        if (Number.isFinite(data.recommendationIntensity)) setRecommendationIntensity(data.recommendationIntensity);
+        if (data.recommendationFrequency) setRecommendationFrequency(data.recommendationFrequency);
+        if (data.sponsoredPreferences) setSponsoredPreferences(data.sponsoredPreferences);
+        if (Array.isArray(data.interestProfiles)) setInterestProfiles(data.interestProfiles);
+        if (data.activeInterestProfile) setActiveInterestProfile(data.activeInterestProfile);
+        if (Array.isArray(data.savedThemes)) setSavedThemes(data.savedThemes);
+        if (data.subscriptionTier) setSubscriptionTier(data.subscriptionTier);
+        if (data.premiumInterestSaved !== undefined) setPremiumInterestSaved(data.premiumInterestSaved);
+        if (data.ftIdentity) setFtIdentity(data.ftIdentity);
+        if (data.ftConnections) setFtConnections(data.ftConnections);
+        if (data.ftAccountEmail) { setFtAccountEmail(data.ftAccountEmail); setFtEmailDraft(data.ftAccountEmail); }
+        if (data.ftEmailStatus) setFtEmailStatus(data.ftEmailStatus);
+        if (data.wellbeingSettings) setWellbeingSettings(data.wellbeingSettings);
+        if (Array.isArray(data.chatContacts)) setChatContacts(data.chatContacts);
+        if (data.pinnedChats) setPinnedChats(data.pinnedChats);
+        if (data.archivedChats) setArchivedChats(data.archivedChats);
+        if (data.temporaryMessages !== undefined) setTemporaryMessages(data.temporaryMessages);
+        if (Array.isArray(data.drafts)) {
+          const restoredDrafts = await Promise.all(data.drafts.map(async (item) => ({ ...item, mediaItems: await restoreLocalMediaList(item.mediaItems || [], "url") })));
+          setDrafts(restoredDrafts);
+        }
+        if (Array.isArray(data.scheduledPosts)) {
+          const restoredSchedule = await Promise.all(data.scheduledPosts.map(async (item) => {
+            const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
+            return { ...item, mediaItems, image: item.image || mediaItems[0]?.url || "" };
+          }));
+          setScheduledPosts(restoredSchedule);
+        }
+        if (Array.isArray(data.savedVideoProjects)) setSavedVideoProjects(data.savedVideoProjects);
+        if (data.postReactions) setPostReactions(data.postReactions);
+        if (data.reposts) setReposts(data.reposts);
+        if (Array.isArray(data.storyArchive)) {
+          const restoredArchive = await Promise.all(data.storyArchive.map((story) => restoreLocalMediaField(story, "media")));
+          setStoryArchive(restoredArchive);
+        }
+        if (Array.isArray(data.highlights)) {
+          const restoredHighlights = await Promise.all(data.highlights.map(async (highlight) => ({ ...highlight, story: highlight.story ? await restoreLocalMediaField(highlight.story, "media") : highlight.story })));
+          setHighlights(restoredHighlights);
+        }
+        if (Array.isArray(data.watchHistory)) setWatchHistory(data.watchHistory);
+        if (data.reelLikes) setReelLikes(data.reelLikes);
+        if (data.reelComments) setReelComments(data.reelComments);
+        if (Array.isArray(data.communities)) setCommunities(data.communities);
+        if (Array.isArray(data.communityPosts)) setCommunityPosts(data.communityPosts);
+        if (Array.isArray(data.events)) setEvents(data.events);
+        if (Array.isArray(data.blockedUsers)) setBlockedUsers(data.blockedUsers);
+        if (Array.isArray(data.restrictedUsers)) setRestrictedUsers(data.restrictedUsers);
+        if (Array.isArray(data.reports)) setReports(data.reports);
+        if (data.privacySettings) setPrivacySettings(data.privacySettings);
+        if (data.notificationSettings) setNotificationSettings(data.notificationSettings);
+        if (Array.isArray(data.closeFriends)) setCloseFriends(data.closeFriends);
+        if (data.profileLink) setProfileLink(data.profileLink);
+        if (data.profileBanner) setProfileBanner(data.profileBanner);
+        if (data.profileBannerMediaKey) {
+          setProfileBannerMediaKey(data.profileBannerMediaKey);
+          try { setProfileBanner(await restoreSocialityMedia(data.profileBannerMediaKey)); }
+          catch (mediaError) { console.warn("Bannière du profil indisponible", mediaError); setProfileBanner(""); setProfileBannerMediaKey(""); }
+        }
+        if (data.contactNicknames) setContactNicknames(data.contactNicknames);
+      }
+    } catch (error) {
+      console.warn("SOCIALITY : impossible de restaurer les données locales.", error);
+    } finally {
+      setHydrated(true);
+    }
+    };
+    restoreLocalState();
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const cleanMedia = (value) => typeof value === "string" && value.startsWith("blob:") ? "" : value;
+      const persistentPosts = posts.map((post) => ({ ...post, image: cleanMedia(post.image), mediaItems: (post.mediaItems || []).map((item) => ({ ...item, url: cleanMedia(item.url) })) }));
+      const persistentStories = stories.map((story) => ({ ...story, media: cleanMedia(story.media) }));
+      const persistentChats = Object.fromEntries(Object.entries(chatMessages).map(([id,list]) => [id, list.map((message) => ({ ...message, attachment: message.attachment ? { ...message.attachment, url: cleanMedia(message.attachment.url) } : null }))]));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanLocalSnapshot({ posts: persistentPosts, stories: persistentStories, notes, liked, saved, following, comments, chatMessages: persistentChats, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus })));
+    } catch (error) {
+      console.warn("SOCIALITY : stockage local saturé ou indisponible.", error);
+    }
+  }, [hydrated, posts, stories, notes, liked, saved, following, comments, chatMessages, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus]);
+
+  useEffect(() => {
+    if (hydrated && !wallpaperPromptSeen) {
+      setModal("wallpaper-welcome");
+      setWallpaperPromptSeen(true);
+    }
+  }, [hydrated, wallpaperPromptSeen]);
+
+  useEffect(() => () => {
+    if (wallpaperMediaUrl && wallpaperMediaUrl.startsWith("blob:")) URL.revokeObjectURL(wallpaperMediaUrl);
+  }, [wallpaperMediaUrl]);
+
+  useEffect(() => {
+    if (cameraPreviewRef.current && cameraStream) {
+      cameraPreviewRef.current.srcObject = cameraStream;
+      cameraPreviewRef.current.play?.().catch(() => {});
+    }
+  }, [cameraStream, page]);
+
+  useEffect(() => {
+    if (!isVideoRecording) return undefined;
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
+      setRecordingSeconds(elapsed);
+      if (elapsed >= 180 && mediaRecorderRef.current?.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+        setIsVideoRecording(false);
+        notify("Durée maximale de cette capture locale atteinte : 3 minutes.");
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [isVideoRecording]);
+
+  useEffect(() => {
+    return () => cameraStream?.getTracks?.().forEach((track) => track.stop());
+  }, [cameraStream]);
+
+  useEffect(() => {
+    if (page === "Messages") messageEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chatMessages, activeChat, page, mobileChatOpen]);
+  useEffect(() => {
+    const publishDuePosts = async () => {
+      const now = Date.now();
+      const due = scheduledPosts.filter((item) => new Date(item.scheduledAt).getTime() <= now && !scheduledProcessingRef.current.has(item.id));
+      if (!due.length) return;
+      due.forEach((item) => scheduledProcessingRef.current.add(item.id));
+      const prepared = [];
+      const succeededIds = new Set();
+      const failures = [];
+      for (const item of due) {
+        try {
+          const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
+          if ((item.mediaItems || []).some((media) => media.mediaKey && !mediaItems.find((restored) => restored.mediaKey === media.mediaKey)?.url)) {
+            throw new Error("Un média programmé est absent du stockage local.");
+          }
+          prepared.push({
+            id: `scheduled-post-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
+            author: { ...profile }, category: item.category || "Lifestyle", time: "Programmée · à l'instant", createdAt: now,
+            text: item.text || "", image: mediaItems[0]?.url || "", mediaKey: mediaItems[0]?.mediaKey || "",
+            mediaType: item.mediaType || (mediaItems[0]?.type?.startsWith("video/") ? "video" : (mediaItems.length ? "image" : undefined)),
+            mediaItems, likes: 0, comments: 0, own: true, audience: item.audience || "Public", tags: item.tags || [], mentions: item.mentions || [], location: item.location || "", poll: item.poll || null,
+          });
+          succeededIds.add(item.id);
+        } catch (error) {
+          failures.push({ id: item.id, message: error?.message || "Erreur média inconnue" });
+          console.warn("Publication programmée conservée", item.id, error);
+        }
+      }
+      if (prepared.length) setPosts((current) => [...prepared, ...current]);
+      if (succeededIds.size) setScheduledPosts((current) => current.filter((item) => !succeededIds.has(item.id)));
+      if (failures.length) setToast(`${prepared.length} publication(s) publiée(s). ${failures.length} conservée(s) : média à vérifier dans Brouillons/programmations.`);
+      else if (prepared.length) setToast(`${prepared.length} publication(s) programmée(s) mise(s) en ligne sur cet appareil.`);
+      due.forEach((item) => scheduledProcessingRef.current.delete(item.id));
+    };
+    publishDuePosts();
+    const timer = window.setInterval(publishDuePosts, 15000);
+    return () => window.clearInterval(timer);
+  }, [scheduledPosts, profile]);
+
+
+  useEffect(() => {
+    if (showAlgoInfo) algoEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [algoMessages, showAlgoInfo]);
+  useEffect(() => {
+    if (!hydrated) return;
+    const now = Date.now();
+    const expired = stories.filter((story) => story.createdAt && now - story.createdAt >= 24 * 60 * 60 * 1000 && !story.archivedAt);
+    if (expired.length) {
+      setStoryArchive((archive) => [...expired.map((story) => ({ ...story, archivedAt: now })), ...archive]);
+      setStories((current) => current.filter((story) => !expired.some((item) => item.id === story.id)));
+    }
+  }, [hydrated, stories]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setChatMessages((current) => Object.fromEntries(Object.entries(current).map(([id, list]) => [id, list.filter((message) => !message.expiresAt || message.expiresAt > now)])));
+      setStories((current) => current.filter((story) => !story.createdAt || now - story.createdAt < 24 * 60 * 60 * 1000));
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const notify = (message) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2400);
+  };
+
+  const chooseWallpaper = (style) => {
+    if (!["city", "minimal", "night"].includes(style)) return;
+    setWallpaperStyle(style);
+    setWallpaperMediaKey("");
+    setWallpaperMediaType("");
+    setWallpaperMediaUrl("");
+    setWallpaperTone("auto");
+    setWallpaperDetectedTone(style === "night" ? "dark" : "light");
+    setWallpaperPromptSeen(true);
+    setModal("");
+    notify(style === "city" ? "Le fond SOCIALITY City est activé." : style === "minimal" ? "Le fond Minimal est activé." : "Le fond City Night est activé.");
+  };
+
+  const saveCurrentTheme = () => {
+    const name = themeNameDraft.trim() || `Thème ${savedThemes.length + 1}`;
+    const theme = {
+      id: `theme-${Date.now()}`,
+      name,
+      wallpaperTone,
+      themePreference,
+      wallpaperStyle,
+      wallpaperPattern,
+      wallpaperColorA,
+      wallpaperColorB,
+      wallpaperMediaKey,
+      wallpaperMediaType,
+      wallpaperDetectedTone,
+      ledColor,
+      ledIntensity,
+      ledEnabled,
+      createdAt: Date.now(),
+    };
+    setSavedThemes((current) => [theme, ...current].slice(0, 30));
+    notify(`« ${name} » a été ajouté à ta bibliothèque de thèmes.`);
+  };
+
+  const applySavedTheme = async (theme) => {
+    setWallpaperTone(theme.wallpaperTone || "dark");
+    setThemePreference(theme.themePreference || (theme.wallpaperTone === "auto" ? "auto" : theme.wallpaperTone || "dark"));
+    setWallpaperStyle(theme.wallpaperStyle || "minimal");
+    setWallpaperPattern(theme.wallpaperPattern || "orbits");
+    setWallpaperColorA(theme.wallpaperColorA || "#f1f4fa");
+    setWallpaperColorB(theme.wallpaperColorB || "#cbd5e8");
+    setWallpaperDetectedTone(theme.wallpaperDetectedTone || (theme.wallpaperTone === "light" ? "light" : "dark"));
+    setLedColor(theme.ledColor || "#d7e4ff");
+    setLedIntensity(theme.ledIntensity || "medium");
+    setLedEnabled(theme.ledEnabled !== false);
+    if (theme.wallpaperMediaKey) {
+      try {
+        const url = await restoreSocialityMedia(theme.wallpaperMediaKey);
+        setWallpaperMediaKey(theme.wallpaperMediaKey);
+        setWallpaperMediaType(theme.wallpaperMediaType || "image");
+        setWallpaperMediaUrl(url);
+        setWallpaperStyle("custom");
+      } catch {
+        setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
+        notify("Le fichier de ce thème n'est plus disponible sur cet appareil. Le reste du thème a été appliqué.");
+        return;
+      }
+    } else {
+      setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
+    }
+    notify(`Thème « ${theme.name} » appliqué.`);
+  };
+
+  const applyThemePreset = (preset) => {
+    setWallpaperStyle("design");
+    setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
+    setWallpaperTone(preset.tone);
+    setThemePreference(preset.tone);
+    setWallpaperDetectedTone(preset.tone);
+    setWallpaperColorA(preset.a); setWallpaperColorB(preset.b);
+    setWallpaperPattern(preset.pattern);
+    setLedColor(preset.led);
+    setLedIntensity("medium"); setLedEnabled(true);
+    notify(`Ambiance « ${preset.name} » appliquée.`);
+  };
+
+  const saveFtEmail = () => {
+    const email = ftEmailDraft.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return notify("Entre une adresse e-mail valide.");
+    setFtAccountEmail(email);
+    setFtEmailStatus("pending");
+    notify("Adresse enregistrée localement. Elle devra être vérifiée par le service F&T ID.");
+  };
+
+  const explainPasswordChange = () => {
+    setPasswordHelpOpen(true);
+    notify("Le changement de mot de passe doit passer par le service sécurisé F&T ID.");
+  };
+
+  const applyDesignWallpaper = () => {
+    const averageTone = (getHexLuminance(wallpaperColorA) + getHexLuminance(wallpaperColorB)) / 2;
+    setWallpaperStyle("design");
+    setWallpaperMediaKey("");
+    setWallpaperMediaType("");
+    setWallpaperMediaUrl("");
+    setWallpaperTone("auto");
+    setWallpaperDetectedTone(averageTone < 128 ? "dark" : "light");
+    setWallpaperPromptSeen(true);
+    setModal("");
+    notify("Ton design SVG est appliqué. Les blocs s'adaptent à son contraste.");
+  };
+
+  const handleWallpaperUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const isImage = file.type.startsWith("image/");
+    const isVideo = file.type.startsWith("video/");
+    if (!isImage && !isVideo) { notify("Choisis une image ou une vidéo MP4/WebM."); return; }
+    if (file.size > 25 * 1024 * 1024) { notify("Le fond importé doit faire 25 Mo maximum."); return; }
+    try {
+      const detectedTone = await inspectWallpaperFile(file);
+      const mediaKey = await saveSocialityMedia(file);
+      const mediaUrl = URL.createObjectURL(file);
+      setWallpaperMediaKey(mediaKey);
+      setWallpaperMediaType(isVideo ? "video" : "image");
+      setWallpaperMediaUrl(mediaUrl);
+      setWallpaperStyle("custom");
+      setWallpaperTone("auto");
+      setWallpaperDetectedTone(detectedTone);
+      setWallpaperPromptSeen(true);
+      setModal("");
+      notify(isVideo ? "Vidéo de fond activée · 20 secondes maximum." : "Photo de fond activée.");
+    } catch (error) {
+      notify(error?.message || "Impossible d'utiliser ce fichier comme fond.");
+    }
+  };
+
+  const updateInterest = (topic, amount = 0.5) => {
+    if (!topic || topic === "Tout") return;
+    setInterestScores((current) => ({ ...current, [topic]: Math.max(0, Math.min(12, (current[topic] ?? 1) + amount)) }));
+  };
+
+  const recordPostSignal = (post, amount = 0.6) => {
+    updateInterest(post.category, amount);
+    const creatorId = post.author?.id || post.author?.name;
+    if (creatorId) {
+      setCreatorAffinity((current) => ({ ...current, [creatorId]: Math.min(8, (current[creatorId] || 0) + amount) }));
+    }
+  };
+
+  const algorithmScore = (post) => {
+    const postCreatedAt = Number(post.createdAt) || algorithmNow;
+    const hoursOld = algorithmNow > 0 ? Math.max(0, (algorithmNow - postCreatedAt) / 3600000) : 0;
+    const freshness = 3.4 * Math.exp(-hoursOld / 42);
+    const affinity = Math.min(4.4, (interestScores[post.category] ?? 1) * 0.56);
+    const followed = !!following[post.author?.name];
+    const followBoost = followed ? 2.5 : 0;
+    const creatorId = post.author?.id || post.author?.name;
+    const relationship = Math.min(1.7, (creatorAffinity[creatorId] || 0) * 0.28);
+    const meaningfulEngagement = Math.min(1.9, Math.log1p((post.likes || 0) * 0.08 + (post.comments || 0) * 0.7) / 2.1);
+    const saveSignal = saved[post.id] ? 0.45 : 0;
+    const likeSignal = liked[post.id] ? 0.2 : 0;
+    const ownBoost = post.own ? 0.35 : 0;
+    const negativeFeedback = Math.min(4.5, (mutedCategories[post.category] || 0) * 1.45);
+    return freshness + affinity + followBoost + relationship + meaningfulEngagement + saveSignal + likeSignal + ownBoost - negativeFeedback;
+  };
+
+  const rankForYou = (items) => {
+    const pending = items.map((post, index) => ({ post, index, score: algorithmScore(post) }));
+    const ranked = [];
+    const creatorCounts = {};
+    const categoryCounts = {};
+    let previousCreator = null;
+
+    while (pending.length) {
+      let bestIndex = 0;
+      let bestScore = -Infinity;
+      pending.forEach((entry, index) => {
+        const creator = entry.post.author?.id || entry.post.author?.name || "unknown";
+        const topic = entry.post.category || "Autre";
+        const diversityFactor = recommendationFrequency === "high" ? 1.65 : recommendationFrequency === "low" ? 0.55 : 1;
+        const repeatPenalty = ((creatorCounts[creator] || 0) * 1.25 + (categoryCounts[topic] || 0) * 0.32 + (creator === previousCreator ? 1.1 : 0)) * diversityFactor;
+        const diversifiedScore = entry.score - repeatPenalty + (1 / (entry.index + 1)) * 0.001;
+        if (diversifiedScore > bestScore) {
+          bestScore = diversifiedScore;
+          bestIndex = index;
+        }
+      });
+      const [chosen] = pending.splice(bestIndex, 1);
+      ranked.push(chosen.post);
+      const creator = chosen.post.author?.id || chosen.post.author?.name || "unknown";
+      const topic = chosen.post.category || "Autre";
+      creatorCounts[creator] = (creatorCounts[creator] || 0) + 1;
+      categoryCounts[topic] = (categoryCounts[topic] || 0) + 1;
+      previousCreator = creator;
+    }
+    return ranked;
+  };
+
+  const hidePostFromFeed = (post) => {
+    setHiddenPosts((current) => ({ ...current, [post.id]: true }));
+    setOpenPostMenu(null);
+    notify("Cette publication ne sera plus proposée dans ton fil.");
+  };
+
+  const showLessFromTopic = (post) => {
+    setMutedCategories((current) => ({ ...current, [post.category]: Math.min(5, (current[post.category] || 0) + 1) }));
+    setInterestScores((current) => ({ ...current, [post.category]: Math.max(0.2, (current[post.category] ?? 1) - 1.1) }));
+    setOpenPostMenu(null);
+    notify(`SOCIALITY proposera moins de contenu « ${post.category} ».`);
+  };
+
+  const visiblePosts = useMemo(() => {
+    let list = [...posts];
+    if (page !== "Profil") list = list.filter((post) => !hiddenPosts[post.id]);
+    if (page === "Enregistrés") list = list.filter((post) => saved[post.id]);
+    if (page === "Profil") list = list.filter((post) => post.own);
+    if (page === "Accueil" && (feedMode === "Abonnements" || feedTab === "Abonnements")) list = list.filter((post) => post.own || following[post.author?.name]);
+    if (page === "Accueil" && feedMode === "Découverte") list = list.filter((post) => !post.own && !following[post.author?.name]);
+    if (page === "Accueil" && feedMode === "Mes intérêts") list = list.filter((post) => (interestScores[post.category] ?? 0) > 0 && !(mutedCategories[post.category] > 0));
+    if (page === "Accueil" && category !== "Tout") list = list.filter((post) => post.category === category);
+    const term = search.trim().toLowerCase();
+    if (term) list = list.filter((post) => `${post.text} ${post.author?.name} ${post.author?.handle} ${post.category} ${(post.tags || []).join(" ")}`.toLowerCase().includes(term));
+    if (page === "Accueil" && (feedMode === "Pour toi" || feedMode === "Mes intérêts") && algoPersonalization && !algoChronological && recommendationIntensity > 0) {
+      const originalOrder = new Map(list.map((post,index)=>[post.id,index]));
+      const rankedOrder = new Map(rankForYou(list).map((post,index)=>[post.id,index]));
+      const mix = recommendationIntensity / 100;
+      list.sort((a,b)=>((rankedOrder.get(a.id)||0)*mix+(originalOrder.get(a.id)||0)*(1-mix))-((rankedOrder.get(b.id)||0)*mix+(originalOrder.get(b.id)||0)*(1-mix)));
+    } else list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return list;
+  }, [posts, saved, liked, page, feedTab, feedMode, following, category, search, interestScores, mutedCategories, hiddenPosts, creatorAffinity, algoPersonalization, algoChronological, recommendationIntensity, recommendationFrequency]);
+
+  const lastMessage = (id) => (chatMessages[id] || []).slice(-1)[0];
+  const filteredConversations = [...chatContacts].filter((person) => {
+    const matchesSearch = `${person.name} ${person.handle}`.toLowerCase().includes(messageSearch.toLowerCase());
+    if (!matchesSearch) return false;
+    if (messagesTab === "Non lus" && !(unread[person.id] > 0)) return false;
+    if (messagesTab === "Groupes" && !person.group) return false;
+    if (messagesTab === "Épinglés" && !pinnedChats[person.id]) return false;
+    if (messagesTab === "Archivés" && !archivedChats[person.id]) return false;
+    if (messagesTab !== "Archivés" && archivedChats[person.id]) return false;
+    return true;
+  }).sort((a,b) => Number(!!pinnedChats[b.id]) - Number(!!pinnedChats[a.id]));
+
+  const goTo = (destination) => {
+    if (destination !== "Studio vidéo" && cameraStream) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.onstop = null;
+        mediaRecorderRef.current.stop();
+      }
+      cameraStream.getTracks().forEach((track) => track.stop());
+      setCameraStream(null);
+      setIsVideoRecording(false);
+    }
+    setUniverseMenuOpen(false);
+    setPage(destination);
+    setSearch("");
+    setNotificationsOpen(false);
+    if (destination !== "Accueil") setCategory("Tout");
+    if (destination === "Messages") setMobileChatOpen(false);
+  };
+
+  const selectThemePreference = (preference) => {
+    if (!["light", "dark", "auto"].includes(preference)) return;
+    setThemePreference(preference);
+    setThemeMenuOpen(false);
+    const resolved = preference === "auto" ? systemTheme : preference;
+    notify(preference === "auto" ? `Thème automatique activé · ${resolved === "dark" ? "sombre" : "clair"}.` : `Mode ${resolved === "dark" ? "sombre" : "clair"} activé.`);
+  };
+
+  const openCreate = () => {
+    setEditingPostId(null); setDraft(""); setDraftMedia(null); setDraftMediaList([]);
+    setDraftTags(""); setDraftMentions(""); setDraftLocation(""); setDraftAudience("Public");
+    setDraftPollQuestion(""); setDraftPollOptions("Oui,Non"); setDraftScheduleAt("");
+    setDraftCategory("Lifestyle"); setModal("create");
+  };
+
+  const openCreateHub = () => setModal("create-hub");
+
+  const openPhotoPost = () => {
+    openCreate();
+    setDraftMedia(null);
+    setDraftMediaList([]);
+    window.setTimeout(() => document.getElementById("sociality-post-media-input")?.click(), 80);
+  };
+
+  const chooseMedia = (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    const accepted = files.filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/"));
+    if (!accepted.length) { notify("Choisis des images ou des vidéos."); return; }
+    if (accepted.some((file) => file.size > 30 * 1024 * 1024)) { notify("Limite locale : 30 Mo par média."); return; }
+    if (accepted.length > 6) { notify("Six médias maximum par publication dans cette bêta."); return; }
+    const picked = accepted.map((file) => ({ url: URL.createObjectURL(file), type: file.type, name: file.name, file }));
+    setDraftMediaList(picked); setDraftMedia(picked[0]);
+  };
+
+  const persistMediaItems = async (items = []) => Promise.all(items.map(async (item) => {
+    if (item.mediaKey) {
+      const url = item.url || await restoreSocialityMedia(item.mediaKey);
+      if (!url) throw new Error(`Le média « ${item.name || "sans nom"} » est introuvable dans le stockage local. Réimporte-le avant de continuer.`);
+      return { url, mediaKey: item.mediaKey, type: item.type, name: item.name };
+    }
+    if (!item.file) throw new Error(`Le fichier « ${item.name || "média"} » n'est plus disponible. Réimporte-le avant de continuer.`);
+    const mediaKey = await saveSocialityMedia(item.file);
+    return { url: item.url || URL.createObjectURL(item.file), mediaKey, type: item.type, name: item.name };
+  }));
+
+  const publishPost = async () => {
+    if (!draft.trim() && !draftMedia && !draftMediaList.length) return notify("Ajoute un texte ou un média pour publier.");
+    let mediaItems = [];
+    try {
+      const selected = draftMediaList.length ? draftMediaList : (draftMedia ? [draftMedia] : []);
+      mediaItems = await persistMediaItems(selected);
+    } catch (error) { notify(error?.message || "Impossible d'enregistrer les médias. Vérifie l'espace disponible."); return; }
+    const mediaItemsForPost = mediaItems.map((item) => ({ url: item.url, mediaKey: item.mediaKey, type: item.type, name: item.name }));
+    const pollOptions = draftPollOptions.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 4);
+    const poll = draftPollQuestion.trim() && pollOptions.length >= 2 ? { question: draftPollQuestion.trim(), options: pollOptions, votes: {}, voted: false } : null;
+    const details = { category: draftCategory, text: draft.trim(), image: mediaItemsForPost[0]?.url || "", mediaKey: mediaItemsForPost[0]?.mediaKey || "", mediaType: mediaItemsForPost[0]?.type?.startsWith("video/") ? "video" : "image", mediaItems: mediaItemsForPost, tags: draftTags.split(/[ ,]+/).map((tag) => tag.replace(/^#/, "")).filter(Boolean).slice(0, 8), mentions: draftMentions.split(/[ ,]+/).map((tag) => tag.startsWith("@") ? tag : `@${tag}`).filter((tag) => tag.length > 1).slice(0, 8), location: draftLocation.trim(), audience: draftAudience, poll };
+    if (editingPostId) {
+      setPosts((current) => current.map((post) => post.id === editingPostId ? { ...post, ...details, image: mediaItemsForPost.length ? (mediaItemsForPost[0]?.url || "") : post.image, mediaKey: mediaItemsForPost.length ? mediaItemsForPost[0]?.mediaKey : post.mediaKey, mediaType: mediaItemsForPost.length ? details.mediaType : post.mediaType, mediaItems: mediaItemsForPost.length ? mediaItemsForPost : (post.mediaItems || []), editedAt: Date.now() } : post));
+      notify("Publication modifiée.");
+    } else {
+      const newPost = { id: Date.now(), author: { ...profile }, time: "À l'instant", createdAt: Date.now(), likes: 0, comments: 0, own: true, ...details };
+      setPosts((current) => [newPost, ...current]); updateInterest(draftCategory, 0.8); notify("Ta publication est ajoutée au fil !");
+    }
+    setDraft(""); setDraftMedia(null); setDraftMediaList([]); setDraftTags(""); setDraftMentions(""); setDraftLocation(""); setDraftAudience("Public"); setDraftPollQuestion(""); setDraftPollOptions("Oui,Non"); setEditingPostId(null); setModal(""); setPage("Accueil"); setFeedTab("Pour toi");
+  };
+
+  const publishStory = () => {
+    if (!storyText.trim() && !storyMedia) return notify("Ajoute un texte ou un média à ta story.");
+    const appearance = { background: storyBackground, textColor: storyTextColor, font: storyTextFont, position: storyTextPosition, align: storyTextAlign };
+    const story = { ...profile, id: `story-${Date.now()}`, text: storyText.trim(), media: storyMedia?.url || "", mediaKey: storyMedia?.mediaKey || "", mediaType: storyMedia?.type?.startsWith("video/") ? "video" : "image", audience: storyAudience, appearance, seen: false, viewers: [], createdAt: Date.now() };
+    setStories((current) => [story, ...current]);
+    setStoryText(""); setStoryMedia(null); setModal(""); setPage("Accueil"); notify("Ta story est publiée ! Elle expirera au bout de 24 h.");
+  };
+
+  const openGroupCreator = () => {
+    setGroupDraft({ name: "", description: "", participantIds: [], visibility: "Privé" });
+    setModal("group-create");
+  };
+
+  const toggleGroupParticipant = (id) => setGroupDraft((current) => ({ ...current, participantIds: current.participantIds.includes(id) ? current.participantIds.filter((item) => item !== id) : [...current.participantIds, id] }));
+
+  const createChatGroup = () => {
+    const name = groupDraft.name.trim();
+    if (!name) return notify("Choisis un nom pour ton groupe.");
+    if (!groupDraft.participantIds.length) return notify("Ajoute au moins une personne au groupe.");
+    const id = `group-${Date.now()}`;
+    const memberIds = ["me", ...groupDraft.participantIds];
+    const group = { id, name, handle: `Groupe · ${memberIds.length} membres`, avatar: profile.avatar, online: true, group: true, memberIds, members: memberIds.length, description: groupDraft.description.trim(), visibility: groupDraft.visibility, createdAt: Date.now(), adminId: "me" };
+    setChatContacts((current) => [group, ...current]);
+    setChatMessages((current) => ({ ...current, [id]: [{ id: `system-${Date.now()}`, from: "them", sender: "SOCIALITY", text: `${profile.name} a créé le groupe « ${name} ».`, time: new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date()), system: true }] }));
+    setActiveChat(id); setMobileChatOpen(true); setPage("Messages"); setModal("");
+    notify(`Groupe « ${name} » créé sur cet appareil.`);
+  };
+
+  const stopVideoCamera = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") mediaRecorderRef.current.stop();
+    cameraStream?.getTracks?.().forEach((track) => track.stop());
+    setCameraStream(null);
+    setIsVideoRecording(false);
+  };
+
+  const startVideoCamera = async (facing = cameraFacing) => {
+    setCameraError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("La caméra n'est pas disponible dans ce navigateur ou cette connexion. Utilise l'import vidéo.");
+      return false;
+    }
+    try {
+      cameraStream?.getTracks?.().forEach((track) => track.stop());
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { facingMode: { ideal: facing }, width: { ideal: 1080 }, height: { ideal: 1920 }, frameRate: { ideal: 30, max: 30 } },
+      });
+      setCameraStream(stream);
+      setCameraFacing(facing);
+      setCameraError("");
+      return true;
+    } catch (error) {
+      const message = error?.name === "NotAllowedError" ? "Autorise l'accès à la caméra et au microphone pour filmer." : error?.name === "NotFoundError" ? "Aucune caméra compatible n'a été détectée." : "Impossible d'ouvrir la caméra. Vérifie qu'elle n'est pas utilisée par une autre application.";
+      setCameraError(message);
+      return false;
+    }
+  };
+
+  const openVideoStudio = () => {
+    setVideoStudioMedia(null); setVideoStudioCaption(""); setVideoStudioCategory("Créativité"); setVideoStudioAudience("Public");
+    setVideoStudioFilter("none"); setVideoStudioMusic("Son original"); setVideoStudioSpeed("1"); setVideoStudioMuted(false);
+    setVideoStudioComments(true); setVideoStudioDuration(0); setVideoStudioTrimStart(0); setVideoStudioTrimEnd(0);
+    setVideoStudioTitle(""); setVideoStudioAudio(null); setVideoStudioKeyframes([]); setVideoStudioExportUrl(""); setVideoStudioExportFile(null); setVideoStudioProjectName("Mon montage");
+    setRecordingSeconds(0); setIsVideoRecording(false); setPage("Studio vidéo");
+    // Opening the creation button is a direct user gesture, so the browser can request camera permission here.
+    startVideoCamera("user");
+  };
+
+  const chooseStudioVideo = async (eventOrFile) => {
+    const file = eventOrFile instanceof File ? eventOrFile : eventOrFile.target?.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("video/")) return notify("Choisis un fichier vidéo.");
+    if (file.size > 100 * 1024 * 1024) return notify("La vidéo doit faire 100 Mo maximum dans cette bêta locale.");
+    cameraStream?.getTracks?.().forEach((track) => track.stop());
+    if (cameraStream) setCameraStream(null);
+    if (videoStudioMedia?.url) URL.revokeObjectURL(videoStudioMedia.url);
+    let mediaKey = "";
+    try { mediaKey = await saveSocialityMedia(file); } catch (error) { console.warn("Stockage média local indisponible", error); }
+    setVideoStudioMedia({ url: URL.createObjectURL(file), type: file.type, name: file.name, size: file.size, mediaKey, file });
+    if(videoStudioExportUrl) URL.revokeObjectURL(videoStudioExportUrl);
+    setVideoStudioExportUrl(""); setVideoStudioExportFile(null); setVideoStudioKeyframes([]);
+    setVideoStudioDuration(0); setVideoStudioTrimStart(0); setVideoStudioTrimEnd(0);
+    if (!mediaKey) notify("Aperçu chargé. Le stockage média persistant n'est pas disponible dans ce navigateur.");
+  };
+
+  const startVideoRecording = () => {
+    if (!cameraStream) return notify("Active d'abord la caméra.");
+    if (typeof MediaRecorder === "undefined") return notify("L'enregistrement vidéo n'est pas pris en charge dans ce navigateur.");
+    const mimeType = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+    try {
+      recordedChunksRef.current = [];
+      const recorder = new MediaRecorder(cameraStream, mimeType ? { mimeType } : undefined);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data?.size) recordedChunksRef.current.push(event.data); };
+      recorder.onerror = () => { setIsVideoRecording(false); notify("L'enregistrement a rencontré une erreur."); };
+      recorder.onstop = async () => {
+        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "video/webm" });
+        if (blob.size < 1024) { notify("La vidéo enregistrée est trop courte ou vide."); return; }
+        const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+        const file = new File([blob], `sociality-${Date.now()}.${extension}`, { type: blob.type });
+        await chooseStudioVideo(file);
+        cameraStream?.getTracks?.().forEach((track) => track.stop());
+        setCameraStream(null);
+        setRecordingSeconds(0);
+        notify("Vidéo capturée. Tu peux maintenant la monter.");
+      };
+      recorder.start(250);
+      recordingStartedAtRef.current = Date.now();
+      setRecordingSeconds(0);
+      setIsVideoRecording(true);
+    } catch (error) {
+      notify(error?.message || "Impossible de démarrer l'enregistrement.");
+    }
+  };
+
+  const stopVideoRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    setIsVideoRecording(false);
+  };
+
+  const flipVideoCamera = async () => {
+    if (isVideoRecording) return notify("Arrête l'enregistrement avant de changer de caméra.");
+    await startVideoCamera(cameraFacing === "user" ? "environment" : "user");
+  };
+
+  const exportStudioVideo = async () => {
+    if (!videoStudioMedia?.url) return notify("Ajoute d'abord une vidéo.");
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return notify("L'export vidéo n'est pas pris en charge par ce navigateur.");
+    setVideoStudioExporting(true);
+    try {
+      const video = document.createElement("video");
+      video.src = videoStudioMedia.url; video.muted = videoStudioMuted; video.playsInline = true; video.preload = "auto";
+      await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error("Lecture source impossible."));});
+      const duration = video.duration || videoStudioDuration || 0;
+      const start = Math.max(0,Math.min(videoStudioTrimStart,duration));
+      const end = Math.max(start+0.2,Math.min(videoStudioTrimEnd||duration,duration));
+      if (!duration || end<=start) throw new Error("Les repères de montage sont invalides.");
+      const canvas=document.createElement("canvas"); canvas.width=720; canvas.height=1280;
+      const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("Canvas non disponible.");
+      const sourceAspect=video.videoWidth/video.videoHeight;
+      const targetAspect=canvas.width/canvas.height;
+      const coverScale=sourceAspect>targetAspect?canvas.height/video.videoHeight:canvas.width/video.videoWidth;
+      const coverWidth=video.videoWidth*coverScale;
+      const coverHeight=video.videoHeight*coverScale;
+      const stream=canvas.captureStream(30);
+      const sourceStream=video.captureStream?.() || video.mozCaptureStream?.();
+      if (!videoStudioMuted) sourceStream?.getAudioTracks?.().forEach(track=>stream.addTrack(track));
+      let audioContext=null, audioElement=null, audioDestination=null;
+      if (videoStudioAudio?.url && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioContextClass=window.AudioContext || window.webkitAudioContext;
+        audioContext=new AudioContextClass();
+        audioElement=new Audio(videoStudioAudio.url); audioElement.loop=true; audioElement.volume=1;
+        const audioSource=audioContext.createMediaElementSource(audioElement);
+        audioDestination=audioContext.createMediaStreamDestination();
+        audioSource.connect(audioDestination);
+        audioDestination.stream.getAudioTracks().forEach(track=>stream.addTrack(track));
+        await audioContext.resume();
+      }
+      const mimeType=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined); const chunks=[];
+      recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+      const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("Erreur pendant l'export vidéo."));});
+      await new Promise((resolve,reject)=>{video.onseeked=resolve;video.currentTime=start;setTimeout(()=>{if(video.readyState>=2)resolve();},900);});
+      video.playbackRate=Number(videoStudioSpeed)||1;
+      const draw=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);ctx.filter=videoStudioFilter||"none";const activeKeyframe=videoStudioKeyframes.filter(k=>Number(k.at)<=video.currentTime).slice(-1)[0];const zoom=activeKeyframe?Number(activeKeyframe.value)||1:1;ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.scale(zoom,zoom);ctx.drawImage(video,-coverWidth/2,-coverHeight/2,coverWidth,coverHeight);ctx.restore();ctx.filter="none";if(videoStudioTitle.trim() && video.currentTime>=videoStudioTextStart && video.currentTime<=(videoStudioTextEnd||end)){const size=Math.max(24,Math.round(canvas.width*.055));ctx.font=`800 ${size}px Arial`;ctx.textAlign="center";ctx.lineWidth=Math.max(3,size*.12);ctx.strokeStyle="rgba(0,0,0,.7)";ctx.fillStyle=videoStudioTextColor;ctx.strokeText(videoStudioTitle,canvas.width/2,canvas.height*.84,canvas.width*.88);ctx.fillText(videoStudioTitle,canvas.width/2,canvas.height*.84,canvas.width*.88);}};
+      recorder.start(250);
+      let raf=0; const frame=()=>{draw();if(video.currentTime>=end || video.ended){cancelAnimationFrame(raf);if(recorder.state!=="inactive")recorder.stop();video.pause();}else raf=requestAnimationFrame(frame);};
+      await video.play(); if(audioElement) await audioElement.play().catch(()=>{}); frame(); await stopped;
+      audioElement?.pause(); if(audioContext) await audioContext.close().catch(()=>{});
+      stream.getTracks().forEach(track=>track.stop()); sourceStream?.getTracks?.().forEach(track=>track.stop());
+      const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+      if(blob.size<1024) throw new Error("L'export est vide. Essaie un autre fichier vidéo.");
+      if(videoStudioExportUrl) URL.revokeObjectURL(videoStudioExportUrl);
+      setVideoStudioExportFile(blob); setVideoStudioExportUrl(URL.createObjectURL(blob));
+      notify(`Export prêt · ${(blob.size/1024/1024).toFixed(1)} Mo.`);
+    } catch(error) { notify(error?.message||"L'export a échoué."); }
+    finally { setVideoStudioExporting(false); }
+  };
+
+  const chooseVideoStudioAudio = async (event) => {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("audio/")) return notify("Choisis un fichier audio.");
+    if (file.size > 30 * 1024 * 1024) return notify("Piste audio limitée à 30 Mo.");
+    try {
+      const mediaKey = await saveSocialityMedia(file);
+      if (videoStudioAudio?.url) URL.revokeObjectURL(videoStudioAudio.url);
+      setVideoStudioAudio({ name: file.name, type: file.type, url: URL.createObjectURL(file), mediaKey, file });
+      notify("Piste audio ajoutée et sauvegardée localement.");
+    } catch (error) { notify("Impossible de conserver cette piste audio dans le navigateur."); }
+  };
+
+  const saveVideoStudioProject = async () => {
+    if (!videoStudioMedia) return notify("Importe une vidéo avant de sauvegarder le projet.");
+    try {
+      let videoMediaKey = videoStudioMedia.mediaKey;
+      if (!videoMediaKey && videoStudioMedia.file) videoMediaKey = await saveSocialityMedia(videoStudioMedia.file);
+      if (!videoMediaKey) throw new Error("Le fichier source n'a pas pu être conservé dans le stockage local.");
+      let audioMediaKey = videoStudioAudio?.mediaKey || "";
+      if (!audioMediaKey && videoStudioAudio?.file) audioMediaKey = await saveSocialityMedia(videoStudioAudio.file);
+      const project = {
+        id: `video-project-${Date.now()}`, name: videoStudioProjectName.trim() || "Mon montage",
+        videoMediaKey, videoName: videoStudioMedia.name, videoType: videoStudioMedia.type, videoSize: videoStudioMedia.size,
+        audioMediaKey, audioName: videoStudioAudio?.name || "", audioType: videoStudioAudio?.type || "",
+        caption: videoStudioCaption, category: videoStudioCategory, audience: videoStudioAudience,
+        filter: videoStudioFilter, music: videoStudioMusic, speed: videoStudioSpeed, muted: videoStudioMuted,
+        comments: videoStudioComments, duration: videoStudioDuration, trimStart: videoStudioTrimStart, trimEnd: videoStudioTrimEnd,
+        title: videoStudioTitle, titleColor: videoStudioTextColor, textStart: videoStudioTextStart, textEnd: videoStudioTextEnd,
+        keyframes: videoStudioKeyframes, updatedAt: Date.now(),
+      };
+      setSavedVideoProjects(current => [project, ...current.filter(item => item.name !== project.name)].slice(0, 30));
+      notify("Projet vidéo sauvegardé sur cet appareil.");
+    } catch (error) { notify(error?.message || "Impossible de sauvegarder le projet."); }
+  };
+
+  const loadVideoStudioProject = async (project) => {
+    try {
+      const videoUrl = await restoreSocialityMedia(project.videoMediaKey);
+      if (!videoUrl) throw new Error("Le fichier vidéo source de ce projet est introuvable dans le stockage local.");
+      const audioUrl = project.audioMediaKey ? await restoreSocialityMedia(project.audioMediaKey) : "";
+      if (videoStudioMedia?.url) URL.revokeObjectURL(videoStudioMedia.url);
+      if (videoStudioAudio?.url) URL.revokeObjectURL(videoStudioAudio.url);
+      setVideoStudioMedia({ url: videoUrl, mediaKey: project.videoMediaKey, name: project.videoName, type: project.videoType, size: project.videoSize || 0 });
+      setVideoStudioAudio(audioUrl ? { url: audioUrl, mediaKey: project.audioMediaKey, name: project.audioName, type: project.audioType } : null);
+      setVideoStudioProjectName(project.name || "Mon montage"); setVideoStudioCaption(project.caption || "");
+      setVideoStudioCategory(project.category || "Créativité"); setVideoStudioAudience(project.audience || "Public");
+      setVideoStudioFilter(project.filter || "none"); setVideoStudioMusic(project.music || "Son original");
+      setVideoStudioSpeed(project.speed || "1"); setVideoStudioMuted(!!project.muted); setVideoStudioComments(project.comments !== false);
+      setVideoStudioDuration(project.duration || 0); setVideoStudioTrimStart(project.trimStart || 0); setVideoStudioTrimEnd(project.trimEnd || 0);
+      setVideoStudioTitle(project.title || ""); setVideoStudioTextColor(project.titleColor || "#ffffff");
+      setVideoStudioTextStart(project.textStart || 0); setVideoStudioTextEnd(project.textEnd || 0); setVideoStudioKeyframes(project.keyframes || []);
+      setVideoStudioExportUrl(""); setVideoStudioExportFile(null); setPage("Studio vidéo");
+      notify(`Projet « ${project.name} » rechargé.`);
+    } catch (error) { notify(error?.message || "Impossible de recharger ce projet."); }
+  };
+
+  const publishVideoReel = async () => {
+    if (!videoStudioMedia) return notify("Ajoute une vidéo avant de publier ton Réel.");
+    try {
+      const finalBlob = videoStudioExportFile || videoStudioMedia.file;
+      const mediaKey = finalBlob ? await saveSocialityMedia(finalBlob) : videoStudioMedia.mediaKey || "";
+      const finalUrl = videoStudioExportUrl || videoStudioMedia.url;
+      const reel = { id: `reel-${Date.now()}`, author: { ...profile }, category: videoStudioCategory, time: "À l'instant", createdAt: Date.now(), text: videoStudioCaption.trim(), title: videoStudioCaption.trim() || "Nouveau Réel", image: finalUrl, mediaKey, mediaType: "video", mediaFilter: videoStudioExportFile ? "none" : videoStudioFilter, musicLabel: videoStudioMusic, playbackSpeed: videoStudioExportFile ? 1 : Number(videoStudioSpeed), audience: videoStudioAudience, allowComments: videoStudioComments, likes: 0, comments: 0, own: true, tags: [], exported: !!videoStudioExportFile };
+      setPosts((current) => [reel, ...current]);
+      setVideoStudioMedia(null); setVideoStudioCaption(""); setPage("Réels"); setReelFeedTab("Pour toi"); setReelCategory("Tout"); setActiveReelIndex(0);
+      notify(videoStudioExportFile ? "Ton montage exporté est publié dans les Réels." : "Ton clip source est publié dans les Réels.");
+    } catch(error) { notify(error?.message || "Impossible d'enregistrer ce Réel."); }
+  };
+
+  const publishNote = () => {
+    const text = noteDraft.trim();
+    if (!text) return notify("Écris une petite note avant de publier.");
+    if (text.length > 60) return notify("Ta note doit contenir 60 caractères maximum.");
+    setNotes((current) => [{ id: `note-${Date.now()}`, personId: "me", text, createdAt: Date.now() }, ...current.filter((note) => note.personId !== "me")]);
+    setNoteDraft(""); setModal(""); notify("Ta note est visible dans ta messagerie pendant 24 h.");
+  };
+
+  const toggleLike = (post) => {
+    const next = !liked[post.id];
+    setLiked((current) => ({ ...current, [post.id]: next }));
+    if (next) recordPostSignal(post, 0.7);
+  };
+
+  const toggleSave = (post) => {
+    const next = !saved[post.id];
+    setSaved((current) => ({ ...current, [post.id]: next }));
+    if (next) recordPostSignal(post, 0.95);
+    notify(next ? "Publication enregistrée." : "Publication retirée des favoris.");
+  };
+
+  const toggleFollow = (person) => {
+    const next = !following[person.name];
+    setFollowing((current) => ({ ...current, [person.name]: next }));
+    if (next) setCreatorAffinity((current) => ({ ...current, [person.id || person.name]: Math.min(8, (current[person.id || person.name] || 0) + 0.8) }));
+    notify(next ? `Tu suis maintenant ${person.name}.` : `Tu ne suis plus ${person.name}.`);
+  };
+
+  const publishComment = (post) => {
+    const text = commentDraft[post.id]?.trim();
+    if (!text) return;
+    setComments((current) => ({ ...current, [post.id]: [...(current[post.id] || []), { id: Date.now(), author: profile.name, text }] }));
+    setPosts((current) => current.map((entry) => entry.id === post.id ? { ...entry, comments: (entry.comments || 0) + 1 } : entry));
+    setCommentDraft((current) => ({ ...current, [post.id]: "" }));
+    recordPostSignal(post, 1.05);
+    notify("Commentaire publié.");
+  };
+
+  const sharePost = async (post) => {
+    const shareText = `Publication de ${post.author.name} sur SOCIALITY`;
+    try {
+      if (navigator.share) await navigator.share({ title: "SOCIALITY", text: shareText, url: window.location.href });
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(window.location.href); notify("Lien copié dans le presse-papiers."); }
+      else notify("Le partage sera disponible avec le serveur SOCIALITY.");
+    } catch (error) {
+      if (error?.name !== "AbortError") notify("Le partage n'a pas pu être ouvert.");
+    }
+  };
+
+  const sendMessage = async (event) => {
+    event?.preventDefault();
+    const text = messageDraft.trim();
+    if ((!text && !messageAttachment) || !activeChat) return;
+    const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+    let attachment = messageAttachment;
+    if (attachment?.file && !attachment.mediaKey) {
+      try { attachment = { ...attachment, mediaKey: await saveSocialityMedia(attachment.file) }; }
+      catch (error) { notify("La pièce jointe n'a pas pu être conservée. Vérifie le stockage du navigateur."); return; }
+    }
+    const message = { id: Date.now(), from: "me", text, time, sentAt: Date.now(), status: "sent", read: false, attachment: attachment ? { name: attachment.name, type: attachment.type, url: attachment.url || "", mediaKey: attachment.mediaKey || "" } : null, replyTo: replyingToMessage?.id || null, expiresAt: temporaryMessages ? Date.now() + 24 * 60 * 60 * 1000 : null };
+    if (editingMessage) {
+      setChatMessages((current) => ({ ...current, [activeChat]: (current[activeChat] || []).map((entry) => entry.id === editingMessage.id ? { ...entry, text: text || entry.text, edited: true } : entry) }));
+      setEditingMessage(null);
+    } else {
+      setChatMessages((current) => ({ ...current, [activeChat]: [...(current[activeChat] || []), message] }));
+    }
+    setUnread((current) => ({ ...current, [activeChat]: 0 })); setMessageDraft(""); setMessageAttachment(null); setReplyingToMessage(null);
+    notify("Message enregistré sur cet appareil · Envoyé");
+  };
+
+  const startConversation = (person) => {
+    setChatContacts((current) => current.some((entry) => entry.id === person.id) ? current : [...current, person]);
+    setChatMessages((current) => current[person.id] ? current : { ...current, [person.id]: [] });
+    setActiveChat(person.id);
+    setMobileChatOpen(true);
+    setModal("");
+    setPage("Messages");
+  };
+
+  const updateCurrentProfile = (nextProfile) => {
+    setProfile(nextProfile);
+    setPosts((current) => current.map((post) => post.own || post.author?.id === "me" ? { ...post, author: { ...post.author, ...nextProfile } } : post));
+    setStories((current) => current.map((story) => story.handle === profile.handle || story.id === "me" ? { ...story, ...nextProfile } : story));
+    setStoryArchive((current) => current.map((story) => story.handle === profile.handle ? { ...story, ...nextProfile } : story));
+    setHighlights((current) => current.map((item) => item.story?.handle === profile.handle ? { ...item, story: { ...item.story, ...nextProfile } } : item));
+  };
+
+  const saveProfile = () => {
+    updateCurrentProfile({ ...profile, ...profileDraft, nickname: (profileDraft.nickname || "").trim() });
+    setModal("");
+    notify("Profil mis à jour sur cet appareil.");
+  };
+
+  const handleProfileImageSelect = async (event, kind) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return notify("Choisis un fichier image.");
+    const limit = kind === "avatar" ? 10 : 15;
+    if (file.size > limit * 1024 * 1024) return notify(`Image trop volumineuse : ${limit} Mo maximum.`);
+    try {
+      const mediaKey = await saveSocialityMedia(file);
+      const url = URL.createObjectURL(file);
+      if (kind === "avatar") {
+        updateCurrentProfile({ ...profile, avatar: url, avatarMediaKey: mediaKey });
+        notify("Photo de profil enregistrée sur cet appareil.");
+      } else {
+        setProfileBanner(url);
+        setProfileBannerMediaKey(mediaKey);
+        notify("Bannière enregistrée sur cet appareil.");
+      }
+    } catch (error) {
+      console.warn("Impossible de conserver l'image du profil", error);
+      notify("L'image n'a pas pu être sauvegardée. Vérifie l'espace disponible du navigateur.");
+    }
+  };
+
+  const resolveAccount = (id) => {
+    if (id === "me") return profile;
+    return chatContacts.find((person) => person.id === id) || Object.values(people).find((person) => person.id === id) || null;
+  };
+  const isFollowingAccount = (person) => !!(following[person?.name] || following[person?.id]);
+  const getAccountPosts = (person) => posts.filter((post) => {
+    const author = post.author || {};
+    if (person?.id === "me") return !!post.own || author.id === "me" || author.handle === profile.handle;
+    return author.id === person?.id || (!!person?.handle && author.handle === person.handle);
+  }).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const getAccountLikes = (person) => getAccountPosts(person).reduce((sum, post) => sum + (post.likes || 0) + (liked[post.id] ? 1 : 0), 0);
+  const getAccountFollowers = (person) => {
+    const ids = [...(demoProfileGraph[person?.id]?.followers || [])];
+    if (person?.id !== "me" && isFollowingAccount(person)) ids.push("me");
+    return [...new Set(ids)].map(resolveAccount).filter(Boolean);
+  };
+  const getAccountFollowing = (person) => {
+    if (person?.id === "me") {
+      return Object.entries(following).filter(([, value]) => !!value).map(([name]) => chatContacts.find((item) => item.name === name || item.id === name) || Object.values(people).find((item) => item.name === name || item.id === name)).filter(Boolean);
+    }
+    return (demoProfileGraph[person?.id]?.following || []).map(resolveAccount).filter(Boolean);
+  };
+  const openAccount = (person) => {
+    if (!person) return;
+    if (person.group) { setGroupInfoTarget(person); setModal("group-info"); return; }
+    const account = person.id === "me" ? profile : (person.id && demoProfileGraph[person.id] ? person : Object.values(people).find((entry) => entry.handle && entry.handle === person.handle) || person);
+    setProfileViewUser(account.id === "me" ? profile : account);
+    setProfilePostDetail(null);
+    setModal("account-view");
+  };
+  const toggleAccountFollow = (person) => {
+    if (!person || person.id === "me") return;
+    const key = person.name || person.id;
+    const wasFollowing = isFollowingAccount(person);
+    setFollowing((current) => ({ ...current, [key]: !wasFollowing }));
+    notify(wasFollowing ? `Tu ne suis plus ${person.name}.` : `Tu suis maintenant ${person.name}.`);
+  };
+
+  const togglePinChat = (id) => setPinnedChats((current) => ({ ...current, [id]: !current[id] }));
+  const toggleArchiveChat = (id) => setArchivedChats((current) => ({ ...current, [id]: !current[id] }));
+  const saveDraft = async () => {
+    try {
+      const selected = draftMediaList.length ? draftMediaList : (draftMedia ? [draftMedia] : []);
+      const existingPost = editingPostId ? posts.find(post => post.id === editingPostId) : null;
+      const fallbackMedia = existingPost?.mediaItems?.length ? existingPost.mediaItems : (existingPost?.mediaKey ? [{ url: existingPost.image || "", mediaKey: existingPost.mediaKey, type: existingPost.mediaType || "image/png", name: "Média existant" }] : []);
+      const mediaItems = selected.length ? await persistMediaItems(selected) : fallbackMedia;
+      const item = { id: `draft-${Date.now()}`, editingPostId: editingPostId || null, text: draft, category: draftCategory, mediaItems, tags: draftTags, mentions: draftMentions, location: draftLocation, audience: draftAudience, pollQuestion: draftPollQuestion, pollOptions: draftPollOptions, updatedAt: Date.now() };
+      setDrafts((current) => [item, ...current.filter((entry) => entry.id !== item.id)]);
+      setModal("");
+      notify("Brouillon et médias enregistrés sur cet appareil.");
+    } catch (error) { notify(error?.message || "Impossible d'enregistrer le brouillon."); }
+  };
+  const schedulePost = async () => {
+    if (!draft.trim() && !draftMedia && !draftMediaList.length) return notify("Ajoute un texte ou un média avant de programmer.");
+    if (!draftScheduleAt || new Date(draftScheduleAt).getTime() <= Date.now()) return notify("Choisis une date future pour la programmation.");
+    try {
+      const selected = draftMediaList.length ? draftMediaList : (draftMedia ? [draftMedia] : []);
+      const mediaItems = await persistMediaItems(selected);
+      const pollOptions = draftPollOptions.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 4);
+      const poll = draftPollQuestion.trim() && pollOptions.length >= 2 ? { question: draftPollQuestion.trim(), options: pollOptions, votes: {}, voted: false } : null;
+      setScheduledPosts((current) => [{ id: `scheduled-${Date.now()}`, text: draft, category: draftCategory, mediaItems, image: mediaItems[0]?.url || "", mediaKey: mediaItems[0]?.mediaKey || "", mediaType: mediaItems[0]?.type?.startsWith("video/") ? "video" : mediaItems.length ? "image" : undefined, audience: draftAudience, tags: draftTags.split(/[ ,]+/).map((tag)=>tag.replace(/^#/,"")).filter(Boolean), mentions: draftMentions.split(/[ ,]+/).map((tag)=>tag.startsWith("@")?tag:`@${tag}`).filter((tag)=>tag.length>1), location: draftLocation.trim(), poll, scheduledAt: draftScheduleAt, createdAt: Date.now() }, ...current]);
+      setDraft(""); setDraftMedia(null); setDraftMediaList([]); setModal(""); setDraftScheduleAt("");
+      notify("Publication et médias programmés localement. Le navigateur doit rester ouvert à l'heure prévue.");
+    } catch (error) { notify(error?.message || "Impossible de programmer cette publication."); }
+  };
+  const publishScheduledNow = async (item) => {
+    try {
+      const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
+      if (item.mediaItems?.length && mediaItems.some(media => media.mediaKey && !media.url)) throw new Error("Un média de cette publication est introuvable ; elle reste programmée.");
+      const post = { id: `scheduled-post-${Date.now()}`, author: { ...profile }, category: item.category || "Lifestyle", time: "À l'instant", createdAt: Date.now(), text: item.text || "", image: item.image || mediaItems[0]?.url || "", mediaKey: item.mediaKey || mediaItems[0]?.mediaKey || "", mediaType: item.mediaType || (mediaItems[0]?.type?.startsWith("video/") ? "video" : (mediaItems.length ? "image" : undefined)), mediaItems, tags: item.tags || [], mentions: item.mentions || [], location: item.location || "", poll: item.poll || null, audience: item.audience || "Public", likes: 0, comments: 0, own: true };
+      setPosts(current => [post, ...current]); setScheduledPosts(current => current.filter(entry => entry.id !== item.id));
+      notify("Publication mise en ligne depuis le Creator Space local.");
+    } catch(error) { notify(error?.message || "Impossible de publier maintenant."); }
+  };
+
+  const beginEditPost = (post) => {
+    setEditingPostId(post.id); setDraft(post.text || ""); setDraftCategory(post.category || "Lifestyle");
+    setDraftTags((post.tags || []).join(", ")); setDraftMentions((post.mentions || []).join(", ")); setDraftLocation(post.location || ""); setDraftAudience(post.audience || "Public");
+    setDraftPollQuestion(post.poll?.question || ""); setDraftPollOptions((post.poll?.options || []).join(", "));
+    setDraftMedia(null); setDraftMediaList([]); setModal("create"); setOpenPostMenu(null);
+  };
+  const deletePost = (post) => { setPosts((current) => current.filter((item) => item.id !== post.id)); setOpenPostMenu(null); notify("Publication supprimée de cette démo locale."); };
+  const repostPost = (post) => {
+    const copy = { ...post, id: `repost-${Date.now()}`, author: { ...profile }, time: "À l'instant", createdAt: Date.now(), own: true, repostOf: post.author?.name || "Membre", text: `Republication · ${post.text || "Contenu partagé"}` };
+    setPosts((current) => [copy, ...current]); setReposts((current) => ({ ...current, [post.id]: (current[post.id] || 0) + 1 })); notify("Publication repartagée sur ton profil.");
+  };
+  const reportPost = (post) => { setReports((current) => [{ id: `report-${Date.now()}`, target: `Publication de ${post.author?.name || "membre"}`, reason: "À examiner", createdAt: Date.now(), status: "Enregistré localement" }, ...current]); setOpenPostMenu(null); notify("Signalement ajouté à ton historique local."); };
+  const votePoll = (postId, option) => { setPosts((current) => current.map((post) => post.id === postId ? { ...post, poll: { ...post.poll, votes: { ...(post.poll?.votes || {}), [option]: ((post.poll?.votes || {})[option] || 0) + 1 }, voted: true } } : post)); notify("Ton vote a été enregistré localement."); };
+  const createCommunity = () => {
+    if (!communityDraft.name.trim()) return notify("Donne un nom à ta communauté.");
+    setCommunities((current) => [{ id: `community-${Date.now()}`, ...communityDraft, members: 1, joined: true }, ...current]);
+    setCommunityDraft({ name: "", topic: "Créativité", description: "", rules: "Respect et bienveillance." }); setModal(""); notify("Communauté créée sur cet appareil.");
+  };
+  const createEvent = () => {
+    if (!eventDraft.title.trim() || !eventDraft.date) return notify("Renseigne le titre et la date de l'événement.");
+    setEvents((current) => [{ id: `event-${Date.now()}`, ...eventDraft, attendees: 1, joined: true }, ...current]);
+    setEventDraft({ title: "", date: "", place: "En ligne", community: "" }); setModal(""); notify("Événement ajouté au calendrier local.");
+  };
+  const addCommunityPost = (communityId, text) => {
+    if (!text.trim()) return;
+    setCommunityPosts((current) => [{ id: `community-post-${Date.now()}`, communityId, author: profile.name, text: text.trim(), createdAt: Date.now(), likes: 0 }, ...current]);
+    notify("Message publié dans la communauté.");
+  };
+  const toggleCommunityJoin = (id) => setCommunities((current) => current.map((community) => community.id === id ? { ...community, joined: !community.joined, members: Math.max(1, community.members + (community.joined ? -1 : 1)) } : community));
+  const openDraft = async (item) => {
+    const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
+    setEditingPostId(item.editingPostId && posts.some(post => post.id === item.editingPostId) ? item.editingPostId : null); setDraft(item.text || ""); setDraftCategory(item.category || "Lifestyle"); setDraftTags(item.tags || ""); setDraftMentions(item.mentions || ""); setDraftLocation(item.location || ""); setDraftAudience(item.audience || "Public"); setDraftPollQuestion(item.pollQuestion || ""); setDraftPollOptions(item.pollOptions || "Oui,Non"); setDraftMediaList(mediaItems); setDraftMedia(mediaItems[0] || null); setModal("create");
+  };
+  const archiveExpiredStories = () => {
+    const now = Date.now();
+    const expired = stories.filter((story) => story.createdAt && now - story.createdAt >= 24 * 60 * 60 * 1000);
+    if (expired.length) { setStoryArchive((current) => [...expired.map((story) => ({ ...story, archivedAt: now })), ...current]); setStories((current) => current.filter((story) => !story.createdAt || now - story.createdAt < 24 * 60 * 60 * 1000)); }
+  };
+  const openCallPreview = (kind) => { setCallPreview({ kind, contact: activePerson?.name || "Contact", createdAt: Date.now() }); };
+  const chooseMessageAttachment = (event) => {
+    const file = event.target.files?.[0]; event.target.value = ""; if (!file) return;
+    if (!(file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/"))) { notify("Type de pièce jointe non pris en charge."); return; }
+    if (file.size > 12 * 1024 * 1024) { notify("Pour cette bêta locale, limite les pièces jointes à 12 Mo."); return; }
+    setMessageAttachment({ name: file.name, type: file.type, url: URL.createObjectURL(file), file });
+  };
+  const createHighlight = (story) => { setHighlights((current) => [{ id: `highlight-${Date.now()}`, title: story.text?.slice(0, 22) || "Souvenir", story }, ...current]); notify("Story ajoutée aux Stories à la une."); };
+  const recordWatch = (reel, seconds = 1) => { setWatchHistory((current) => { const entry = current.find((item) => item.id === reel.id); if (entry) return current.map((item) => item.id === reel.id ? { ...item, seconds: item.seconds + seconds, lastSeen: Date.now() } : item); return [{ id: reel.id, title: reel.title, author: reel.author?.name || "Créateur", seconds, lastSeen: Date.now() }, ...current].slice(0, 100); }); };
+  const addCloseFriend = (person) => setCloseFriends((current) => current.includes(person.id) ? current.filter((id) => id !== person.id) : [...current, person.id]);
+
+  const activePerson = chatContacts.find((person) => person.id === activeChat) || people.maya;
+  const currentMessages = chatMessages[activeChat] || [];
+  const currentHour = algorithmNow ? new Date(algorithmNow).getHours() : new Date().getHours();
+  const algoTimeMood = currentHour >= 5 && currentHour < 11 ? "morning" : currentHour >= 21 || currentHour < 5 ? "sleep" : currentHour >= 17 ? "evening" : "idle";
+  const algoFaceMood = !algoFaceEnabled ? "neutral" : algoFaceExpression === "idle" ? algoTimeMood : algoFaceExpression;
+  const navItems = [
+    { label: "Accueil", icon: "home" },
+    { label: "Réels", icon: "play" },
+    { label: "Messages", icon: "message" },
+    { label: "Profil", icon: "user" },
+  ];
+  const totalUnread = Object.values(unread).reduce((sum, value) => sum + (value || 0), 0);
+  const interestTotal = Math.max(1, Object.values(interestScores).reduce((sum, value) => sum + Math.max(0, value || 0), 0));
+  const topInterests = Object.entries(interestScores).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const visibleStories = stories.filter((story) => algorithmNow === 0 || !story.createdAt || algorithmNow - story.createdAt < 24 * 60 * 60 * 1000);
+  const uploadedReels = posts.filter((post) => post.mediaType === "video" && post.image).map((post) => ({ id: `post-${post.id}`, author: post.author, title: post.text || "Nouveau Réel", views: "Nouveau", image: post.image, mediaType: "video", category: post.category, filter: post.mediaFilter, music: post.musicLabel, audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`, playbackSpeed: post.playbackSpeed }));
+  const reelsToShow = [...uploadedReels, ...starterReels].sort((a, b) => {
+    const reelScore = (reel) => {
+      const followed = following[reel.author?.name] ? 2.2 : 0;
+      const interest = Math.min(4, (interestScores[reel.category] ?? 1) * 0.52);
+      const creator = reel.author?.id || reel.author?.name;
+      const relationship = Math.min(1.4, (creatorAffinity[creator] || 0) * 0.24);
+      const muted = (mutedCategories[reel.category] || 0) * 1.25;
+      return followed + interest + relationship - muted;
+    };
+    return reelScore(b) - reelScore(a);
+  });
+  const filteredReels = reelsToShow
+    .filter((reel) => reelCategory === "Tout" || reel.category === reelCategory)
+    .filter((reel) => reelFeedTab !== "Abonnements" || !!following[reel.author?.name]);
+  const currentVisibleReel = filteredReels[activeReelIndex] || filteredReels[0] || null;
+
+  useEffect(() => {
+    Object.entries(reelVideoRefs.current).forEach(([id, video]) => {
+      if (!video) return;
+      video.muted = reelsMuted;
+      const shouldPlay = page === "Réels" && currentVisibleReel?.id === id && !reelPaused;
+      if (shouldPlay) {
+        const playAttempt = video.play();
+        if (playAttempt && typeof playAttempt.catch === "function") playAttempt.catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }, [page, activeReelIndex, reelFeedTab, reelCategory, reelsMuted, reelPaused, posts.length]);
+
+  useEffect(() => {
+    if (page === "Réels" && reelsFeedRef.current) reelsFeedRef.current.scrollTo({ top: 0, behavior: "instant" });
+  }, [reelFeedTab, reelCategory]);
+
+  useEffect(() => {
+    if (page !== "Réels" || !currentVisibleReel) return;
+    if (lastRecordedReel.current !== currentVisibleReel.id) {
+      recordWatch(currentVisibleReel, 1);
+      lastRecordedReel.current = currentVisibleReel.id;
+    }
+  }, [page, activeReelIndex, reelFeedTab, reelCategory, posts.length]);
+
+  const handleReelsScroll = (event) => {
+    const container = event.currentTarget;
+    const nextIndex = Math.max(0, Math.min(filteredReels.length - 1, Math.round(container.scrollTop / Math.max(1, container.clientHeight))));
+    if (nextIndex !== activeReelIndex) {
+      setActiveReelIndex(nextIndex);
+      setReelPaused(false);
+    }
+  };
+
+  const shareReel = async (reel) => {
+    const shareData = { title: `${reel.author?.name || "SOCIALITY"} · Réel`, text: reel.title || "Découvre ce Réel sur SOCIALITY.", url: typeof window !== "undefined" ? window.location.href : "" };
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) await navigator.share(shareData);
+      else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
+        notify("Lien de partage copié.");
+      } else notify("Réel prêt à être partagé.");
+    } catch (error) {
+      if (error?.name !== "AbortError") notify("Partage indisponible sur cet appareil.");
+    }
+  };
+
+  const algoTopicMap = [
+    { topic: "Sport", words: ["football", "foot", "soccer", "sport", "match", "joueur", "athlete", "athlète"] },
+    { topic: "Gaming", words: ["gaming", "jeu", "jeux", "game", "gaming", "console", "esport", "e-sport"] },
+    { topic: "Technologie", words: ["technologie", "tech", "ia", "intelligence artificielle", "programmation", "code"] },
+    { topic: "Musique", words: ["musique", "son", "chanson", "concert", "rap", "instrument"] },
+    { topic: "Créativité", words: ["art", "design", "dessin", "photo", "photographie", "créativité", "creation", "création"] },
+    { topic: "Voyage", words: ["voyage", "voyager", "pays", "ville", "aventure", "nature"] },
+    { topic: "Lifestyle", words: ["lifestyle", "mode", "style", "quotidien", "cuisine", "bien-être"] },
+  ];
+  const findAlgoTopic = (text) => {
+    const lower = text.toLocaleLowerCase("fr");
+    return algoTopicMap.find((item) => item.words.some((word) => lower.includes(word)))?.topic || null;
+  };
+  const buildAlgoResults = (query) => {
+    const lower = query.toLocaleLowerCase("fr").trim();
+    const topic = findAlgoTopic(lower);
+    const tokens = lower.split(/[^a-zà-ÿ0-9@#]+/i).filter((word) => word.length > 2 && !["des", "les", "une", "des", "pour", "avec", "dans", "moi", "montre", "cherche", "recherche", "trouve", "vidéo", "videos", "video", "comptes", "compte", "publications", "contenus", "sur", "qui", "est", "sont", "mon", "mes", "plus", "moins"].includes(word));
+    const match = (value) => {
+      const valueText = String(value || "").toLocaleLowerCase("fr");
+      if (topic && valueText.includes(topic.toLocaleLowerCase("fr"))) return true;
+      if (!tokens.length) return false;
+      return tokens.some((word) => valueText.includes(word));
+    };
+    const results = [];
+    const add = (item) => { if (item && !results.some((result) => result.id === item.id)) results.push(item); };
+
+    // SOCIAL est l'unique univers. Découverte, rencontres et gaming sont des fonctions intégrées.
+    posts.filter((post) => !hiddenPosts[post.id] && (match(`${post.text} ${post.author?.name} ${post.author?.handle} ${post.category} ${(post.tags || []).join(" ")}`) || (topic && post.category === topic)))
+      .slice(0, 4).forEach((post) => add({ id: `post-${post.id}`, kind: "Publication", title: post.author?.name || "Membre", subtitle: `${post.category || "Social"} · ${post.text}`, target: "post", query: post.author?.name || query }));
+
+    if (/vidéo|video|réel|reel|clip|gaming|jeu|joueur|esport/.test(lower)) {
+      reelsToShow.filter((reel) => match(`${reel.title} ${reel.author?.name} ${reel.category}`) || (topic && reel.category === topic) || (/gaming|jeu|joueur|esport/.test(lower) && reel.category === "Gaming"))
+        .slice(0, 4).forEach((reel) => add({ id: `reel-${reel.id}`, kind: "Réel", title: reel.title, subtitle: `${reel.author?.name || "Créateur"} · ${reel.category}`, target: "reels", query: reel.title }));
+    }
+
+    if (/compte|créateur|createur|personne|profil|ami|abonné|abonne/.test(lower)) {
+      Object.values(people).filter((person) => match(`${person.name} ${person.handle}`) || (!tokens.length && topic) || (/créateur|createur|comptes?|personnes?|profils?|amis?/.test(lower) && tokens.length <= 2 && !topic)).slice(0, 5)
+        .forEach((person) => add({ id: `person-${person.id}`, kind: "Compte", title: person.name, subtitle: `${person.handle} · ${person.online ? "En ligne" : "Communauté SOCIALITY"}`, target: "person", query: person.name }));
+    }
+    if (/communauté|communaute|groupe/.test(lower)) {
+      add({ id: "community-studio", kind: "Communauté", title: "Studio créatif", subtitle: "Groupe de discussion · démonstration", target: "messages", query: "Studio créatif" });
+    }
+    if (/jeu|gaming|joueur|esport|console/.test(lower)) {
+      posts.filter((post) => post.category === "Gaming" && !hiddenPosts[post.id] && (match(`${post.text} ${post.author?.name} ${(post.tags || []).join(" ")}`) || /gaming|jeu|joueur|esport|console/.test(lower))).slice(0, 4)
+        .forEach((post) => add({ id: `game-${post.id}`, kind: "Gaming", title: post.author?.name || "Joueur", subtitle: post.text, target: "reels", query: post.text }));
+      reelsToShow.filter((reel) => reel.category === "Gaming" && (match(`${reel.title} ${reel.author?.name}`) || /gaming|jeu|joueur|esport|console/.test(lower))).slice(0, 4)
+        .forEach((reel) => add({ id: `arcade-${reel.id}`, kind: "Jeu / Réel", title: reel.title, subtitle: `${reel.author?.name || "Joueur"} · Gaming`, target: "reels", query: reel.title }));
+    }
+    if (/#|hashtag/.test(lower) && topic) {
+      add({ id: `hashtag-${topic}`, kind: "Hashtag", title: `#${topic.toLocaleLowerCase("fr")}`, subtitle: `Publications et Réels du sujet ${topic}`, target: "post", query: topic });
+    }
+    return results.slice(0, 8);
+  };
+
+  const processAlgoMessage = (raw) => {
+    const text = raw.trim();
+    const lower = text.toLocaleLowerCase("fr");
+    const topic = findAlgoTopic(lower);
+    let reply = "Je suis là pour t'aider à façonner SOCIALITY. Tu peux me demander de trouver des vidéos ou des comptes, d'ajuster ton fil, de gérer tes collections ou de t'expliquer une recommandation.";
+    let results = [];
+    let handled = false;
+
+    if (/fond d.?écran|arrière.?plan|wallpaper|ambiance visuelle/.test(lower)) {
+      setShowAlgoInfo(false);
+      setModal("wallpaper-picker");
+      reply = "Bien sûr ! Je t'ouvre les ambiances disponibles. Tu pourras revenir au fond City quand tu veux.";
+      handled = true;
+    } else if (/mes centres d.?intérêt|mes centres d.?interet|mes goûts|mes gouts|mes préférences|mes preferences/.test(lower)) {
+      const preferred = Object.entries(interestScores).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      reply = `Voici ce que j'ai appris sur tes goûts : ${preferred.map(([name, score]) => `${name} (${Math.round(score)}/12)`).join(", ")}. Tu peux les ajuster directement dans mon panneau « Mes centres d'intérêt ».`;
+      handled = true;
+    } else if (/désactive|desactive|coupe|arrête.*personnalis|arrete.*personnalis/.test(lower)) {
+      setAlgoPersonalization(false); setAlgoChronological(true);
+      reply = "C'est noté. J'ai désactivé le classement personnalisé sur cet appareil. Ton fil Pour toi affichera maintenant les publications dans l'ordre chronologique. Tu pourras réactiver les recommandations quand tu le souhaites.";
+      handled = true;
+    } else if (/active.*personnalis|réactive|reactive|recommandations personnalisées/.test(lower)) {
+      setAlgoPersonalization(true); setAlgoChronological(false);
+      reply = "C'est réactivé ! Je reprends le classement personnalisé avec tes centres d'intérêt, tes abonnements, tes interactions, la fraîcheur et la diversité.";
+      handled = true;
+    } else if (/chronologique|ordre du temps|plus récent|plus recentes|plus récentes/.test(lower)) {
+      setAlgoChronological(true);
+      reply = "D'accord. Ton fil passe en mode chronologique : les publications les plus récentes apparaissent d'abord. Je garde tes préférences en mémoire sans les utiliser pour classer ce fil.";
+      handled = true;
+    } else if (/réinitialise|reinitialise|remets.*zéro|remets.*zero|oublie mes préférences|oublie mes preferences/.test(lower)) {
+      setInterestScores({ Lifestyle: 1, Créativité: 1, Technologie: 1, Gaming: 1, Sport: 1, Musique: 1, Voyage: 1 });
+      setMutedCategories({}); setHiddenPosts({}); setCreatorAffinity({}); setAlgoPersonalization(true); setAlgoChronological(false);
+      reply = "C'est fait. J'ai remis à zéro ton profil de recommandations local. Je repars de préférences neutres et j'apprendrai à partir de tes prochains choix.";
+      handled = true;
+    } else if (/crée|cree|collection/.test(lower) && /collection/.test(lower) && !/recherche|cherche|trouve|ajoute|range|enregistre/.test(lower)) {
+      const nameMatch = text.match(/collection(?:\s+(?:appelée|appelee|nommée|nommee|pour|sur|:))?\s+(.+)$/i);
+      let name = (nameMatch?.[1] || "Mes découvertes").replace(/[.!?]+$/, "").trim();
+      name = name.trim() || "Mes découvertes";
+      const id = `collection-${Date.now()}`;
+      setAlgoCollections((current) => current.some((item) => item.name.toLowerCase() === name.toLowerCase()) ? current : [...current, { id, name, items: [] }]);
+      reply = `J'ai préparé la collection « ${name} » dans ton espace local. Tu peux ensuite me dire « ajoute les résultats à ma collection ${name} » pour y ranger tes découvertes.`;
+      handled = true;
+    } else if (/ajoute|range|enregistre/.test(lower) && /collection/.test(lower)) {
+      const nameMatch = text.match(/collection\s+(.+)$/i);
+      const name = (nameMatch?.[1] || "Mes découvertes").replace(/[.!?]+$/, "").trim();
+      const itemsToSave = lastAlgoResults.slice(0, 6).map((item) => ({ id: item.id, title: item.title, kind: item.kind }));
+      if (!itemsToSave.length) {
+        reply = "Bien sûr. Fais d'abord une recherche avec moi, puis demande-moi d'ajouter les résultats à une collection.";
+      } else {
+        setAlgoCollections((current) => {
+          const existing = current.find((item) => item.name.toLowerCase() === name.toLowerCase());
+          if (existing) return current.map((item) => item.id === existing.id ? { ...item, items: [...item.items, ...itemsToSave.filter((entry) => !item.items.some((savedItem) => savedItem.id === entry.id))] } : item);
+          return [...current, { id: `collection-${Date.now()}`, name, items: itemsToSave }];
+        });
+        reply = `C'est rangé ! J'ai ajouté ${itemsToSave.length} résultat(s) à « ${name} ». Tu retrouveras cette collection dans ALGO.`;
+      }
+      handled = true;
+    } else if (/plus de|davantage|j'aime|j adore|j'adore|je préfère|je prefere|m'intéresse|m interesse|privilégie|privilegie/.test(lower) && topic) {
+      updateInterest(topic, 1.25);
+      setMutedCategories((current) => ({ ...current, [topic]: Math.max(0, (current[topic] || 0) - 0.8) }));
+      setAlgoPersonalization(true); setAlgoChronological(false);
+      reply = `Compris 💜 Je vais donner davantage de place à « ${topic} » dans tes recommandations SOCIAL. Je garde aussi une part de découverte pour ne pas t'enfermer dans un seul sujet.`;
+      handled = true;
+    } else if (/moins de|ne veux (?:presque )?plus|je ne veux pas|arrête de me montrer|arrete de me montrer|masque/.test(lower) && topic) {
+      setInterestScores((current) => ({ ...current, [topic]: Math.max(0.1, (current[topic] ?? 1) - 1.1) }));
+      setMutedCategories((current) => ({ ...current, [topic]: Math.min(5, (current[topic] || 0) + 1.1) }));
+      reply = `Compris. Je vais réduire fortement les contenus « ${topic} » dans tes recommandations. Tu peux toujours les rechercher toi-même quand tu en as envie.`;
+      handled = true;
+    } else if (/pourquoi/.test(lower)) {
+      reply = algoFocus
+        ? `Cette publication est dans ton fil parce qu'elle correspond à « ${algoFocus.category} »${algoFocus.followed ? ", vient d'un compte que tu suis" : ""}. Je tiens aussi compte de sa fraîcheur et de la diversité du fil. Ce sont des signaux de classement, pas une vérité absolue.`
+        : "Dans l'univers SOCIAL, je classe les contenus à partir de plusieurs signaux : tes centres d'intérêt, les comptes suivis, tes interactions, la fraîcheur et la diversité des créateurs. Ouvre le menu d'une publication puis « Pourquoi ce contenu ? » pour une explication précise.";
+      handled = true;
+    } else if (/collection/.test(lower) && /mes|liste|montre|voir|affiche/.test(lower)) {
+      reply = algoCollections.length ? `Voici tes collections : ${algoCollections.map((item) => `${item.name} (${item.items.length})`).join(", ")}. Tu peux m'en demander une en particulier.` : "Tu n'as pas encore de collection. Dis-moi par exemple « crée une collection Mon football » et je la préparerai.";
+      handled = true;
+    } else if (/comment tu fonctionnes|qui es-tu|qui es tu|que peux-tu faire|que peux tu faire|aide-moi|aide moi/.test(lower)) {
+      reply = "Je suis ALGO, l'intelligence centrale de SOCIALITY. Il n'existe qu'un seul univers : SOCIAL. À l'intérieur, je t'aide à découvrir des contenus et créateurs, rencontrer des personnes et communautés, et retrouver des contenus autour du gaming. Je peux aussi personnaliser ton fil, chercher des publications, Réels et comptes, expliquer mes recommandations et préparer des collections. Dans cette version, mes réponses sont générées par des règles locales ; une IA conversationnelle connectée au serveur viendra dans une prochaine étape.";
+      handled = true;
+    }
+
+    if (!handled) {
+      const quickMath = calculateSimpleAlgoMath(text);
+      if (quickMath) {
+        reply = quickMath;
+        handled = true;
+      }
+    }
+
+    if (!handled) {
+      const patternReply = buildAlgoPatternReply(text);
+      if (patternReply) {
+        reply = patternReply;
+        handled = true;
+      }
+    }
+
+    if (!handled) {
+      const searchIntent = /cherche|recherche|trouve|montre|affiche|voir|vidéo|video|réel|reel|compte|créateur|createur|publication|hashtag|communauté|communaute|groupe|jeu|joueur|tendance|gaming|football|musique|technologie/.test(lower);
+      if (searchIntent) {
+        const query = text.replace(/^(?:algo[, ]*)?(?:cherche|recherche|trouve|montre(?:-moi)?|affiche|je veux voir)\s*/i, "").replace(/[.!?]+$/, "").trim() || text;
+        results = buildAlgoResults(query);
+        if (topic) updateInterest(topic, 0.18);
+        setLastAlgoResults(results);
+        if (results.length) reply = `J'ai trouvé ${results.length} résultat(s) dans SOCIALITY. Tu peux ouvrir une publication, un Réel, un compte ou une communauté, puis me demander de ranger tes découvertes dans une collection.`;
+        else reply = `Je n'ai pas trouvé de résultat correspondant à « ${query} » dans les contenus actuellement chargés sur cet appareil. Essaie un autre mot-clé. Tu peux rechercher des publications, des vidéos, des comptes, des communautés ou des contenus gaming depuis le même espace SOCIAL.`;
+        handled = true;
+      }
+    }
+    if (!handled && topic) {
+      reply = `Tu parles de « ${topic} ». Veux-tu que je t'en montre les contenus, que je cherche des comptes, ou que je donne plus de place à ce sujet dans ton fil ?`;
+    }
+    return { text: reply, results };
+  };
+
+  const sendAlgoMessage = (event) => {
+    event?.preventDefault();
+    const text = algoInput.trim();
+    if (!text) return;
+    setAlgoFaceExpression("thinking");
+    const userMessage = { id: `algo-user-${Date.now()}`, role: "user", text };
+    setAlgoMessages((current) => [...current, userMessage]);
+    setAlgoInput("");
+    try {
+      const response = processAlgoMessage(text);
+      const assistantMessage = { id: `algo-answer-${Date.now() + 1}`, role: "assistant", text: response.text, results: response.results };
+      setAlgoMessages((current) => [...current, assistantMessage]);
+      setAlgoFaceExpression("speaking");
+      window.setTimeout(() => setAlgoFaceExpression("satisfied"), 420);
+      window.setTimeout(() => setAlgoFaceExpression("idle"), 2600);
+    } catch (error) {
+      console.error("ALGO local response failed", error);
+      setAlgoFaceExpression("confused");
+      notify("ALGO n'a pas pu terminer cette action. Réessaie.");
+    }
+  };
+
+  const openAlgoResult = (result) => {
+    const discoveredTopic = findAlgoTopic(`${result.title} ${result.subtitle}`);
+    if (discoveredTopic) updateInterest(discoveredTopic, 0.12);
+    setShowAlgoInfo(false);
+    if (result.target === "messages") { goTo("Messages"); return; }
+    if (result.target === "reels") { goTo("Réels"); notify("Ouverture de l'espace Réels."); return; }
+    if (result.target === "person") { setSearch(result.query); goTo("Accueil"); notify(`Recherche du compte ${result.title}.`); return; }
+    setSearch(result.query); goTo("Accueil");
+  };
+
+  return (
+    <div data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
+      "--led-color": ledColor,
+      "--adaptive-surface": resolvedTheme === "dark" ? "#111111" : "#ffffff",
+      "--adaptive-raised": resolvedTheme === "dark" ? "#171717" : "#ffffff",
+      "--adaptive-ink": resolvedTheme === "dark" ? "#ffffff" : "#171717",
+      "--adaptive-muted": resolvedTheme === "dark" ? "#a1a1aa" : "#737373",
+      "--adaptive-border": resolvedTheme === "dark" ? "#262626" : "#e5e5e5",
+      "--led-strength": ledIntensity === "soft" ? "0.32" : ledIntensity === "strong" ? "0.9" : "0.62",
+      "--led-opacity": ledEnabled ? "1" : "0",
+      "--sociality-wallpaper": wallpaperStyle === "city"
+        ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(8,8,8,.28),rgba(8,8,8,.56)),url("/sociality-city-wallpaper.png")' : 'linear-gradient(180deg,rgba(250,250,250,.42),rgba(250,250,250,.68)),url("/sociality-city-wallpaper.png")')
+        : wallpaperStyle === "night"
+          ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(8,8,8,.46),rgba(8,8,8,.78)),url("/sociality-city-wallpaper.png")' : 'linear-gradient(180deg,rgba(250,250,250,.38),rgba(250,250,250,.66)),url("/sociality-city-wallpaper.png")')
+          : wallpaperStyle === "design"
+            ? `linear-gradient(135deg,${wallpaperColorA},${wallpaperColorB})`
+            : wallpaperStyle === "custom"
+              ? "linear-gradient(180deg,rgba(255,255,255,.08),rgba(0,0,0,.08))"
+              : resolvedTheme === "dark"
+                ? 'radial-gradient(ellipse at 14% 5%,rgba(167,139,250,.10),transparent 34%),repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 1px,transparent 1px 32px),linear-gradient(180deg,#080808 0%,#0b0b0c 58%,#101010 100%)'
+                : 'radial-gradient(ellipse at 14% 5%,rgba(180,190,207,.14),transparent 34%),repeating-linear-gradient(135deg,rgba(60,68,82,.022) 0 1px,transparent 1px 32px),linear-gradient(180deg,#fafafa 0%,#f7f7f8 58%,#f0f0f1 100%)'
+    }}>
+      {(wallpaperStyle === "design" || wallpaperStyle === "custom") && <div className="sociality-wallpaper-layer" aria-hidden="true">
+        {wallpaperMediaType === "image" && wallpaperMediaUrl && <img src={wallpaperMediaUrl} alt="" className="absolute inset-0 h-full w-full object-cover"/>}
+        {wallpaperMediaType === "video" && wallpaperMediaUrl && <video src={wallpaperMediaUrl} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover"/>}
+        {wallpaperStyle === "design" && <><div className="absolute inset-0" style={{background:`linear-gradient(135deg,${wallpaperColorA},${wallpaperColorB})`}}/><svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" style={{opacity: wallpaperDetectedTone === "dark" ? .38 : .27}}><defs><pattern id="sociality-user-wallpaper-pattern" width="72" height="72" patternUnits="userSpaceOnUse">{wallpaperPattern === "dots" ? <circle cx="5" cy="5" r="2.2" fill={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"}/> : wallpaperPattern === "grid" ? <path d="M72 0H0V72" fill="none" stroke={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"} strokeWidth=".8"/> : wallpaperPattern === "waves" ? <path d="M0 18 Q18 0 36 18 T72 18 M0 54 Q18 36 36 54 T72 54" fill="none" stroke={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"} strokeWidth="1.1"/> : <><circle cx="36" cy="36" r="25" fill="none" stroke={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"} strokeWidth="1"/><circle cx="36" cy="36" r="9" fill="none" stroke={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"} strokeWidth="1"/><path d="M36 0V72M0 36H72" stroke={wallpaperDetectedTone === "dark" ? "#fff" : "#273148"} strokeWidth=".7" opacity=".6"/></>}</pattern></defs><rect width="1440" height="900" fill="url(#sociality-user-wallpaper-pattern)"/></svg></>}
+        <div className="sociality-wallpaper-theme-wash absolute inset-0" aria-hidden="true"/>
+      </div>}
+      <div className="sociality-crown-watermark" aria-hidden="true">
+        <svg viewBox="0 0 400 300" role="presentation" focusable="false">
+          <path d="M54 74 126 132 200 38 274 132 346 74 314 232H86L54 74Z" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
+          <path d="M92 264H308M112 232V250M288 232V250" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round"/>
+          <path d="M126 132 151 204H249L274 132M200 38V13" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" opacity=".62"/>
+          <circle cx="54" cy="68" r="9" fill="currentColor"/><circle cx="200" cy="32" r="9" fill="currentColor"/><circle cx="346" cy="68" r="9" fill="currentColor"/>
+        </svg>
+      </div>
+      <style jsx global>{`
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+        :root { color-scheme: dark; }
+        html, body { min-height:100%; background:#0a0d13; color:#e8ecf4; font-family:'Manrope','Avenir Next','Segoe UI',sans-serif; }
+        body { letter-spacing:-0.012em; overflow-x:hidden; }
+        h1,h2,h3,h4,.font-black { font-family:'Space Grotesk','Manrope','Segoe UI',sans-serif; letter-spacing:-0.035em; }
+        button,input,textarea,select { font-family:inherit; }
+        option { background:#171c26; color:#e8ecf4; }
+        :focus-visible { outline:2px solid color-mix(in srgb,var(--led-color,#9b7bff) 72%,white); outline-offset:3px; }
+        button { -webkit-tap-highlight-color:transparent; }
+        input,textarea,select { color:#edf0f7; }
+        input::placeholder,textarea::placeholder { color:#7f8a9c; opacity:1; }
+        ::selection { background:rgba(167,139,250,.32); color:#fff; }
+        ::-webkit-scrollbar { width:7px; height:7px; }
+        ::-webkit-scrollbar-track { background:#10141d; }
+        ::-webkit-scrollbar-thumb { background:#3b4352; border-radius:99px; }
+        ::-webkit-scrollbar-thumb:hover { background:#7863b8; }
+        body::after { content:''; position:fixed; inset:0; z-index:80; pointer-events:none; opacity:var(--led-opacity,1); border:1px solid color-mix(in srgb,var(--led-color,#d7e4ff) 62%,transparent); box-shadow:inset 0 0 12px color-mix(in srgb,var(--led-color,#d7e4ff) calc(var(--led-strength,.62)*32%),transparent),inset 0 0 42px color-mix(in srgb,var(--led-color,#d7e4ff) calc(var(--led-strength,.62)*18%),transparent),0 0 18px color-mix(in srgb,var(--led-color,#d7e4ff) 12%,transparent); background:linear-gradient(90deg,color-mix(in srgb,var(--led-color,#d7e4ff) 68%,transparent),transparent 22%,transparent 78%,color-mix(in srgb,var(--led-color,#d7e4ff) 68%,transparent)) top/100% 2px no-repeat,linear-gradient(90deg,color-mix(in srgb,var(--led-color,#d7e4ff) 68%,transparent),transparent 22%,transparent 78%,color-mix(in srgb,var(--led-color,#d7e4ff) 68%,transparent)) bottom/100% 2px no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--led-color,#d7e4ff) 55%,transparent),transparent 24%,transparent 76%,color-mix(in srgb,var(--led-color,#d7e4ff) 55%,transparent)) left/2px 100% no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--led-color,#d7e4ff) 55%,transparent),transparent 24%,transparent 76%,color-mix(in srgb,var(--led-color,#d7e4ff) 55%,transparent)) right/2px 100% no-repeat; }
+        body::before { content:''; position:fixed; inset:9px; z-index:79; pointer-events:none; opacity:calc(var(--led-opacity,1)*.72); border:1px solid color-mix(in srgb,var(--led-color,#d7e4ff) 26%,transparent); border-radius:18px; box-shadow:inset 0 0 22px color-mix(in srgb,var(--led-color,#d7e4ff) 12%,transparent),0 0 24px color-mix(in srgb,var(--led-color,#d7e4ff) 10%,transparent); }
+        .sociality-shell { background-image:radial-gradient(ellipse at 12% 0%,rgba(105,79,175,.14),transparent 34%),radial-gradient(ellipse at 94% 42%,rgba(57,110,136,.08),transparent 32%),linear-gradient(180deg,#0b0f16 0%,#0a0d13 68%,#0d1119 100%); }
+        .sociality-shell [class*="shadow-[0_3px_18px"], .sociality-shell [class*="shadow-[0_4px_20px"] { box-shadow:0 14px 38px rgba(0,0,0,.22); }
+        .sociality-shell [class*="focus:ring-violet"]:focus { --tw-ring-color:rgba(167,139,250,.28); }
+        @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
+      `}</style>
+      <style jsx global>{`
+        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+        html, body { font-family: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif; background: #0a0d13; }
+        body { letter-spacing: -0.012em; }
+        h1, h2, h3, h4, .font-black { font-family: 'Space Grotesk', 'Manrope', 'Segoe UI', sans-serif; letter-spacing: -0.035em; }
+        button, input, textarea, select { font-family: inherit; }
+        button { -webkit-tap-highlight-color: transparent; }
+      `}</style>
+      <style jsx global>{`
+        /* SOCIALITY reference refresh: pearl-grey social surfaces, dark Following panel, cinematic Reels. */
+        .sociality-shell { background-image:var(--sociality-wallpaper) !important; background-size:cover !important; background-position:center bottom !important; background-repeat:no-repeat !important; background-attachment:fixed !important; background-color:#f7f8fa !important; color:#252833 !important; }
+        .sociality-shell:not([data-page="Réels"]):not([data-feed="Abonnements"]) main { position:relative; }
+        .sociality-shell:not([data-page="Réels"]):not([data-feed="Abonnements"]) main > section, .sociality-shell:not([data-page="Réels"]):not([data-feed="Abonnements"]) main article { backdrop-filter:blur(10px) saturate(120%); }
+        .sociality-shell:not([data-page="Réels"]) header, .sociality-shell:not([data-page="Réels"]) nav[aria-label="Navigation principale"] { box-shadow:0 0 0 1px rgba(255,255,255,.72),0 0 18px rgba(183,205,235,.22),0 12px 34px rgba(70,83,110,.08) !important; }
+        html, body { background:#f3f4f6 !important; color:#252833 !important; color-scheme:light; }
+        .sociality-shell header { background:rgba(250,250,252,.88) !important; border-color:#e5e6ec !important; box-shadow:0 8px 28px rgba(38,41,54,.045); }
+        .sociality-shell header [class*="bg-[#222934]"], .sociality-shell header [class*="bg-[#171c26]"] { background:#f0f1f5 !important; }
+        .sociality-shell header [class*="border-[#343b48]"], .sociality-shell header [class*="border-[#353d49]"] { border-color:#e4e5eb !important; }
+        .sociality-shell header [class*="text-[#f0f2f7]"], .sociality-shell header [class*="text-[#e8ecf4]"], .sociality-shell header [class*="text-[#e8ebf3]"] { color:#252833 !important; }
+        .sociality-shell header [class*="text-[#aeb8c8]"], .sociality-shell header [class*="text-[#a1adbf]"], .sociality-shell header [class*="text-[#9ba8ba]"] { color:#727988 !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#171c26]"], .sociality-shell:not([data-page="Réels"]) aside [class*="bg-[#171c26]"] { background:#fff !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#222934]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#202631]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#1c222d]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#131923]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#141923]"], .sociality-shell:not([data-page="Réels"]) aside [class*="bg-[#222934]"] { background:#f0f1f4 !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#2b2442]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#282432]"], .sociality-shell:not([data-page="Réels"]) main [class*="bg-[#29233f]"] { background:#eee9fb !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="border-[#343b48]"], .sociality-shell:not([data-page="Réels"]) main [class*="border-[#303743]"], .sociality-shell:not([data-page="Réels"]) main [class*="border-[#252c37]"], .sociality-shell:not([data-page="Réels"]) aside [class*="border-[#343b48]"] { border-color:#e3e5eb !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="text-[#e8ecf4]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#f0f2f7]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#e7eaf2]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#e8ebf3]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#c5cbd7]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#c0c7d4]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#aab5c5]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#aab4c4]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#a8b3c4]"] { color:#343845 !important; }
+        .sociality-shell:not([data-page="Réels"]) main [class*="text-[#9daabc]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#9ba8ba]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#9eabbd]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#8f9bad]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#8290a4]"], .sociality-shell:not([data-page="Réels"]) main [class*="text-[#98a5b8]"], .sociality-shell:not([data-page="Réels"]) aside [class*="text-[#9daabc]"], .sociality-shell:not([data-page="Réels"]) aside [class*="text-[#aeb8c8]"] { color:#747b88 !important; }
+        .sociality-shell:not([data-page="Réels"]) main input, .sociality-shell:not([data-page="Réels"]) main textarea, .sociality-shell:not([data-page="Réels"]) main select { color:#282c37 !important; }
+        .sociality-shell:not([data-page="Réels"]) main input::placeholder, .sociality-shell:not([data-page="Réels"]) main textarea::placeholder { color:#9298a4 !important; }
+        .sociality-shell main article { background:#fff !important; border-color:#e7e8ee !important; box-shadow:0 10px 30px rgba(32,35,47,.055) !important; }
+        .sociality-shell .sociality-following-panel { background:linear-gradient(145deg,#26333d,#35434d) !important; border-color:#3a4852 !important; color:#fff !important; }
+        .sociality-shell .sociality-following-panel [class*="text-white"] { color:#fff !important; }
+        .sociality-shell .sociality-following-panel [class*="bg-white/5"] { background:rgba(255,255,255,.06) !important; }
+        .sociality-shell [class*="bg-[#171c26]"]:has(video), .sociality-shell [class*="bg-[#17151f]"] { background:#12151b !important; }
+        .sociality-shell [class*="text-[#a78bfa]"] { color:#8668dc; }
+        .sociality-shell [class*="bg-[#a78bfa]"] { background:#9275e9 !important; }
+        .sociality-shell [class*="focus:ring-violet"]:focus { --tw-ring-color:rgba(146,117,233,.25); }
+        .sociality-shell nav[aria-label="Navigation principale"] { color:#4b5060 !important; }
+        .sociality-shell nav[aria-label="Navigation principale"] [class*="text-white/55"], .sociality-shell nav[aria-label="Navigation principale"] [class*="text-white/60"] { color:#777d8b !important; }
+        /* Canva concept alignment: clean feed, charcoal Following, immersive Reels, soft-lavender Messenger. */
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] { background:linear-gradient(180deg,#24313b 0%,#1e2933 100%) !important; color:#f8f9fc !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] header { background:rgba(31,43,53,.94) !important; border-color:rgba(255,255,255,.09) !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] nav[aria-label="Navigation principale"] { background:linear-gradient(145deg,rgba(38,51,61,.96),rgba(29,40,49,.94)) !important; border-color:rgba(255,255,255,.14) !important; color:#eef2f7 !important; box-shadow:0 18px 46px rgba(5,10,15,.34),inset 0 1px 0 rgba(255,255,255,.08) !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] nav[aria-label="Navigation principale"] [class*="text-[#777d8b]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] nav[aria-label="Navigation principale"] [class*="text-[#4b5060]"] { color:#d1d8e0 !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] header [class*="text-[#f0f2f7]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] header [class*="text-[#e8ecf4]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main [class*="text-[#f0f2f7]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main [class*="text-[#e8ecf4]"] { color:#f7f8fb !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main [class*="text-[#a1adbf]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main [class*="text-[#9daabc]"], .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main [class*="text-[#9ba8ba]"] { color:#b8c1cc !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main > section:not(.sociality-following-panel) { background:rgba(255,255,255,.055) !important; border-color:rgba(255,255,255,.09) !important; box-shadow:none !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main > section:not(.sociality-following-panel) h2 { color:#f7f8fb !important; }
+        .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] main > section:not(.sociality-following-panel) button span { color:#d7dce4; }
+        .sociality-shell[data-page="Messages"] main > section { border-color:#e8e6ef !important; background:#fff !important; box-shadow:0 12px 34px rgba(46,43,64,.055) !important; }
+        .sociality-shell[data-page="Messages"] main > section aside { background:#fff !important; border-color:#eceaf1 !important; }
+        .sociality-shell[data-page="Messages"] main > section aside > div:first-child { border-color:#eceaf1 !important; }
+        .sociality-shell[data-page="Messages"] main > section aside button { border-color:#f0eef4 !important; }
+        .sociality-shell[data-page="Messages"] main > section aside [class*="text-[#e7eaf2]"], .sociality-shell[data-page="Messages"] main > section aside [class*="text-[#c5cbd7]"] { color:#3d4351 !important; }
+        .sociality-shell[data-page="Messages"] main > section aside [class*="text-[#9daabc]"], .sociality-shell[data-page="Messages"] main > section aside [class*="text-[#9ba8ba]"] { color:#858b99 !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child { background:linear-gradient(145deg,#f6f3fb,#eceaf4) !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child > div:first-child { background:rgba(255,255,255,.9) !important; border-color:#eae6f1 !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child > div:first-child [class*="text-[#e8ecf4]"], .sociality-shell[data-page="Messages"] main > section > div:last-child > div:first-child [class*="text-[#f0f2f7]"] { color:#343947 !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child > div:first-child [class*="text-[#a8b3c4]"] { color:#7d8290 !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child [class*="bg-[#a78bfa]"] { background:#987ce7 !important; }
+        .sociality-shell[data-page="Messages"] main > section > div:last-child [class*="text-[#c5cbd7]"] { color:#4d5260 !important; }
+        .sociality-create-button { isolation:isolate; }
+        .sociality-create-button::before { content:""; position:absolute; inset:-8px; z-index:-1; border-radius:50%; background:conic-gradient(from 210deg,rgba(255,255,255,0),rgba(255,255,255,.72),rgba(167,139,250,.62),rgba(255,255,255,0)); opacity:.55; filter:blur(9px); transition:opacity .25s ease,filter .25s ease; }
+        .sociality-create-button:hover::before { opacity:1; filter:blur(12px); }
+        .sociality-create-button::after { content:""; position:absolute; inset:2px; z-index:-1; border-radius:50%; border:1px solid rgba(255,255,255,.2); }
+        .sociality-shell[data-page="Studio vidéo"] main { max-width:1180px; }
+        .sociality-shell[data-page="Studio vidéo"] main > section { background:transparent !important; }
+        .sociality-shell[data-page="Studio vidéo"] input[type="file"] { cursor:pointer; }
+        @media (max-width:640px) { .sociality-create-button { height:64px; width:64px; border-radius:50%; } }
+        .sociality-shell[data-page="Réels"] { position:relative; height:100dvh; min-height:100dvh; overflow:hidden; padding:0 !important; background:#05060a !important; color:#fff !important; }
+        .sociality-shell[data-page="Réels"] > header { display:none !important; }
+        .sociality-shell[data-page="Réels"] main { height:100%; width:100%; color:#fff !important; padding:0 !important; }
+        .sociality-shell[data-page="Réels"] .reels-page-layout { overscroll-behavior:none; }
+        .sociality-shell[data-page="Réels"] .reels-fullscreen { box-shadow:0 0 90px rgba(0,0,0,.45); }
+        .sociality-shell[data-page="Réels"] .reels-snap-feed { height:100dvh; scrollbar-width:none; scroll-snap-type:y mandatory; overscroll-behavior-y:contain; }
+        .sociality-shell[data-page="Réels"] .reels-snap-feed::-webkit-scrollbar, .sociality-shell[data-page="Réels"] .reels-category-rail::-webkit-scrollbar { display:none; }
+        .sociality-shell[data-page="Réels"] .reel-canvas-card { isolation:isolate; background:transparent !important; }
+        .sociality-shell[data-page="Réels"] .reels-fullscreen { background-color:#090b12; background-size:cover; background-position:center; }
+        .sociality-shell[data-page="Réels"] .reels-snap-feed { background:transparent; }
+        .sociality-shell[data-page="Réels"] .reel-media-frame { border:1px solid rgba(255,255,255,.18); background:rgba(13,15,23,.42); }
+        .sociality-shell[data-page="Réels"] .reel-media-shade { pointer-events:none; }
+        .sociality-shell[data-page="Réels"] .reel-backdrop { animation:reelBackdropDrift 18s ease-in-out infinite alternate; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] { bottom:max(10px,env(safe-area-inset-bottom)) !important; border-color:rgba(255,255,255,.16) !important; background:rgba(20,22,30,.66) !important; color:#f7f7fb !important; box-shadow:0 16px 50px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.12) !important; backdrop-filter:blur(28px) saturate(145%) !important; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] [class*="text-[#777d8b]"], .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] [class*="text-[#4b5060]"] { color:rgba(255,255,255,.72) !important; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] [class*="bg-[#ece8fb]"] { background:rgba(255,255,255,.12) !important; box-shadow:inset 0 0 0 1px rgba(255,255,255,.12) !important; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] [class*="text-[#3b354d]"] { color:#fff !important; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] button[aria-label="Créer sur SOCIALITY"] { border-color:rgba(255,255,255,.7) !important; }
+        @keyframes reelBackdropDrift { from { transform:scale(1.02); } to { transform:scale(1.09); } }
+        .reel-canvas-card { isolation:isolate; }
+        .profile-canvas-card { color:#e8ecf4; }
+        @media (max-width:640px) {
+          .sociality-shell[data-page="Réels"] { padding-bottom:0 !important; }
+          .sociality-shell[data-page="Réels"] .reels-fullscreen, .sociality-shell[data-page="Réels"] .reels-snap-feed, .sociality-shell[data-page="Réels"] .reel-canvas-card { width:100vw; max-width:100vw; height:100dvh; min-height:100dvh; border-radius:0; }
+          .sociality-shell[data-page="Réels"] .reel-media-frame, .sociality-shell[data-page="Réels"] .reel-media-shade { left:10px; right:10px; width:auto; border-radius:24px; }
+          .sociality-shell[data-page="Accueil"][data-feed="Abonnements"] { background:#22303a !important; }
+        }
+        @media (max-width: 640px) { .sociality-shell { padding-bottom:112px !important; } .sociality-shell header > div { height:60px !important; } .sociality-shell main { padding-bottom:8px; } }
+      `}</style>
+      <style jsx global>{`
+        .sociality-shell { isolation:isolate; }
+        .sociality-wallpaper-layer { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+        .sociality-wallpaper-layer > img, .sociality-wallpaper-layer > video { width:100%; height:100%; object-fit:cover; }
+        .sociality-shell[data-wallpaper-media="image"], .sociality-shell[data-wallpaper-media="video"] { background-image:none !important; background-color:transparent !important; }
+        .sociality-shell[data-wallpaper-style="design"] { background-image:none !important; background-color:transparent !important; }
+        .sociality-shell:not([data-page="Réels"]) header,
+        .sociality-shell:not([data-page="Réels"]) nav[aria-label="Navigation principale"] { backdrop-filter:blur(24px) saturate(145%); }
+        .sociality-shell:not([data-page="Réels"]) main [class*="rounded-"][class*="border-"]:not(button) { backdrop-filter:blur(16px) saturate(125%); }
+
+        /* Light wallpaper: cards become pearl-glass instead of keeping dark blocks. */
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) { color:#252833 !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) header { background:rgba(250,251,253,.82) !important; border-color:rgba(45,52,68,.12) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#171c26]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#10151e]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#222934]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#1c222d]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#191e28]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#1a1f29]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#171923]"] { background:var(--adaptive-surface) !important; border-color:var(--adaptive-border) !important; box-shadow:0 12px 34px rgba(45,52,68,.08),inset 0 1px 0 rgba(255,255,255,.72) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#f0f2f7]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#e8ecf4]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#e7eaf2]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#c5cbd7]"] { color:var(--adaptive-ink) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#9daabc]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#9ba8ba]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#a1adbf]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#91a0b3]"] { color:var(--adaptive-muted) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea,
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main select { background:rgba(255,255,255,.76) !important; color:#252833 !important; border-color:rgba(45,52,68,.13) !important; }
+
+        /* Dark wallpaper: all pale cards, fields and typography flip to a matching night-glass skin. */
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) { color:#f4f6fb !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) header { background:rgba(12,16,25,.78) !important; border-color:var(--adaptive-border) !important; box-shadow:0 10px 34px rgba(0,0,0,.22) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) nav[aria-label="Navigation principale"] { background:rgba(15,20,30,.78) !important; border-color:var(--adaptive-border) !important; color:#f4f6fb !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-white"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#fff"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#f"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#e"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#ece"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#faf"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#f5"] { background:var(--adaptive-surface) !important; border-color:var(--adaptive-border) !important; color:var(--adaptive-ink) !important; box-shadow:0 14px 38px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.06) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#252833]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#292d38]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#303441]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#343947]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#3d4351]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#4d5260]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#4b5060]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#727988]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#777d8b]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#858b99]"] { color:var(--adaptive-ink) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#7a808d]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#858b99]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#98a5b8]"] { color:var(--adaptive-muted) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea,
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main select { background:rgba(10,14,23,.72) !important; color:#f4f6fb !important; border-color:var(--adaptive-border) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input::placeholder,
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea::placeholder { color:#9ba7ba !important; }
+        .sociality-shell[data-page="Réels"] .sociality-wallpaper-layer { display:none; }
+        @media (prefers-reduced-motion:reduce) { .sociality-wallpaper-layer video { display:none; } }
+      `}</style>
+      <style jsx global>{`
+        /* SOCIALITY V9 — monochrome crown identity, real LED edges and full-screen Reels. */
+        html, body { min-height:100%; background:#050505 !important; }
+        html[data-sociality-theme="light"], html[data-sociality-theme="light"] body { background:#fff !important; color:#191919 !important; color-scheme:light; }
+        html[data-sociality-theme="dark"], html[data-sociality-theme="dark"] body { background:#050505 !important; color:#f7f7f7 !important; color-scheme:dark; }
+        body::before, body::after { display:none !important; }
+        .sociality-shell { position:relative; min-height:100dvh; background:#050505 !important; background-image:none !important; color:#f7f7f7 !important; transition:background-color .35s ease,color .35s ease; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]):not([data-wallpaper-style="design"]):not([data-wallpaper-style="custom"]) { background:#fff !important; background-image:none !important; color:#191919 !important; }
+        .sociality-shell[data-wallpaper-style="design"], .sociality-shell[data-wallpaper-style="custom"] { background:transparent !important; background-image:none !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]):not([data-wallpaper-style="design"]):not([data-wallpaper-style="custom"]) { background:#050505 !important; background-image:none !important; color:#f7f7f7 !important; }
+        .sociality-shell:not([data-page="Réels"]):not([data-wallpaper-style="design"]):not([data-wallpaper-style="custom"]) .sociality-wallpaper-layer { display:none !important; }
+        .sociality-crown-watermark { position:fixed; inset:0; z-index:0; display:grid; place-items:center; overflow:hidden; pointer-events:none; opacity:.095; transition:color .35s ease,opacity .35s ease; }
+        .sociality-crown-watermark svg { display:block; width:min(56vw,520px); height:auto; max-height:64vh; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-crown-watermark { color:#fff; filter:drop-shadow(0 0 22px rgba(255,255,255,.16)); }
+        .sociality-shell[data-visual-tone="light"] .sociality-crown-watermark { color:#000; filter:drop-shadow(0 0 22px rgba(0,0,0,.12)); }
+        .sociality-shell[data-page="Réels"] .sociality-crown-watermark { display:none; }
+        .sociality-shell > div.mx-auto { position:relative; z-index:1; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) header { background:rgba(7,7,7,.88) !important; border-color:rgba(255,255,255,.12) !important; color:#f7f7f7 !important; box-shadow:0 10px 35px rgba(0,0,0,.32) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) header { background:rgba(255,255,255,.9) !important; border-color:rgba(0,0,0,.1) !important; color:#171717 !important; box-shadow:0 10px 35px rgba(0,0,0,.06) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) header input { color:#fff !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) header input { color:#171717 !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main section, .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main article, .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) aside section { background-color:rgba(17,17,17,.86) !important; border-color:rgba(255,255,255,.12) !important; box-shadow:0 14px 34px rgba(0,0,0,.22) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-white"], .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) aside [class*="bg-white"] { background:rgba(18,18,18,.92) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#292d38]"], .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#343845]"], .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#252833]"] { color:#f5f5f5 !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#737988]"], .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#777d89]"], .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#747b88]"] { color:#a7a7a7 !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input, .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea, .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main select { background:#171717 !important; color:#f5f5f5 !important; border-color:rgba(255,255,255,.14) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input::placeholder, .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea::placeholder { color:#929292 !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main section, .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main article, .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) aside section { background-color:rgba(255,255,255,.9) !important; border-color:rgba(0,0,0,.1) !important; box-shadow:0 12px 32px rgba(0,0,0,.055) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#171c26]"], .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#10151e]"], .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#222934]"], .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#202631]"] { background:rgba(244,244,244,.88) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#e8ecf4]"], .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#f0f2f7]"], .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#c5cbd7]"] { color:#202020 !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input, .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea, .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main select { background:rgba(255,255,255,.94) !important; color:#1a1a1a !important; border-color:rgba(0,0,0,.14) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) nav[aria-label="Navigation principale"] { background:rgba(255,255,255,.92) !important; color:#202020 !important; border-color:rgba(0,0,0,.12) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) nav[aria-label="Navigation principale"] { background:rgba(14,14,14,.92) !important; color:#f7f7f7 !important; border-color:rgba(255,255,255,.15) !important; }
+        .sociality-shell button { transition:transform .18s ease,filter .18s ease,box-shadow .22s ease,border-color .22s ease; }
+        .sociality-shell button:active { transform:scale(.955); filter:brightness(1.12); }
+        .sociality-shell button:focus-visible { outline:2px solid var(--led-color,#d7e4ff); outline-offset:3px; box-shadow:0 0 0 4px color-mix(in srgb,var(--led-color,#d7e4ff) 20%,transparent); }
+        .sociality-shell button[class*="border"]:hover { border-color:color-mix(in srgb,var(--led-color,#d7e4ff) 65%,transparent) !important; box-shadow:0 0 0 1px color-mix(in srgb,var(--led-color,#d7e4ff) 22%,transparent),0 0 18px color-mix(in srgb,var(--led-color,#d7e4ff) 18%,transparent); }
+        .sociality-shell::after { content:""; position:fixed; inset:2px; z-index:110; pointer-events:none; border:1px solid color-mix(in srgb,var(--led-color,#d7e4ff) 72%,transparent); box-shadow:inset 0 0 13px color-mix(in srgb,var(--led-color,#d7e4ff) calc(var(--led-strength,.62)*38%),transparent),inset 0 0 44px color-mix(in srgb,var(--led-color,#d7e4ff) calc(var(--led-strength,.62)*21%),transparent),0 0 22px color-mix(in srgb,var(--led-color,#d7e4ff) 18%,transparent); opacity:var(--led-opacity,1); animation:socialityLedPulse 3.4s ease-in-out infinite; }
+        .sociality-shell::before { content:""; position:fixed; inset:11px; z-index:109; pointer-events:none; border:1px solid color-mix(in srgb,var(--led-color,#d7e4ff) 28%,transparent); border-radius:12px; box-shadow:inset 0 0 18px color-mix(in srgb,var(--led-color,#d7e4ff) 9%,transparent),0 0 22px color-mix(in srgb,var(--led-color,#d7e4ff) 10%,transparent); opacity:calc(var(--led-opacity,1)*.72); animation:socialityLedBreath 5s ease-in-out infinite; }
+        @keyframes socialityLedPulse { 0%,100% { opacity:calc(var(--led-opacity,1)*.72); filter:brightness(.85); } 50% { opacity:var(--led-opacity,1); filter:brightness(1.35); } }
+        @keyframes socialityLedBreath { 0%,100% { opacity:calc(var(--led-opacity,1)*.42); } 50% { opacity:calc(var(--led-opacity,1)*.9); } }
+        .sociality-shell[data-focus-mode="on"] header button[aria-label="Notifications"] { opacity:.25; pointer-events:none; }
+        .sociality-shell[data-focus-mode="on"] nav[aria-label="Navigation principale"] { opacity:.28; filter:grayscale(1); }
+        .sociality-shell[data-page="Réels"] { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; overflow:hidden !important; padding:0 !important; margin:0 !important; background:#050505 !important; }
+        .sociality-shell[data-page="Réels"] .reels-page-layout { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; min-height:100dvh !important; }
+        .sociality-shell[data-page="Réels"] .reels-fullscreen { width:100vw !important; max-width:none !important; height:100dvh !important; min-height:100dvh !important; margin:0 !important; border-radius:0 !important; }
+        .sociality-shell[data-page="Réels"] .reels-snap-feed, .sociality-shell[data-page="Réels"] .reel-canvas-card { width:100vw !important; max-width:none !important; height:100dvh !important; min-height:100dvh !important; border-radius:0 !important; }
+        .sociality-shell[data-page="Réels"] .reel-media-frame, .sociality-shell[data-page="Réels"] .reel-media-shade { inset:0 !important; width:100% !important; height:100% !important; max-height:none !important; bottom:0 !important; border-radius:0 !important; }
+        .sociality-shell[data-page="Réels"] nav[aria-label="Navigation principale"] { display:none !important; }
+        .sociality-shell[data-page="Réels"] .reels-topbar { padding-left:max(14px,env(safe-area-inset-left)) !important; padding-right:max(14px,env(safe-area-inset-right)) !important; }
+        .sociality-dock { -webkit-backdrop-filter:blur(32px) saturate(155%); backdrop-filter:blur(32px) saturate(155%); }
+        .sociality-dock::before { content:""; position:absolute; inset:1px; border-radius:inherit; pointer-events:none; border:1px solid rgba(255,255,255,.11); }
+        .sociality-shell[data-visual-tone="light"] .sociality-dock { background:linear-gradient(135deg,rgba(82,86,94,.26),rgba(150,153,160,.2)) !important; border-color:rgba(0,0,0,.1) !important; color:#17181b !important; box-shadow:0 14px 42px rgba(20,22,26,.13),inset 0 1px 0 rgba(255,255,255,.42) !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-dock button:not(:nth-child(3)) { color:rgba(20,22,26,.62); }
+        .sociality-shell[data-visual-tone="light"] .sociality-dock button[aria-current="page"] { background:rgba(0,0,0,.08); color:#111 !important; }
+        .sociality-shell[data-page="Réels"] .sociality-dock { display:none !important; }
+        @media (prefers-reduced-motion:reduce) { .sociality-shell::before,.sociality-shell::after { animation:none !important; } .sociality-shell button { transition:none !important; } }
+      `}</style>
+      <style jsx global>{`
+        /* V15: message surfaces now follow the selected site theme consistently. */
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] .sociality-chat-history { background:#080808 !important; color:#f4f4f4 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] .sociality-chat-history { background:#f1f2f4 !important; color:#1b1b1b !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] .sociality-chat-history [class*="bg-[#171c26]"] { background:#fff !important; border-color:rgba(0,0,0,.10) !important; color:#171717 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] .sociality-chat-history [class*="text-[#c5cbd7]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] .sociality-chat-history [class*="text-[#9daabc]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] .sociality-chat-history [class*="text-[#9ba8ba]"] { color:#555b66 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] .sociality-chat-history [class*="bg-[#171c26]"] { background:#1d1d1f !important; color:#f1f1f1 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] .sociality-chat-history [class*="text-[#9daabc]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] .sociality-chat-history [class*="text-[#9ba8ba]"] { color:#a7a7ad !important; }
+        /* V13: deterministic message surfaces. Do not let legacy light-only chat styles override the active theme. */
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:first-of-type,
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) {
+          background:#0a0a0b !important; background-image:none !important; border-color:rgba(255,255,255,.11) !important;
+          box-shadow:0 18px 48px rgba(0,0,0,.34) !important; color:#f5f5f5 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:first-of-type h2,
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:first-of-type span,
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) h2,
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) b { color:#f3f3f4 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:first-of-type [class*="text-[#b0b8c8]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:first-of-type [class*="text-[#a78bfa]"] { color:#c7b8ff !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside {
+          background:#0c0c0d !important; border-color:#252529 !important; color:#f4f4f5 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside > div:first-child {
+          background:#0c0c0d !important; border-color:#27272b !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside > div:first-child [class*="bg-[#202631]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside input {
+          background:#18181b !important; color:#f4f4f5 !important; border-color:#333338 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside button {
+          color:#b8b8c0 !important; border-color:#242429 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside button[class*="bg-[#eee9fb]"] {
+          background:#29252f !important; color:#e6dcff !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside button[class*="bg-[#9475e8]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside button[class*="bg-[#a78bfa]"] { color:#fff !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside [class*="text-[#e7eaf2]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside [class*="text-[#c5cbd7]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside [class*="text-[#b0b8c8]"] { color:#e7e7eb !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside [class*="text-[#9daabc]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside [class*="text-[#9ba8ba]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > aside small { color:#92929b !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child {
+          background:#080809 !important; color:#f5f5f5 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:first-child {
+          background:#101012 !important; border-color:#29292e !important; color:#f5f5f5 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) {
+          background:#080809 !important; background-image:none !important; color:#f1f1f3 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) > div > div[class*="bg-[#171c26]"] {
+          background:#202024 !important; color:#f1f1f3 !important; border-color:#35353b !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) > div > div[class*="bg-[#222934]"] {
+          background:#202024 !important; color:#e6e6ea !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) p,
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) span { color:#e7e7eb; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(3) {
+          background:#101012 !important; border-color:#29292e !important; color:#eeeeef !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(3) input {
+          background:#202024 !important; color:#f4f4f5 !important; border:1px solid #38383e !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="dark"] main > section:nth-of-type(2) > div:last-child > div:nth-child(3) input::placeholder { color:#8f8f98 !important; }
+
+        /* Matching light theme, with its own readable surfaces and message bubbles. */
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:first-of-type,
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) {
+          background:#fff !important; border-color:#e5e5e9 !important; color:#202024 !important;
+        }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside,
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside > div:first-child { background:#fff !important; border-color:#e7e7eb !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside input,
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside [class*="bg-[#202631]"] { background:#f4f4f6 !important; color:#242429 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside [class*="text-[#e7eaf2]"],
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > aside [class*="text-[#c5cbd7]"] { color:#303039 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child { background:#f5f5f7 !important; color:#202024 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child > div:first-child,
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child > div:nth-child(3) { background:#fff !important; border-color:#e6e6eb !important; color:#202024 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) { background:#f4f4f7 !important; background-image:none !important; color:#202024 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child > div:nth-child(2) > div > div[class*="bg-[#171c26]"] { background:#fff !important; color:#292932 !important; border-color:#e2e2e8 !important; }
+        .sociality-shell[data-page="Messages"][data-visual-tone="light"] main > section:nth-of-type(2) > div:last-child > div:nth-child(3) input { background:#f4f4f6 !important; color:#25252b !important; border-color:#dedee5 !important; }
+
+        /* A precise, circular crowned creation button — symbol only, no caption beneath. */
+        .sociality-create-button { border-radius:50% !important; width:68px !important; height:68px !important; aspect-ratio:1/1; }
+        .sociality-create-button::before, .sociality-create-button::after { border-radius:50% !important; }
+        .sociality-create-button svg { width:43px; height:43px; }
+        .sociality-dock .sociality-create-button + span { display:none !important; }
+        @media (max-width:640px) { .sociality-create-button { width:64px !important; height:64px !important; } }
+        @media (prefers-reduced-motion:reduce) { .sociality-create-button { transition:none !important; } }
+      `}</style>
+      <style jsx global>{`
+        /* V14 theme repair: consistent contrast across every main section and premium surface. */
+        .sociality-shell[data-visual-tone="dark"] { --ui-page:#050505; --ui-surface:#101012; --ui-raised:#19191d; --ui-text:#f5f5f7; --ui-muted:#a1a1aa; --ui-border:rgba(255,255,255,.11); color:#f5f5f7 !important; }
+        .sociality-shell[data-visual-tone="light"] { --ui-page:#f7f7f9; --ui-surface:#fff; --ui-raised:#f0f1f4; --ui-text:#202027; --ui-muted:#686b75; --ui-border:rgba(20,20,25,.12); color:#202027 !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) { background:#050505 !important; background-image:none !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) { background:#f7f7f9 !important; background-image:none !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main > section:not(.sociality-following-panel),
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main article:not(.reel-canvas-card),
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main aside > section { background-color:var(--ui-surface) !important; border-color:var(--ui-border) !important; color:var(--ui-text) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-white"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#faf"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#f"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="bg-[#e"] { background:var(--ui-raised) !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#292d38]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#303441]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#343845]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#252833]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#4b5060]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#555b69]"] { color:var(--ui-text) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#737988]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#777d89]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#858b99]"],
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main [class*="text-[#747b88]"] { color:var(--ui-muted) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea,
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main select { background:#17171b !important; color:#f5f5f7 !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main input::placeholder,
+        .sociality-shell[data-visual-tone="dark"]:not([data-page="Réels"]) main textarea::placeholder { color:#92929a !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main > section:not(.sociality-following-panel),
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main article:not(.reel-canvas-card),
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main aside > section { background-color:var(--ui-surface) !important; border-color:var(--ui-border) !important; color:var(--ui-text) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#171c26]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#10151e]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#202631]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="bg-[#222934]"] { background:#f0f1f4 !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#f0f2f7]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#e8ecf4]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#e7eaf2]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#c5cbd7]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-white/70"] { color:var(--ui-text) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#9daabc]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#9ba8ba]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#aeb8c8]"],
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main [class*="text-[#8f9bad]"] { color:var(--ui-muted) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea,
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main select { background:#fff !important; color:#202027 !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input::placeholder,
+        .sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea::placeholder { color:#777b86 !important; }
+        .sociality-shell[data-visual-tone="light"] header { background:rgba(255,255,255,.88) !important; color:#202027 !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="dark"] header { background:rgba(5,5,6,.9) !important; color:#f5f5f7 !important; border-color:var(--ui-border) !important; }
+        .sociality-shell[data-visual-tone="dark"] main [class*="text-[#f0f2f7]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-[#e8ecf4]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-[#c5cbd7]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-white/70"] { color:#f2f2f5 !important; }
+        .sociality-shell[data-visual-tone="dark"] main [class*="text-[#9daabc]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-[#9ba8ba]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-[#8f9bad]"], .sociality-shell[data-visual-tone="dark"] main [class*="text-[#aeb8c8]"] { color:#a1a1aa !important; }
+        .sociality-shell[data-visual-tone="light"] main > :not(.sociality-premium-hero):not(.sociality-creator-premium):not(.sociality-following-panel) [class*="text-white/70"], .sociality-shell[data-visual-tone="light"] main > :not(.sociality-premium-hero):not(.sociality-creator-premium):not(.sociality-following-panel) [class*="text-white/60"], .sociality-shell[data-visual-tone="light"] main > :not(.sociality-premium-hero):not(.sociality-creator-premium):not(.sociality-following-panel) [class*="text-white/55"] { color:#545762 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-page-badge { color:#34343b !important; background:#f0f1f4 !important; border-color:rgba(20,20,25,.12) !important; }
+        .sociality-shell[data-visual-tone="light"] main [class*="text-[#aab5c5]"], .sociality-shell[data-visual-tone="light"] main [class*="text-[#a1adbf]"], .sociality-shell[data-visual-tone="light"] main [class*="text-[#98a5b8]"], .sociality-shell[data-visual-tone="light"] main [class*="text-[#8793a5]"] { color:#666b75 !important; }
+        .sociality-shell[data-visual-tone="light"] main [class*="border-[#343b48]"], .sociality-shell[data-visual-tone="light"] main [class*="border-[#303743]"] { border-color:rgba(30,32,40,.13) !important; }
+        .sociality-shell[data-visual-tone="light"] main [class*="bg-[#171c26]"], .sociality-shell[data-visual-tone="light"] main [class*="bg-[#10151e]"], .sociality-shell[data-visual-tone="light"] main [class*="bg-[#202631]"], .sociality-shell[data-visual-tone="light"] main [class*="bg-[#222934]"] { background-color:#f0f1f4 !important; }
+        .sociality-shell[data-visual-tone="light"] main button[class*="bg-[#171c26]"], .sociality-shell[data-visual-tone="light"] main button[class*="bg-[#10151e]"], .sociality-shell[data-visual-tone="light"] main button[class*="bg-[#202631]"], .sociality-shell[data-visual-tone="light"] main button[class*="bg-[#222934]"] { color:#252833 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-feature,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-offer { background:#fff !important; border-color:rgba(20,20,25,.12) !important; color:#202027 !important; }
+        .sociality-shell[data-visual-tone="light"][data-page="Sociality Premium"] main > div:first-child > span { color:#34343b !important; background:#f0f1f4 !important; border-color:rgba(20,20,25,.12) !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-feature > span { background:#202027 !important; border-color:#202027 !important; color:#fff !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-feature > span svg { color:#fff !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div:nth-child(2) span { color:#555b65 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div:not(:nth-child(2)) span:first-child { color:#202027 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div:not(:nth-child(2)) span:nth-child(2) { color:#666b75 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div:not(:nth-child(2)) span:nth-child(3) { color:#202027 !important; font-weight:800; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-feature h3,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table h3,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table span,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-offer h3 { color:#202027 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-feature p,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table p,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table .text-white\/45,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-offer p { color:#686b75 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div { border-color:rgba(20,20,25,.1) !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-table > div:nth-child(2) { background:#f0f1f4 !important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-offer button { background:#202027 !important; color:#fff !important; }
+        .sociality-premium-hero { background:radial-gradient(circle at 78% 15%,rgba(255,255,255,.14),transparent 28%),linear-gradient(125deg,#0b0b0c,#242427 52%,#09090a) !important; color:#fff !important; }
+        .sociality-premium-hero * { color:inherit; }
+        .sociality-premium-hero .text-white\/55 { color:rgba(255,255,255,.55) !important; }
+        .sociality-premium-hero button { background:#fff !important; color:#09090a !important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-feature,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-table,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-offer { background:#111113 !important; border-color:rgba(255,255,255,.1) !important; color:#f5f5f7 !important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-feature h3,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-table h3,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-table span,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-offer h3 { color:#f5f5f7 !important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-feature p,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-table p,
+        .sociality-shell[data-visual-tone="dark"] .sociality-premium-offer p { color:#a1a1aa !important; }
+        .sociality-shell[data-page="Accueil"] main > div:first-child { margin-top:0 !important; }
+        .sociality-shell[data-page="Accueil"] main { padding-top:8px !important; }
+        .sociality-creator-premium { box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 14px 40px rgba(0,0,0,.12); }
+        @media (prefers-reduced-motion:no-preference) {
+          .sociality-premium-feature { transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease; }
+          .sociality-premium-feature:hover { transform:translateY(-3px); border-color:rgba(255,255,255,.25) !important; box-shadow:0 18px 40px rgba(0,0,0,.12); }
+        }
+      `}</style>
+      <style jsx global>{`
+        /* SOCIALITY V17 · central theme tokens. Only visual properties change between themes. */
+        html[data-sociality-theme="dark"] {
+          color-scheme:dark; --ft-page:#080808; --ft-surface:#111111; --ft-card:#171717; --ft-border:#262626;
+          --ft-text:#ffffff; --ft-muted:#a1a1aa; --ft-input:#111111; --ft-glass:rgba(8,8,8,.76);
+          --ft-glass-edge:rgba(255,255,255,.12); --ft-glass-shadow:0 18px 48px rgba(0,0,0,.34);
+        }
+        html[data-sociality-theme="light"] {
+          color-scheme:light; --ft-page:#fafafa; --ft-surface:#ffffff; --ft-card:#ffffff; --ft-border:#e5e5e5;
+          --ft-text:#171717; --ft-muted:#737373; --ft-input:#ffffff; --ft-glass:rgba(255,255,255,.78);
+          --ft-glass-edge:rgba(23,23,23,.10); --ft-glass-shadow:0 16px 42px rgba(23,23,23,.10);
+        }
+        html[data-sociality-theme] body { background:var(--ft-page)!important; color:var(--ft-text)!important; color-scheme:inherit; transition:background-color .22s ease,color .22s ease; }
+        .sociality-shell[data-visual-tone="dark"] {
+          --ui-page:#080808; --ui-surface:#111111; --ui-raised:#171717; --ui-text:#ffffff; --ui-muted:#a1a1aa; --ui-border:#262626;
+          background-color:#080808!important; background-image:var(--sociality-wallpaper)!important; color:#fff!important;
+        }
+        .sociality-shell[data-visual-tone="light"] {
+          --ui-page:#fafafa; --ui-surface:#fff; --ui-raised:#fff; --ui-text:#171717; --ui-muted:#737373; --ui-border:#e5e5e5;
+          background-color:#fafafa!important; background-image:var(--sociality-wallpaper)!important; color:#171717!important;
+        }
+        .sociality-shell[data-page="Réels"] { --ui-page:#080808; --ui-surface:#111; --ui-raised:#171717; --ui-text:#fff; --ui-muted:#a1a1aa; --ui-border:#262626; }
+        .sociality-shell[data-visual-tone="dark"][data-wallpaper-style="city"],.sociality-shell[data-visual-tone="light"][data-wallpaper-style="city"],.sociality-shell[data-visual-tone="dark"][data-wallpaper-style="night"],.sociality-shell[data-visual-tone="light"][data-wallpaper-style="night"] { background-image:var(--sociality-wallpaper)!important; background-size:cover!important; background-position:center bottom!important; background-repeat:no-repeat!important; background-attachment:fixed!important; }
+        /* Normalize recurring legacy surfaces outside main as well (menus, dialogs, panels). */
+        .sociality-shell[data-visual-tone="dark"] :is([class~="bg-[#171c26]"],[class~="bg-[#10151e]"],[class~="bg-[#202631]"],[class~="bg-[#222934]"],[class~="bg-[#1c222d]"],[class~="bg-[#1a1f29]"],[class~="bg-[#191e28]"]) { background-color:#111!important; border-color:#262626!important; }
+        .sociality-shell[data-visual-tone="light"] :is([class~="bg-[#171c26]"],[class~="bg-[#10151e]"],[class~="bg-[#202631]"],[class~="bg-[#222934]"],[class~="bg-[#1c222d]"],[class~="bg-[#1a1f29]"],[class~="bg-[#191e28]"]) { background-color:#fff!important; border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="dark"] :is([class~="text-[#292d38]"],[class~="text-[#303441]"],[class~="text-[#343845]"],[class~="text-[#252833]"],[class~="text-[#4b5060]"]) { color:#fff!important; }
+        .sociality-shell[data-visual-tone="light"] :is([class~="text-[#e8ecf4]"],[class~="text-[#e7eaf2]"],[class~="text-[#f0f2f7]"],[class~="text-[#c5cbd7]"],[class~="text-[#d4cdea]"]) { color:#171717!important; }
+        .sociality-shell[data-visual-tone="dark"] :is([class~="text-[#9daabc]"],[class~="text-[#9ba8ba]"],[class~="text-[#aeb8c8]"],[class~="text-[#8f9bad]"]) { color:#a1a1aa!important; }
+        .sociality-shell[data-visual-tone="light"] :is([class~="text-[#9daabc]"],[class~="text-[#9ba8ba]"],[class~="text-[#aeb8c8]"],[class~="text-[#8f9bad]"]) { color:#737373!important; }
+        .sociality-shell[data-visual-tone="light"] header :is([class*="text-white"],[class*="text-[#e8ecf4]"],[class*="text-[#f0f2f7]"],[class*="text-[#aeb8c8]"]) { color:#171717!important; }
+        .sociality-shell[data-visual-tone="dark"] header :is([class*="text-[#252833]"],[class*="text-[#343845]"]) { color:#fff!important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-shell-card { background:#111!important; border-color:#262626!important; color:#fff!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-shell-card { background:#fff!important; border-color:#e5e5e5!important; color:#171717!important; }
+        /* A dimmer, user-controlled LED edge keeps it atmospheric rather than distracting. */
+        .sociality-shell::after { opacity:calc(var(--led-opacity,1)*.66)!important; }
+        .sociality-shell::before { opacity:calc(var(--led-opacity,1)*.34)!important; }
+        body::after { opacity:calc(var(--led-opacity,1)*.42)!important; }
+        body::before { opacity:calc(var(--led-opacity,1)*.24)!important; }
+        .algo-face[data-motion="reduced"] .algo-face-eye { animation-duration:9s!important; }
+        .algo-face[data-motion="off"] .algo-face-eye,.algo-face[data-motion="off"] .algo-face-mouth { animation:none!important; transition:none!important; }
+        /* Finish migration of legacy hard-coded palettes on every non-Reels screen. */
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] :is([class~="bg-white"],[class~="bg-[#fff]"],[class~="bg-[#fafafd]"],[class~="bg-[#fafbfc]"],[class~="bg-[#f7f7fa]"],[class~="bg-[#f5f6f8]"],[class~="bg-[#f5f7fc]"],[class~="bg-[#f3f1f8]"],[class~="bg-[#f0ebff]"],[class~="bg-[#f2f0f8]"],[class~="bg-[#f1f1f5]"],[class~="bg-[#eef0f4]"],[class~="bg-[#edf0f5]"],[class~="bg-[#ece8fb]"],[class~="bg-[#eee9fb]"]) { background-color:#171717!important; color:#fff!important; border-color:#262626!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] :is([class~="bg-[#171c26]"],[class~="bg-[#10151e]"],[class~="bg-[#202631]"],[class~="bg-[#222934]"],[class~="bg-[#1c222d]"],[class~="bg-[#1a1f29]"],[class~="bg-[#191e28]"],[class~="bg-[#141923]"],[class~="bg-[#131923]"],[class~="bg-[#242936]"],[class~="bg-[#171923]"],[class~="bg-[#1a202b]"],[class~="bg-[#111620]"],[class~="bg-[#111827]"],[class~="bg-[#252333]"]) { background-color:#fff!important; color:#171717!important; border-color:#e5e5e5!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] :is([class~="text-[#e8ecf4]"],[class~="text-[#e7eaf2]"],[class~="text-[#f0f2f7]"],[class~="text-[#c5cbd7]"],[class~="text-[#c0c7d4]"],[class~="text-[#aab5c5]"],[class~="text-[#aab4c4]"],[class~="text-[#a8b3c4]"],[class~="text-[#c2c9d5]"],[class~="text-[#bac2d0]"],[class~="text-[#b6c0cf]"],[class~="text-[#c4cad7]"],[class~="text-[#b8c2d0]"],[class~="text-[#b8c3d3]"]) { color:#292929!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] :is([class~="text-[#9daabc]"],[class~="text-[#9ba8ba]"],[class~="text-[#aeb8c8]"],[class~="text-[#8f9bad]"],[class~="text-[#9eabbd]"],[class~="text-[#98a5b8]"],[class~="text-[#8794a8]"],[class~="text-[#8b98ab]"],[class~="text-[#8f9bae]"],[class~="text-[#93a0b3]"],[class~="text-[#a1adbf]"],[class~="text-[#a2adbf]"]) { color:#737373!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] :is([class~="text-[#292d38]"],[class~="text-[#303441]"],[class~="text-[#343845]"],[class~="text-[#252833]"],[class~="text-[#4b5060]"],[class~="text-[#555b69]"],[class~="text-[#626978]"],[class~="text-[#687080]"],[class~="text-[#727988]"],[class~="text-[#737988]"],[class~="text-[#747b88]"]) { color:#fff!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] :is([class~="border-[#343b48]"],[class~="border-[#303743]"],[class~="border-[#3a4250]"],[class~="border-[#424b5a]"],[class~="border-[#353d49]"],[class~="border-[#252c37]"],[class~="border-[#343b49]"]) { border-color:#262626!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] :is([class~="border-[#343b48]"],[class~="border-[#303743]"],[class~="border-[#3a4250]"],[class~="border-[#424b5a]"],[class~="border-[#353d49]"],[class~="border-[#252c37]"],[class~="border-[#343b49]"],[class~="border-[#342c48]"],[class~="border-[#51456f]"]) { border-color:#e5e5e5!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] main article:not(.reel-canvas-card),
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] main aside > section { background-color:#171717!important; border-color:#262626!important; color:#fff!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] main article:not(.reel-canvas-card),
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] main aside > section { background-color:#fff!important; border-color:#e5e5e5!important; color:#171717!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] input:not([type="range"]),
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] textarea,
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="light"] select { background-color:#fff!important; color:#171717!important; border-color:#e5e5e5!important; }
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] input:not([type="range"]),
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] textarea,
+        .sociality-shell:not([data-page="Réels"])[data-visual-tone="dark"] select { background-color:#111!important; color:#fff!important; border-color:#262626!important; }
+        .sociality-shell :is(header,main article,main section,aside,nav[aria-label="Navigation principale"],[role="dialog"],input,textarea,select) { transition:background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-topbar,
+        .sociality-shell[data-visual-tone="light"] .sociality-following-panel,
+        .sociality-shell[data-visual-tone="light"] .sociality-premium-hero { color:#fff!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-topbar [class*="text-white"],
+        .sociality-shell[data-visual-tone="light"] .sociality-following-panel [class*="text-white"] { color:#fff!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-composer textarea { background:transparent!important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-algo-composer textarea { background:transparent!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-theme-menu { background:rgba(255,255,255,.9); }
+        .sociality-shell[data-visual-tone="dark"] .sociality-theme-menu { background:rgba(17,17,17,.9); }
+        /* V18: the page canvas itself follows the selected theme, including the custom wallpaper layer. */
+        .sociality-shell { background-color:var(--ft-page,#080808)!important; transition:background-color .28s ease,color .28s ease; }
+        .sociality-shell[data-visual-tone="dark"] { --ft-page:#080808; --ft-surface:#111111; --ft-card:#171717; --ft-border:#262626; --ft-text:#fff; --ft-muted:#a1a1aa; background-color:#080808!important; }
+        .sociality-shell[data-visual-tone="light"] { --ft-page:#fafafa; --ft-surface:#fff; --ft-card:#fff; --ft-border:#e5e5e5; --ft-text:#171717; --ft-muted:#737373; background-color:#fafafa!important; }
+        .sociality-shell[data-visual-tone="light"][data-wallpaper-style="minimal"] { background-image:radial-gradient(ellipse at 14% 5%,rgba(180,190,207,.17),transparent 34%),repeating-linear-gradient(135deg,rgba(60,68,82,.025) 0 1px,transparent 1px 32px),linear-gradient(180deg,#fafafa 0%,#f7f7f8 58%,#f0f0f1 100%)!important; }
+        .sociality-shell[data-visual-tone="dark"][data-wallpaper-style="minimal"] { background-image:radial-gradient(ellipse at 14% 5%,rgba(167,139,250,.10),transparent 34%),repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 1px,transparent 1px 32px),linear-gradient(180deg,#080808 0%,#0b0b0c 58%,#101010 100%)!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-wallpaper-theme-wash { background:linear-gradient(180deg,rgba(250,250,250,.34),rgba(250,250,250,.54)); transition:background .28s ease; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-theme-wash { background:linear-gradient(180deg,rgba(8,8,8,.34),rgba(8,8,8,.58)); transition:background .28s ease; }
+        .sociality-shell[data-visual-tone="light"] .sociality-wallpaper-layer { filter:saturate(.92) brightness(1.02); }
+        .sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-layer { filter:saturate(.92) brightness(.72); }
+        .sociality-shell[data-visual-tone="dark"] .sociality-algo-float { background:radial-gradient(circle at 30% 18%,#554667,#24202f 58%,#111016)!important; color:#fff!important; border-color:color-mix(in srgb,var(--led-color) 44%,#fff 18%)!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-float { background:radial-gradient(circle at 30% 18%,#fff,#f2eaff 60%,#e6def7)!important; color:#382c4d!important; border-color:color-mix(in srgb,var(--led-color) 38%,#fff 62%)!important; box-shadow:0 12px 30px rgba(78,60,110,.18),0 0 0 5px rgba(120,95,170,.045)!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-float .algo-float-label { background:#fff!important; color:#3a2e4c!important; border-color:#ded4f0!important; }
+        .sociality-shell[data-visual-tone="dark"] .sociality-algo-float .algo-float-label { background:#191620!important; color:#fff!important; border-color:rgba(255,255,255,.2)!important; }
+        /* Dock alignment uses the actual viewport center, not its inner grid width. */
+        .sociality-dock.sociality-dock-v17 { left:50%!important; right:auto!important; margin:0!important; width:min(510px,calc(100vw - 32px))!important; bottom:calc(12px + env(safe-area-inset-bottom,0px))!important; transform:translate3d(-50%,0,0)!important; }
+        .sociality-dock-v17 .grid { width:100%; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 66px minmax(0,1fr) minmax(0,1fr)!important; align-items:center; gap:3px!important; }
+        .sociality-dock-v17 .sociality-create-button { margin-inline:auto!important; }
+        .sociality-shell[data-visual-tone="dark"] header { background:rgba(8,8,8,.82)!important; color:#fff!important; border-color:#262626!important; box-shadow:0 8px 30px rgba(0,0,0,.28)!important; }
+        .sociality-shell[data-visual-tone="light"] header { background:rgba(250,250,250,.84)!important; color:#171717!important; border-color:#e5e5e5!important; box-shadow:0 8px 30px rgba(0,0,0,.045)!important; }
+        .sociality-shell[data-visual-tone="dark"] main > section:not(.sociality-following-panel):not(.sociality-premium-hero),
+        .sociality-shell[data-visual-tone="dark"] main article:not(.reel-canvas-card),
+        .sociality-shell[data-visual-tone="dark"] main aside > section { border-color:#262626!important; }
+        .sociality-shell[data-visual-tone="dark"] main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="dark"] main textarea,
+        .sociality-shell[data-visual-tone="dark"] main select,
+        .sociality-shell[data-visual-tone="dark"] [role="dialog"] input:not([type="range"]),
+        .sociality-shell[data-visual-tone="dark"] [role="dialog"] textarea,
+        .sociality-shell[data-visual-tone="dark"] [role="dialog"] select { background:#111!important; color:#fff!important; border-color:#262626!important; }
+        .sociality-shell[data-visual-tone="light"] main input:not([type="range"]),
+        .sociality-shell[data-visual-tone="light"] main textarea,
+        .sociality-shell[data-visual-tone="light"] main select,
+        .sociality-shell[data-visual-tone="light"] [role="dialog"] input:not([type="range"]),
+        .sociality-shell[data-visual-tone="light"] [role="dialog"] textarea,
+        .sociality-shell[data-visual-tone="light"] [role="dialog"] select { background:#fff!important; color:#171717!important; border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="dark"] [role="dialog"] { border-color:#262626!important; }
+        .sociality-shell[data-visual-tone="light"] [role="dialog"] { border-color:#e5e5e5!important; }
+        .sociality-theme-menu { background:var(--ft-surface,#111); border-color:var(--ft-border,#262626); color:var(--ft-text,#fff); box-shadow:var(--ft-glass-shadow); backdrop-filter:blur(24px) saturate(150%); -webkit-backdrop-filter:blur(24px) saturate(150%); }
+        .sociality-theme-choice { color:var(--ft-muted); }
+        .sociality-theme-choice:hover { background:color-mix(in srgb,var(--ft-muted) 12%,transparent); color:var(--ft-text); }
+        .sociality-theme-choice-active { background:color-mix(in srgb,var(--led-color,#a78bfa) 18%,var(--ft-surface)); color:var(--ft-text); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--led-color,#a78bfa) 34%,transparent); }
+        /* Floating glass dock: translucent enough to reveal media, dense enough to keep contrast. */
+        .sociality-dock.sociality-dock-v17 {
+          isolation:isolate; width:min(520px,calc(100% - 24px)); min-height:72px; padding:7px 12px calc(7px + env(safe-area-inset-bottom,0px));
+          border:1px solid var(--ft-glass-edge)!important; background:var(--ft-glass)!important; color:var(--ft-text)!important;
+          -webkit-backdrop-filter:blur(28px) saturate(165%); backdrop-filter:blur(28px) saturate(165%);
+          box-shadow:var(--ft-glass-shadow),inset 0 1px 0 rgba(255,255,255,.10)!important;
+          transform:translateX(-50%); transition:background .22s ease,border-color .22s ease,box-shadow .22s ease;
+        }
+        .sociality-dock.sociality-dock-v17::before { content:""; position:absolute; inset:1px; z-index:-1; border-radius:inherit; pointer-events:none; border:1px solid rgba(255,255,255,.055); }
+        .sociality-dock-v17 button:not(.sociality-create-button) { min-height:52px; position:relative; color:var(--ft-muted)!important; border-radius:17px; transition:color .18s ease,background .18s ease,transform .18s ease; }
+        .sociality-dock-v17 button:not(.sociality-create-button):hover { background:color-mix(in srgb,var(--ft-muted) 12%,transparent)!important; color:var(--ft-text)!important; }
+        .sociality-dock-v17 button[aria-current="page"] { background:color-mix(in srgb,var(--ft-text) 8%,transparent)!important; color:var(--ft-text)!important; }
+        .sociality-dock-v17 button[aria-current="page"]::after { content:""; position:absolute; bottom:3px; left:50%; width:14px; height:2px; border-radius:99px; background:var(--led-color,#a78bfa); transform:translateX(-50%); box-shadow:0 0 10px color-mix(in srgb,var(--led-color,#a78bfa) 70%,transparent); }
+        .sociality-dock-v17 .sociality-create-button { width:62px!important; height:62px!important; border-color:rgba(255,255,255,.65)!important; box-shadow:0 8px 24px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.38)!important; }
+        .sociality-shell[data-page="Réels"] .sociality-dock-v17 { display:none!important; }
+        /* ALGO remains the existing local assistant. These styles only refine its presentation. */
+        .sociality-algo-panel { border-color:var(--ft-border,#262626)!important; background:var(--ft-surface,#111)!important; color:var(--ft-text,#fff); box-shadow:0 28px 90px rgba(0,0,0,.32),0 0 0 1px color-mix(in srgb,var(--led-color,#a78bfa) 9%,transparent)!important; }
+        .sociality-algo-panel .sociality-algo-topbar { box-shadow:inset 0 -1px 0 rgba(255,255,255,.1); }
+        .sociality-algo-body { background:var(--ft-page,#080808)!important; }
+        .sociality-algo-history { color:var(--ft-text,#fff); }
+        .sociality-algo-insights { background:var(--ft-card,#171717)!important; border-color:var(--ft-border,#262626)!important; }
+        .sociality-algo-composer { background:var(--ft-surface,#111)!important; border-color:var(--ft-border,#262626)!important; }
+        .sociality-algo-composer form { background:var(--ft-card,#171717)!important; border-color:var(--ft-border,#262626)!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-panel { color:#171717; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-body { background:#fafafa!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-insights { background:#fff!important; border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history > div > div:not([class*="bg-[#a78bfa]"]) { border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history > div > div[class*="bg-[#171c26]"] { background:#fff!important; color:#171717!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history [class*="text-[#c5cbd7]"],
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history [class*="text-[#d4cdea]"],
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history [class*="text-[#b8accf]"],
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-history [class*="text-[#c3cada]"] { color:#292929!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-composer { background:#fff!important; border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-composer form { background:#fafafa!important; border-color:#e5e5e5!important; }
+        .sociality-shell[data-visual-tone="light"] .sociality-algo-composer textarea { color:#171717!important; }
+        /* ALGO kawaii mini-face: the same assistant identity with a softer expression. */
+        .algo-face { --algo-face-color:var(--led-color,#a78bfa); position:relative; display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; border:1px solid color-mix(in srgb,var(--algo-face-color) 48%,white 22%); border-radius:42%; overflow:hidden; background:linear-gradient(155deg,#fff8ff 0%,#f1e9ff 50%,#e4dcf8 100%); box-shadow:inset 0 1px 2px rgba(255,255,255,.95),inset 0 -3px 7px rgba(95,75,130,.10),0 0 0 1px rgba(255,255,255,.35),0 0 14px color-mix(in srgb,var(--algo-face-color) 27%,transparent); isolation:isolate; }
+        .algo-face[data-tone="dark"] { background:linear-gradient(155deg,#494055 0%,#272132 54%,#191620 100%); border-color:color-mix(in srgb,var(--algo-face-color) 50%,white 10%); box-shadow:inset 0 1px 2px rgba(255,255,255,.20),inset 0 -3px 8px rgba(0,0,0,.34),0 0 0 1px rgba(255,255,255,.08),0 0 15px color-mix(in srgb,var(--algo-face-color) 24%,transparent); }
+        .algo-face-shine { position:absolute; inset:2px 4px auto; height:35%; border-radius:50%; background:linear-gradient(180deg,rgba(255,255,255,.65),transparent); opacity:.68; pointer-events:none; }
+        .algo-face[data-tone="dark"] .algo-face-shine { opacity:.24; }
+        .algo-face-eyes { position:absolute; left:0; right:0; top:31%; display:flex; align-items:center; justify-content:center; gap:22%; transition:transform .22s ease; }
+        .algo-face-eye { position:relative; display:block; width:19%; height:29%; min-height:5px; border-radius:50% 50% 46% 46%; background:#31243d; box-shadow:0 1px 0 rgba(255,255,255,.18),0 0 4px color-mix(in srgb,var(--algo-face-color) 34%,transparent); transform-origin:center; animation:algoKawaiiBlink 5.8s ease-in-out infinite; }
+        .algo-face-eye b { position:absolute; top:16%; left:24%; width:27%; height:24%; border-radius:50%; background:#fff; box-shadow:0 0 2px rgba(255,255,255,.7); }
+        .algo-face-cheeks { position:absolute; left:0; right:0; top:62%; display:flex; justify-content:space-around; padding:0 8%; pointer-events:none; }
+        .algo-face-cheeks i { display:block; width:13%; aspect-ratio:1.4/1; border-radius:50%; background:color-mix(in srgb,#ff9bb8 70%,var(--algo-face-color) 30%); filter:blur(.15px); opacity:.7; }
+        .algo-face-mouth { position:absolute; left:50%; top:66%; width:22%; height:12%; border-bottom:1.7px solid #8c587f; border-radius:0 0 90% 90%; transform:translateX(-50%); transition:all .22s ease; }
+        .algo-face[data-tone="dark"] .algo-face-mouth { border-color:#ffd5e8; }
+        .algo-face-sparkle { position:absolute; right:9%; top:10%; font-size:8px; line-height:1; color:var(--algo-face-color); text-shadow:0 0 7px color-mix(in srgb,var(--algo-face-color) 85%,transparent); opacity:.82; animation:algoSparkle 3.8s ease-in-out infinite; }
+        .algo-face--happy .algo-face-mouth,.algo-face--satisfied .algo-face-mouth,.algo-face--morning .algo-face-mouth { width:29%; height:17%; border-bottom-width:2px; }
+        .algo-face--happy .algo-face-cheeks i,.algo-face--satisfied .algo-face-cheeks i,.algo-face--morning .algo-face-cheeks i { opacity:.95; transform:scale(1.18); }
+        .algo-face--thinking .algo-face-eyes { transform:translate(-2px,-3px) rotate(-8deg); }
+        .algo-face--writing .algo-face-eyes { transform:translateY(3px) scale(.94); }
+        .algo-face--speaking .algo-face-mouth { width:14%; height:17%; border:1.8px solid #8c587f; border-radius:50%; background:color-mix(in srgb,var(--algo-face-color) 22%,transparent); }
+        .algo-face--confused .algo-face-mouth { width:17%; height:4%; border-radius:9px; border-bottom-style:dashed; transform:translateX(-50%) rotate(-12deg); }
+        .algo-face--sleep .algo-face-eye,.algo-face--evening .algo-face-eye { height:2px; min-height:2px; border-radius:8px; animation:none; }
+        .algo-face--sleep .algo-face-mouth { width:12%; height:7%; opacity:.65; }
+        .algo-face--neutral .algo-face-mouth { width:16%; height:0; border-radius:0; border-bottom:1.5px solid #8c587f; }
+        .algo-face--neutral .algo-face-cheeks i { opacity:.36; }
+        @keyframes algoKawaiiBlink { 0%,43%,47%,100% { transform:scaleY(1); } 45% { transform:scaleY(.10); } }
+        @keyframes algoSparkle { 0%,100% { opacity:.48; transform:scale(.82) rotate(0); } 50% { opacity:1; transform:scale(1.12) rotate(12deg); } }
+        .algo-face[data-motion="reduced"] .algo-face-eye { animation-duration:9s; }
+        .algo-face[data-motion="off"] .algo-face-eye,.algo-face[data-motion="off"] .algo-face-mouth,.algo-face[data-motion="off"] .algo-face-sparkle { animation:none!important; transition:none!important; }
+        .sociality-algo-panel[data-face-motion="reduced"] .algo-face-eye { animation-duration:9s; }
+        .sociality-algo-panel[data-face-motion="off"] .algo-face-eye,.sociality-algo-panel[data-face-motion="off"] .algo-face-mouth,.sociality-algo-panel[data-face-motion="off"] .algo-face-sparkle { animation:none!important; transition:none!important; }
+        .sociality-algo-panel[data-face-enabled="false"] .algo-face-eye { animation:none!important; }
+        @media (max-width:640px) {
+          .sociality-dock.sociality-dock-v17 { left:50%!important; right:auto!important; width:min(510px,calc(100vw - 24px))!important; min-height:68px; padding:5px 8px; bottom:calc(10px + env(safe-area-inset-bottom,0px))!important; transform:translate3d(-50%,0,0)!important; }
+          .sociality-dock-v17 .grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 60px minmax(0,1fr) minmax(0,1fr)!important; gap:2px!important; }
+          .sociality-dock-v17 button:not(.sociality-create-button) { min-height:48px; padding-left:2px!important; padding-right:2px!important; }
+          .sociality-dock-v17 button:not(.sociality-create-button) span:last-child { font-size:8px!important; }
+          .sociality-dock-v17 .sociality-create-button { width:58px!important; height:58px!important; }
+          .sociality-algo-panel { right:10px!important; width:min(440px,calc(100vw - 20px))!important; bottom:calc(84px + env(safe-area-inset-bottom,0px))!important; }
+        }
+        @media (prefers-reduced-motion:reduce) {
+          .sociality-shell,.sociality-shell * { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; }
+          .algo-face-eye { animation:none!important; }
+        }
+      `}</style>
+      <header className="sticky top-0 z-40 border-b border-white/[.08] bg-[#090a0b]/78 backdrop-blur-2xl">
+        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <button onClick={() => setUniverseMenuOpen(value=>!value)} className="group flex shrink-0 items-center gap-2 rounded-2xl px-1.5 py-1.5 text-left transition hover:bg-white/[.055]" aria-label="SOCIALITY · YOUR UNIVERSE : ouvrir le menu" aria-expanded={universeMenuOpen} title="SOCIALITY · YOUR UNIVERSE"><BrandMark /><span className={`flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/[.035] text-white/55 transition duration-200 group-hover:text-white ${universeMenuOpen?"rotate-180 bg-white/10 text-white":""}`}><Icon name="chevronDown" size={14}/></span></button>
+          <div className="hidden max-w-[490px] flex-1 md:block">
+            <div className="flex h-11 items-center gap-3 rounded-2xl bg-[#222934] px-4 transition focus-within:bg-[#171c26] focus-within:ring-2 focus-within:ring-violet-100">
+              <Icon name="search" size={18} className="text-[#a1adbf]" />
+              <input value={search} onChange={(event) => { setSearch(event.target.value); if (!["Accueil", "Enregistrés", "Profil"].includes(page)) setPage("Accueil"); }} placeholder="Rechercher des personnes, des idées..." className="w-full bg-transparent text-sm outline-none placeholder:text-[#9ba8ba]" />
+              <kbd className="hidden rounded-md border border-[#353d49] bg-[#171c26] px-1.5 py-0.5 text-[10px] text-[#9ba8ba] lg:inline">⌘ K</kbd>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <button onClick={() => goTo("Enregistrés")} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#222934] sm:flex ${page === "Enregistrés" ? "text-[#a78bfa]" : "text-[#aeb8c8]"}`} aria-label="Enregistrés"><Icon name="bookmark" size={19}/></button>
+            <button onClick={() => goTo("Messages")} className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#222934] ${page === "Messages" ? "text-[#a78bfa]" : "text-[#aeb8c8]"}`} aria-label="Messages"><Icon name="message" size={20}/>{totalUnread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-bold text-white">{totalUnread}</span>}</button>
+            <div className="relative">
+              <button onClick={() => setNotificationsOpen((value) => !value)} className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#aeb8c8] transition hover:bg-[#222934]" aria-label="Notifications"><Icon name="bell" size={20}/><span className="absolute right-[7px] top-[7px] h-1.5 w-1.5 rounded-full bg-[#ff7e94]"/></button>
+              {notificationsOpen && <div className="absolute right-0 top-12 w-[min(320px,calc(100vw-28px))] rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 shadow-[0_18px_50px_rgba(30,24,48,.14)]"><div className="mb-3 flex items-center justify-between"><h3 className="font-extrabold">Notifications</h3><span className="text-xs font-semibold text-[#a78bfa]">Récentes</span></div><button onClick={() => { setNotificationsOpen(false); goTo("Profil"); }} className="flex w-full gap-3 rounded-xl p-2 text-left transition hover:bg-[#1a1f29]"><Avatar person={people.maya} size="h-9 w-9"/><p className="text-sm leading-5"><b>Maya</b> a aimé ta publication.<span className="block text-xs text-[#9daabc]">À l'instant</span></p></button><button onClick={() => { setNotificationsOpen(false); startConversation(people.noah); }} className="flex w-full gap-3 rounded-xl p-2 text-left transition hover:bg-[#1a1f29]"><Avatar person={people.noah} size="h-9 w-9"/><p className="text-sm leading-5"><b>Noah</b> t'a envoyé un message.<span className="block text-xs text-[#9daabc]">Il y a 8 min</span></p></button><button onClick={() => { setNotificationsOpen(false); goTo("Paramètres"); }} className="mt-2 w-full rounded-xl bg-[#242539] py-2.5 text-xs font-bold text-[#a78bfa]">Gérer les notifications</button><button onClick={() => setNotificationsOpen(false)} className="mt-1 w-full rounded-xl py-2 text-xs font-bold text-[#9daabc]">Fermer</button></div>}
+            </div>
+            <button onClick={() => goTo("Centre")} className={`flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/5 hover:text-white ${page === "Centre" ? "text-white" : "text-white/60"}`} aria-label="Ton Centre" title="Ton Centre"><Icon name="grid" size={19}/></button>
+            <div className="relative">
+              <button onClick={() => setThemeMenuOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-raised)] hover:text-[var(--ui-text)]" aria-label="Choisir le thème" aria-expanded={themeMenuOpen} title={`Thème ${themePreference === "auto" ? "automatique" : resolvedTheme === "dark" ? "sombre" : "clair"}`}><Icon name={themePreference === "auto" ? "monitor" : resolvedTheme === "dark" ? "sun" : "moon"} size={19}/></button>
+              {themeMenuOpen && <div className="sociality-theme-menu absolute right-0 top-12 z-[75] w-48 overflow-hidden rounded-2xl border p-1.5 shadow-2xl" role="menu" aria-label="Préférence de thème">
+                {[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Automatique",icon:"monitor"}].map((option) => <button key={option.id} role="menuitemradio" aria-checked={themePreference === option.id} onClick={() => selectThemePreference(option.id)} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${themePreference === option.id ? "sociality-theme-choice-active" : "sociality-theme-choice"}`}><Icon name={option.icon} size={16}/><span className="flex-1">{option.label}</span>{themePreference === option.id && <Icon name="check" size={14}/>}</button>)}
+              </div>}
+            </div>
+            <button onClick={() => goTo("Personnalisation")} className="flex h-10 w-10 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white" aria-label="Personnalisation" title="Personnalisation"><Icon name="sliders" size={19}/></button>
+            <button onClick={() => goTo("Profil")} className="ml-1 rounded-full ring-2 ring-transparent transition hover:ring-violet-200"><Avatar person={profile} size="h-9 w-9"/></button>
+          </div>
+        </div>
+      </header>
+
+      {universeMenuOpen && <>
+        <button aria-label="Fermer le menu SOCIALITY" onClick={()=>setUniverseMenuOpen(false)} className="fixed inset-0 z-[54] cursor-default bg-black/35 backdrop-blur-[3px]"/>
+        <section role="dialog" aria-modal="true" aria-label="SOCIALITY Your Universe" className="fixed left-3 top-[76px] z-[55] w-[min(560px,calc(100vw-24px))] overflow-hidden rounded-[26px] border border-white/15 bg-[#111214]/95 p-4 text-white shadow-[0_28px_100px_rgba(0,0,0,.64)] backdrop-blur-3xl sm:left-5 sm:top-[82px] sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-white/40">SOCIALITY · YOUR UNIVERSE</p><h2 className="mt-1 text-lg font-black">Où veux-tu aller ?</h2></div><button onClick={()=>setUniverseMenuOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[.05] text-white/60 hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={17}/></button></div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div><p className="mb-2 text-[9px] font-black uppercase tracking-[.16em] text-white/35">Explorer</p>{[{label:"Accueil",icon:"home",target:"Accueil"},{label:"Réels",icon:"play",target:"Réels"},{label:"Messages",icon:"message",target:"Messages"},{label:"Communautés",icon:"users",target:"Communautés"}].map(item=><button key={item.label} onClick={()=>goTo(item.target)} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-[11px] font-semibold text-white/75 transition hover:bg-white/[.08] hover:text-white"><Icon name={item.icon} size={16} className="text-white/55"/>{item.label}</button>)}</div>
+            <div><p className="mb-2 text-[9px] font-black uppercase tracking-[.16em] text-white/35">Créer</p><button onClick={()=>{setUniverseMenuOpen(false);openCreateHub();}} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-[11px] font-semibold text-white/75 transition hover:bg-white/[.08] hover:text-white"><Icon name="crown" size={16} className="text-white/65"/>Créer un contenu</button>{[{label:"Creator Space",icon:"spark",target:"Creator Space"},{label:"Studio vidéo",icon:"videoCamera",target:"Studio vidéo"},{label:"Brouillons",icon:"edit",target:"Brouillons"}].map(item=><button key={item.label} onClick={()=>goTo(item.target)} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-[11px] font-semibold text-white/75 transition hover:bg-white/[.08] hover:text-white"><Icon name={item.icon} size={16} className="text-white/55"/>{item.label}</button>)}</div>
+            <div><p className="mb-2 text-[9px] font-black uppercase tracking-[.16em] text-white/35">Ton Centre</p>{[{label:"Ton Centre",icon:"grid",target:"Centre"},{label:"ALGO",icon:"spark",target:"ALGO Control"},{label:"Personnalisation",icon:"sliders",target:"Personnalisation"},{label:"Sociality Premium",icon:"crown",target:"Sociality Premium"},{label:"F&T ID",icon:"user",target:"F&T ID"}].map(item=><button key={item.label} onClick={()=>goTo(item.target)} className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-[11px] font-semibold transition hover:bg-white/[.08] ${item.target==="Sociality Premium"?"text-white":"text-white/75 hover:text-white"}`}><Icon name={item.icon} size={16} className="text-white/55"/>{item.label}{item.target==="Sociality Premium"&&<span className="ml-auto rounded-full border border-white/20 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-wider text-white/50">PLUS</span>}</button>)}</div>
+          </div>
+          <div className="mt-3 border-t border-white/10 pt-3"><p className="mb-2 text-[8px] font-black uppercase tracking-[.16em] text-white/30">Plus d'outils</p><div className="flex flex-wrap gap-1.5">{[{label:"Événements",target:"Événements"},{label:"Collections",target:"Collections"},{label:"Souvenirs",target:"Souvenirs"},{label:"Historique",target:"Historique"},{label:"Sécurité",target:"Sécurité"},{label:"Enregistrés",target:"Enregistrés"},{label:"Identité",target:"Identité"},{label:"Paramètres",target:"Paramètres"},...(adminEnabled?[{label:"Administration",target:"Administration"}]:[])].map(item=><button key={item.label} onClick={()=>goTo(item.target)} className="rounded-full border border-white/10 bg-white/[.035] px-2.5 py-1.5 text-[9px] font-semibold text-white/55 transition hover:border-white/25 hover:bg-white/[.08] hover:text-white">{item.label}</button>)}</div></div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3"><span className="text-[9px] text-white/35">Un espace clair. Les outils essentiels, sans barre latérale permanente.</span><button onClick={()=>goTo("Sociality Premium")} className="rounded-full border border-white/20 bg-white/[.07] px-3.5 py-2 text-[9px] font-extrabold text-white transition hover:bg-white/[.13]">Découvrir Premium <Icon name="arrow" size={12} className="ml-1 inline"/></button></div>
+        </section>
+      </>}
+
+      {wellbeingSettings.focusMode && page !== "Réels" && <div className="fixed right-3 top-[76px] z-50 flex items-center gap-2 rounded-full border border-[#8270bd] bg-[#211b31]/95 px-3 py-2 text-[9px] font-bold text-white shadow-lg"><span className="h-2 w-2 rounded-full bg-[#a78bfa]"/>Mode concentration<button onClick={()=>setWellbeingSettings(v=>({...v,focusMode:false}))} className="ml-1 text-[#d8caff]">Quitter</button></div>}
+      <div className={page === "Réels" ? "reels-page-layout fixed inset-0 z-30 h-[100dvh] w-full overflow-hidden bg-[#05060a]" : `mx-auto grid max-w-[980px] grid-cols-1 gap-6 px-3 pt-5 sm:px-6 lg:gap-7 lg:px-8 lg:pt-7 ${page === "Messages" ? "lg:max-w-[1120px] lg:grid-cols-1 lg:justify-center" : "lg:max-w-[860px] lg:grid-cols-1 lg:justify-center"}`}>
+        <main className={page === "Réels" ? "h-full min-w-0 w-full" : "min-w-0"}>
+          {page !== "Réels" && <div className="mb-4 md:hidden"><div className="flex h-11 items-center gap-3 rounded-2xl border border-[#343b48] bg-[#171c26] px-4"><Icon name="search" size={18} className="text-[#9eabbd]"/><input value={search} onChange={(event) => { setSearch(event.target.value); setPage("Accueil"); }} placeholder="Rechercher..." className="w-full bg-transparent text-sm outline-none"/></div></div>}
+
+          {page === "Accueil" && <>
+            <section className="mb-4 rounded-[20px] border border-[#343b48]/70 bg-[#171c26]/75 px-3 py-3 shadow-[0_8px_30px_rgba(0,0,0,.08)] sm:px-4">
+              <div className="flex gap-3 overflow-x-auto pb-1.5">
+                <button onClick={() => { setStoryText(""); setStoryMedia(null); setModal("story"); }} className="flex w-[64px] shrink-0 flex-col items-center gap-1.5" aria-label="Ajouter une story">
+                  <span className="relative flex h-[60px] w-[60px] items-center justify-center rounded-full border border-dashed border-[#8a72c8] bg-[#2b2442] p-1"><Avatar person={profile} size="h-full w-full"/><span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#171c26] bg-[#a78bfa] text-white"><Icon name="plus" size={11}/></span></span>
+                  <span className="max-w-[64px] truncate text-[10px] font-semibold text-[#aab5c5]">Ta story</span>
+                </button>
+                {visibleStories.map((story) => <button key={story.id} onClick={() => { setActiveStory(story); setStories((current) => current.map((entry) => entry.id === story.id ? { ...entry, seen:true, viewers:[...new Set([...(entry.viewers||[]), profile.name])] } : entry)); setModal("story-view"); }} className="flex w-[64px] shrink-0 flex-col items-center gap-1.5"><Avatar person={story} size="h-[60px] w-[60px]" ring={!story.seen}/><span className={`max-w-[64px] truncate text-[10px] ${story.seen ? "text-[#9ba8ba]" : "font-bold text-[#c4cad6]"}`}>{story.name}</span></button>)}
+              </div>
+            </section>
+
+            {feedMode !== "Abonnements" && <section className="mb-4 rounded-[20px] border border-[#343b48]/70 bg-[#171c26]/78 px-3 py-3 shadow-[0_8px_30px_rgba(0,0,0,.07)] sm:px-4">
+              <div className="flex items-center gap-3"><Avatar person={profile} size="h-10 w-10"/><button onClick={openCreate} className="h-10 min-w-0 flex-1 rounded-full border border-[#343b48] bg-[#202631] px-4 text-left text-[12px] text-[#9daabc] transition hover:border-[#62547e] hover:bg-[#252a35]">Quoi de neuf aujourd'hui, {profile.name} ?</button><button onClick={openCreateHub} aria-label="Créer" title="Créer" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[linear-gradient(145deg,#43434a,#151519)] text-white shadow-[0_4px_16px_rgba(0,0,0,.3)] transition hover:scale-105 hover:shadow-[0_0_18px_rgba(255,255,255,.18)]"><Icon name="plus" size={20}/></button></div>
+              <div className="mt-2.5 flex items-center gap-1 border-t border-[#303743]/75 pt-2"><button onClick={openPhotoPost} className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[10px] font-bold text-[#aeb8c8] transition hover:bg-white/[.05]"><Icon name="image" size={16} className="text-[#82c99a]"/>Photo</button><span className="h-5 w-px bg-[#343b48]"/><button onClick={openVideoStudio} className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[10px] font-bold text-[#aeb8c8] transition hover:bg-white/[.05]"><Icon name="videoCamera" size={16} className="text-[#7eaaff]"/>Vidéo</button><span className="h-5 w-px bg-[#343b48]"/><button onClick={()=>{setStoryText("");setStoryMedia(null);setModal("story");}} className="flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[10px] font-bold text-[#aeb8c8] transition hover:bg-white/[.05]"><Icon name="layers" size={16} className="text-[#c2a2ff]"/>Story</button></div>
+            </section>}
+
+            <div className="mb-3 flex items-center justify-between gap-3"><div className="flex max-w-full gap-2 overflow-x-auto pb-1">{["Pour toi", "Abonnements", "Chronologique", "Mes intérêts", "Découverte"].map((mode) => <button key={mode} onClick={() => { setFeedMode(mode); setFeedTab(mode === "Abonnements" ? "Abonnements" : "Pour toi"); setAlgoChronological(mode === "Chronologique"); }} className={`shrink-0 rounded-full px-3.5 py-2 text-[10px] font-extrabold transition ${feedMode === mode ? "bg-[#a78bfa] text-white shadow-[0_5px_16px_rgba(167,139,250,.24)]" : "border border-[#353c49] bg-[#171c26] text-[#aab5c5] hover:border-[#8274b0]"}`}>{mode}</button>)}</div><button onClick={()=>goTo("ALGO Control")} className="hidden shrink-0 rounded-full border border-[#4b4268] px-3 py-2 text-[9px] font-extrabold text-[#cbbaff] sm:inline-flex">ALGO</button></div>
+            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">{categories.map((item) => <button key={item} onClick={() => { setCategory(item); if (item !== "Tout") updateInterest(item, 0.2); }} className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-bold transition ${category === item ? "bg-[#111620] text-white" : "border border-[#353c49] bg-[#171c26] text-[#aab5c5] hover:border-[#8274b0] hover:text-[#a78bfa]"}`}>{item}</button>)}</div>
+            {feedMode === "Abonnements" && <section className="sociality-following-panel mb-5 overflow-hidden rounded-[26px] border border-[#35424b] bg-[#25323b] p-4 text-white shadow-[0_18px_42px_rgba(22,31,39,.18)] sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[9px] font-extrabold uppercase tracking-[.2em] text-white/55">TON CERCLE</p><h2 className="mt-1 text-xl font-black text-white">Following</h2><p className="mt-1 text-[11px] text-white/55">Les publications des comptes que tu suis.</p></div><div className="flex -space-x-2">{[people.maya, people.noah, people.lina].map((person)=><span key={person.id} className="rounded-full border-2 border-[#25323b]"><Avatar person={person} size="h-8 w-8"/></span>)}</div></div>
+              <div className="mb-4 flex gap-2 overflow-x-auto pb-1">{["Tout", "Art", "Shorts", "Lifestyle", "Gaming"].map((item)=> <button key={item} onClick={()=>setCategory(item === "Art" ? "Créativité" : item === "Shorts" ? "Tout" : item)} className={`shrink-0 rounded-full px-3.5 py-2 text-[10px] font-bold transition ${((item === "Art" && category === "Créativité") || (item === "Shorts" && category === "Tout") || category === item) ? "bg-white text-[#26323b]" : "border border-white/10 bg-white/5 text-white/65 hover:bg-white/10"}`}>{item}</button>)}</div>
+              <div className="grid grid-cols-2 gap-3">{visiblePosts.slice(0,4).map((post,index)=><button key={`following-${post.id}`} onClick={()=>{ if(post.mediaType === "video"){setActiveReel({id:`following-${post.id}`,author:post.author,title:post.text || "Réel",views:formatCount(post.likes || 0),image:post.image,mediaType:"video",category:post.category});setModal("reel");} else {setSearch(post.author?.name || "");notify(`Contenu de ${post.author?.name || "ton abonnement"}`);} }} className="group relative aspect-[1.12/1] overflow-hidden rounded-[18px] bg-[#34434d] text-left">{post.image ? <img src={post.image} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/> : <div className="flex h-full items-center justify-center bg-gradient-to-br from-[#556b79] to-[#303c47] p-4 text-center text-sm font-bold text-white">{post.text}</div>}<span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/5 to-transparent"/><span className="absolute right-2 top-2 rounded-full bg-black/30 px-2 py-1 text-[8px] font-bold text-white/90 backdrop-blur">{wellbeingSettings.hideLikeCounts ? "Likes masqués" : index === 0 ? "Nouveau" : formatCount(post.likes || 0)}</span><span className="absolute bottom-3 left-3 right-3"><b className="block truncate text-[11px] text-white">{post.author?.name || "Membre"}</b><span className="mt-0.5 block truncate text-[9px] text-white/70">{post.category || "Social"} · {post.time || "Récemment"}</span></span></button>)}</div>
+              {visiblePosts.length === 0 && <p className="rounded-2xl border border-white/10 bg-white/5 p-5 text-center text-xs text-white/70">Suis quelques comptes pour retrouver leurs contenus ici.</p>}
+            </section>}
+          </>}
+
+          {page === "Réels" && <section className="reels-fullscreen relative h-[100dvh] w-screen max-w-none overflow-hidden bg-[#050505] text-white">
+            <div ref={reelsFeedRef} className="reels-snap-feed absolute inset-0 h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain" onScroll={handleReelsScroll}>
+              {filteredReels.map((reel, index) => <article key={reel.id} className="reel-canvas-card group relative h-[100dvh] min-h-[100dvh] w-full snap-start snap-always overflow-hidden bg-transparent text-white">
+                {reel.mediaType === "video" ? <video ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }} src={reel.image} muted={reelsMuted} autoPlay={index === activeReelIndex} playsInline loop preload={index === activeReelIndex ? "auto" : "metadata"} style={{ filter: reel.filter || "none" }} className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
+                <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-gradient-to-b from-black/45 via-black/5 to-black/75"/>
+                <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-[radial-gradient(ellipse_at_50%_35%,transparent_25%,rgba(0,0,0,.24)_100%)]"/>
+                <button aria-label={reelPaused ? "Reprendre la lecture" : "Mettre en pause"} onClick={() => { if (reel.mediaType === "video") setReelPaused((value) => !value); }} className="absolute inset-0 z-[1] cursor-pointer" />
+
+                <div className="reels-topbar absolute inset-x-0 top-0 z-10 px-4 pt-[max(18px,env(safe-area-inset-top))] sm:px-6">
+                  <div className="flex items-center justify-between gap-3">
+                    <button onClick={() => goTo("Accueil")} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white shadow-[0_4px_22px_rgba(0,0,0,.35)] backdrop-blur-xl transition hover:bg-black/70" aria-label="Retour à l'accueil"><Icon name="back" size={18}/></button>
+                    <div className="flex items-center gap-5 rounded-full border border-white/10 bg-black/20 px-4 py-2 backdrop-blur-xl">
+                      {["Abonnements", "Pour toi"].map((tab) => <button key={tab} onClick={() => { setReelFeedTab(tab); setActiveReelIndex(0); setReelPaused(false); lastRecordedReel.current = null; }} className={`relative pb-0.5 text-[12px] font-extrabold transition ${reelFeedTab === tab ? "text-white" : "text-white/55 hover:text-white"}`}>{tab}{reelFeedTab === tab && <span className="absolute -bottom-1 left-0 right-0 mx-auto h-[2px] w-6 rounded-full bg-white"/>}</button>)}
+                    </div>
+                    <button onClick={() => { goTo("Accueil"); notify("La recherche SOCIALITY est disponible depuis l'accueil."); }} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white/90 backdrop-blur-xl" aria-label="Rechercher"><Icon name="search" size={19}/></button>
+                  </div>
+                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1 reels-category-rail">{["Tout", "Lifestyle", "Sport", "Gaming", "Créativité", "Voyage", "Musique"].map((item) => <button key={item} onClick={() => { setReelCategory(item); setActiveReelIndex(0); setReelPaused(false); lastRecordedReel.current = null; }} className={`shrink-0 rounded-full border px-3 py-1.5 text-[9px] font-bold backdrop-blur-xl transition ${reelCategory === item ? "border-white bg-white text-[#191923]" : "border-white/20 bg-black/25 text-white/85 hover:bg-black/45"}`}>{item}</button>)}</div>
+                </div>
+
+                <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom))] left-4 right-[90px] z-10 sm:left-6 sm:right-[102px]">
+                  <div className="mb-3 flex items-center gap-2.5">
+                    <button onClick={(event)=>{event.stopPropagation();openAccount(reel.author);}} className="pointer-events-auto flex min-w-0 items-center gap-2.5 text-left"><Avatar person={reel.author} size="h-10 w-10" ring/><span className="min-w-0"><span className="block truncate text-[12px] font-extrabold text-white drop-shadow">{reel.author?.nickname || reel.author?.name || "Créateur"}{reel.author?.verified ? <span className="ml-1 text-sky-300">✓</span> : null}</span><span className="block truncate text-[9px] text-white/70">{reel.author?.handle || "@creator"}</span></span></button>
+                    <button onClick={(event) => { event.stopPropagation(); toggleFollow(reel.author); }} className={`pointer-events-auto rounded-full border px-3 py-1.5 text-[9px] font-extrabold backdrop-blur ${following[reel.author?.name] ? "border-white/30 bg-white/15 text-white" : "border-white/70 bg-white text-[#1d1c25]"}`}>{following[reel.author?.name] ? "Abonné" : "Suivre"}</button>
+                  </div>
+                  <h2 className="mb-1 line-clamp-2 text-[15px] font-extrabold leading-5 text-white drop-shadow">{reel.title}</h2>
+                  <p className="line-clamp-2 text-[11px] leading-[1.45] text-white/90 drop-shadow">{reel.description || "Découvre ce moment partagé sur SOCIALITY."}</p>
+                  <div className="mt-3 flex items-center gap-2 text-[10px] text-white/85"><span className="text-sm">♫</span><span className="max-w-[220px] truncate">{reel.audio || `Son original · ${reel.author?.name || "SOCIALITY"}`}</span><span className="text-white/45">·</span><span>{wellbeingSettings.hideViewCounts ? "Vues masquées" : `${reel.views} vues`}</span></div>
+                </div>
+
+                <div className="absolute bottom-[calc(118px+env(safe-area-inset-bottom))] right-3 z-10 flex flex-col items-center gap-[18px] sm:right-5">
+                  <div className="relative mb-1">
+                    <Avatar person={reel.author} size="h-11 w-11" ring/>
+                    {!following[reel.author?.name] && <button onClick={(event) => { event.stopPropagation(); toggleFollow(reel.author); }} className="absolute -bottom-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-[#a985ff] text-white shadow-lg" aria-label="Suivre ce créateur"><Icon name="plus" size={13}/></button>}
+                  </div>
+                  <button onClick={(event) => { event.stopPropagation(); setReelLikes((current) => ({ ...current, [reel.id]: !current[reel.id] })); recordPostSignal({ category: reel.category, author: reel.author }, 0.35); }} className={`flex flex-col items-center gap-1 drop-shadow ${reelLikes[reel.id] ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={reelLikes[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : reelLikes[reel.id] ? "Aimé" : reel.likes || reel.views}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setModal("reel-comments"); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{(reelComments[reel.id] || []).length || "Discuter"}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); setSaved((current) => ({ ...current, [reel.id]: !current[reel.id] })); notify(saved[reel.id] ? "Retiré de tes enregistrements." : "Ajouté à tes enregistrements."); }} className={`flex flex-col items-center gap-1 drop-shadow ${saved[reel.id] ? "text-[#c9b5ff]" : "text-white"}`} aria-label="Enregistrer"><Icon name="bookmark" size={25} className={saved[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); shareReel(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Partager"><Icon name="share" size={24}/><small className="text-[9px] font-bold text-white">Partager</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); setReelsMuted((value) => !value); }} className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white backdrop-blur-xl" aria-label={reelsMuted ? "Activer le son" : "Couper le son"}><span className="text-base">{reelsMuted ? "🔇" : "♫"}</span></button>
+                </div>
+
+                <div className="pointer-events-none absolute bottom-[102px] left-0 right-0 z-[9] h-[2px] bg-white/20"><div className="h-full bg-white/90" style={{ width: `${index === activeReelIndex ? 32 : 0}%` }}/></div>
+                {reel.mediaType !== "video" && <span className="pointer-events-none absolute bottom-[calc(165px+env(safe-area-inset-bottom))] left-4 z-10 rounded-full border border-white/15 bg-black/25 px-2.5 py-1 text-[8px] font-semibold text-white/75 backdrop-blur">Aperçu visuel · vidéo de démonstration</span>}
+                {index === activeReelIndex && reelPaused && reel.mediaType === "video" && <div className="pointer-events-none absolute inset-0 z-[8] flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white backdrop-blur"><Icon name="play" size={28}/></span></div>}
+              </article>)}
+              {filteredReels.length === 0 && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80"><div><div className="mb-3 text-3xl">🎬</div><b>Aucun Réel dans cet onglet.</b><p className="mt-2 text-xs text-white/60">Publie une vidéo ou suis quelques créateurs pour remplir ton fil.</p><button onClick={openVideoStudio} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Créer un Réel</button></div></div>}
+            </div>
+            {!filteredReels.length ? null : <div className="pointer-events-none absolute bottom-[106px] left-1/2 z-10 -translate-x-1/2 text-[8px] font-semibold uppercase tracking-[.22em] text-white/40">Glisse pour la suite</div>}
+          </section>}
+
+          {page === "Messages" && <>
+            <SectionTitle eyebrow="Ta messagerie" title="Messages" subtitle="Tes conversations, au même endroit." action={<div className="flex items-center gap-2"><button onClick={openGroupCreator} aria-label="Créer un groupe" title="Nouveau groupe" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#343b48] bg-[#171c26] text-[#aeb8c8] transition hover:border-[#a78bfa]/60 hover:bg-[#2b2442] hover:text-[#cbbaff]"><Icon name="users" size={17}/></button><button onClick={() => setModal("new-message")} className="flex h-10 items-center gap-2 rounded-full bg-[#a78bfa] px-3.5 text-xs font-extrabold text-white shadow-[0_5px_14px_rgba(121,87,232,.18)]"><Icon name="edit" size={15}/> Nouveau</button></div>}/>
+            <section className="mb-4 overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] p-4 shadow-[0_4px_20px_rgba(32,26,50,.035)] sm:p-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-xs font-extrabold">Notes</h2><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="text-[10px] font-bold text-[#a78bfa]">Ajouter une note +</button></div><div className="flex gap-4 overflow-x-auto pb-1"><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="flex w-[64px] shrink-0 flex-col items-center gap-2"><span className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#2b2442] text-[#a78bfa]"><Avatar person={profile} size="h-[50px] w-[50px]"/><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#a78bfa] text-white"><Icon name="plus" size={11}/></span></span><span className="max-w-[68px] truncate text-[10px] font-semibold text-[#b0b8c8]">{notes.find((note) => note.personId === "me" && (algorithmNow === 0 || algorithmNow - note.createdAt < 24 * 60 * 60 * 1000))?.text || "Ta note"}</span></button>{[people.maya, people.noah, people.adam, people.ines, people.sara].map((person) => <button key={person.id} onClick={() => startConversation(person)} className="flex w-[64px] shrink-0 flex-col items-center gap-2"><span className="relative"><Avatar person={person} size="h-[56px] w-[56px]"/><span className="absolute -bottom-1 left-1/2 max-w-[72px] -translate-x-1/2 truncate whitespace-nowrap rounded-full border border-white bg-[#2b2442] px-2 py-0.5 text-[8px] font-bold text-[#a78bfa]">{notes.find((entry) => entry.personId === person.id && (algorithmNow === 0 || algorithmNow - entry.createdAt < 24 * 60 * 60 * 1000))?.text || "Disponible"}</span></span><span className="mt-1 text-[10px] font-semibold text-[#b0b8c8]">{person.name}</span></button>)}</div></section>
+
+            <section className="grid min-h-[590px] overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] shadow-[0_4px_24px_rgba(32,26,50,.04)] md:grid-cols-[310px_minmax(0,1fr)]">
+              <aside className={`${mobileChatOpen ? "hidden md:flex" : "flex"} min-h-0 flex-col border-r border-[#303743]`}>
+                <div className="border-b border-[#303743] p-4"><div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-extrabold">Boîte de réception</h2><p className="mt-0.5 text-[10px] text-[#9daabc]">{chatContacts.length} conversations</p></div><button onClick={() => setModal("new-message")} className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#302744] text-[#a78bfa] hover:bg-[#342b50]" aria-label="Nouvelle conversation"><Icon name="edit" size={17}/></button></div><div className="flex h-10 items-center gap-2 rounded-xl bg-[#202631] px-3"><Icon name="search" size={16} className="text-[#9ba8ba]"/><input value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Rechercher une discussion" className="w-full bg-transparent text-xs outline-none"/></div><div className="mt-3 flex gap-1 overflow-x-auto">{["Tout", "Non lus", "Groupes", "Épinglés", "Archivés"].map((tab) => <button key={tab} onClick={() => setMessagesTab(tab)} className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${messagesTab === tab ? "bg-[#eee9fb] text-[#604da1]" : "text-[#858b99] hover:bg-[#f3f1f8]"}`}>{tab}</button>)}<button onClick={() => setModal("new-message")} className="shrink-0 rounded-full bg-[#9475e8] px-3 py-1.5 text-[10px] font-bold text-white">Personnes</button></div></div>
+                <div className="min-h-0 flex-1 overflow-y-auto">{filteredConversations.map((person) => { const last = lastMessage(person.id); return <button key={person.id} onClick={() => { setActiveChat(person.id); setMobileChatOpen(true); setUnread((current) => ({ ...current, [person.id]: 0 })); }} className={`flex w-full items-center gap-3 border-b border-[#252c37] px-4 py-3.5 text-left transition ${activeChat === person.id ? "bg-[#29233f]" : "hover:bg-[#191e28]"}`}><Avatar person={person} size="h-11 w-11" online={person.online}/><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><b className="truncate text-xs text-[#e7eaf2]">{contactNicknames[person.id] || person.name}</b><small className="shrink-0 text-[9px] text-[#9ba8ba]">{last?.time || ""}</small></span><span className="mt-1 flex items-center justify-between gap-2"><span className={`truncate text-[10px] ${unread[person.id] ? "font-bold text-[#c3c9d5]" : "text-[#9daabc]"}`}>{last?.from === "me" ? "Vous : " : last?.sender ? `${last.sender} : ` : ""}{last?.text || "Démarrer une conversation"}</span>{unread[person.id] > 0 && <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-extrabold text-white">{unread[person.id]}</span>}</span></span></button>; })}{filteredConversations.length === 0 && <p className="p-6 text-center text-xs text-[#9daabc]">Aucune conversation trouvée.</p>}</div>
+              </aside>
+
+              <div className={`${mobileChatOpen ? "flex" : "hidden md:flex"} min-h-[590px] min-w-0 flex-col bg-[#141923]`}>
+                <div className="flex items-center gap-3 border-b border-[#303743] bg-[#171c26] px-4 py-3.5 sm:px-5"><button onClick={() => setMobileChatOpen(false)} className="mr-1 rounded-lg p-1 text-[#a8b3c4] hover:bg-[#222934] md:hidden" aria-label="Retour aux conversations"><Icon name="back" size={20}/></button><button onClick={()=>activePerson.group?(setGroupInfoTarget(activePerson),setModal("group-info")):openAccount(activePerson)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={activePerson} size="h-10 w-10" online={activePerson.online}/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold">{contactNicknames[activePerson.id] || activePerson.name}</span><span className="block text-[10px] text-emerald-600">{activePerson.group ? "Espace de groupe" : activePerson.online ? "En ligne" : "Vu récemment"}</span></span></button><button onClick={() => openCallPreview("audio")} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#a8b3c4] transition hover:bg-[#222934] hover:text-[#cbbaff]" aria-label="Appel audio" title="Appel audio"><Icon name="phone" size={17}/></button><button onClick={() => openCallPreview("vidéo")} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#a8b3c4] transition hover:bg-[#222934] hover:text-[#cbbaff]" aria-label="Appel vidéo" title="Appel vidéo"><Icon name="videoCamera" size={18}/></button><button onClick={() => { togglePinChat(activeChat); notify(pinnedChats[activeChat] ? "Conversation désépinglée." : "Conversation épinglée."); }} className={`flex h-9 w-9 items-center justify-center rounded-xl transition hover:bg-[#222934] ${pinnedChats[activeChat] ? "text-[#cbbaff]" : "text-[#a8b3c4]"}`} title={pinnedChats[activeChat] ? "Désépingler" : "Épingler"} aria-label="Épingler"><Icon name="pin" size={17}/></button><button onClick={() => { if (activePerson.group) { setGroupInfoTarget(activePerson); setModal("group-info"); } else { toggleArchiveChat(activeChat); setMobileChatOpen(false); notify("Conversation archivée sur cet appareil."); } }} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#a8b3c4] transition hover:bg-[#222934] hover:text-[#cbbaff]" title={activePerson.group ? "Informations du groupe" : "Archiver"} aria-label={activePerson.group ? "Informations du groupe" : "Archiver"}><Icon name={activePerson.group ? "info" : "archive"} size={18}/></button></div>
+                <div className={`sociality-chat-history flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 sm:p-5 ${resolvedTheme === "light" ? "bg-[#FAFAFA] text-[#171717]" : "bg-[#080808] text-[#FFFFFF]"}`}>{currentMessages.length === 0 && <div className="m-auto max-w-[240px] text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2b2442] text-[#a78bfa]"><Icon name="message" size={22}/></span><p className="mt-3 text-sm font-extrabold">La conversation commence ici.</p><p className="mt-1 text-xs leading-5 text-[#9daabc]">Envoie un premier message à {activePerson.name}.</p></div>}{currentMessages.map((message) => <div key={message.id} className={`flex ${message.system ? "justify-center" : message.from === "me" ? "justify-end" : "justify-start"}`}><div className={message.system ? "max-w-[90%]" : "max-w-[82%]"}><div className={`rounded-[19px] px-4 py-3 text-[13px] leading-5 shadow-[0_2px_8px_rgba(32,26,50,.035)] ${message.system ? "rounded-full bg-[#222934] px-4 py-2 text-center text-[10px] text-[#9daabc]" : message.from === "me" ? "rounded-br-md bg-[#a78bfa] text-white" : "rounded-bl-md border border-[#343b48] bg-[#171c26] text-[#c5cbd7]"}`}>{message.sender && <p className="mb-1 text-[10px] font-extrabold text-[#a78bfa]">{message.sender}</p>}{message.text}</div>{message.attachment && <div className="mt-2">{message.attachment.url ? (message.attachment.type?.startsWith("image/") ? <img src={message.attachment.url} alt="Pièce jointe" className="max-h-48 rounded-xl"/> : message.attachment.type?.startsWith("video/") ? <video src={message.attachment.url} controls className="max-h-48 rounded-xl"/> : <audio src={message.attachment.url} controls className="max-w-full"/>) : <div className="rounded-xl border border-[#7b6570]/30 bg-[#332831] px-3 py-2 text-[10px] text-[#e9cbd5]">Pièce jointe introuvable sur cet appareil.</div>}</div>}{message.replyTo && <p className="mt-1 text-[9px] opacity-70">↳ Réponse à un message</p>}<p className={`mt-1 text-[9px] text-[#9ba8ba] ${message.system ? "hidden" : message.from === "me" ? "text-right" : "text-left"}`}>{message.time}{message.edited ? " · modifié" : ""}{message.from === "me" ? (message.status === "read" ? " · Vu" : message.status === "delivered" ? " · Distribué" : " · Envoyé") : ""}{message.expiresAt ? " · éphémère" : ""}</p><div className={`mt-1 flex flex-wrap gap-2 ${message.from === "me" ? "justify-end" : "justify-start"} ${message.system ? "hidden" : ""}`}><button onClick={() => setReplyingToMessage(message)} className="text-[9px] text-[#a78bfa]">Répondre</button><button onClick={() => setChatMessages((current) => ({...current,[activeChat]:(current[activeChat]||[]).map((entry) => entry.id === message.id ? {...entry,reaction:entry.reaction ? "" : "💜"} : entry)}))} className="text-[9px] text-[#a78bfa]">{message.reaction || "Réagir 💜"}</button>{message.from === "me" && <button onClick={() => { setEditingMessage(message); setMessageDraft(message.text || ""); }} className="text-[9px] text-[#9daabc]">Modifier</button>}<button onClick={() => setChatMessages((current) => ({...current,[activeChat]:(current[activeChat]||[]).filter((entry) => entry.id !== message.id)}))} className="text-[9px] text-[#9daabc]">Supprimer</button><button onClick={() => { const recipient = chatContacts.find((entry) => entry.id !== activeChat); if (recipient) setChatMessages((current) => ({...current,[recipient.id]:[...(current[recipient.id]||[]),{...message,id:Date.now(),from:"me",time:"Transféré"}]})); notify("Message transféré dans la démo locale."); }} className="text-[9px] text-[#9daabc]">Transférer</button></div></div></div>)}<div ref={messageEndRef}/></div>
+                <div className="border-t border-[#303743] bg-[#171c26] p-3 sm:p-4">{replyingToMessage && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">Réponse à : {(replyingToMessage.text || "Pièce jointe").slice(0,60)}<button onClick={() => setReplyingToMessage(null)} className="text-[#a78bfa]">Annuler</button></div>}{editingMessage && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">Modification d'un message<button onClick={() => {setEditingMessage(null);setMessageDraft("");}} className="text-[#a78bfa]">Annuler</button></div>}{messageAttachment && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">📎 {messageAttachment.name}<button onClick={() => setMessageAttachment(null)} className="text-[#a78bfa]">Retirer</button></div>}<form onSubmit={sendMessage} className="flex items-center gap-2"><button type="button" onClick={() => setMessageDraft((current) => `${current}${current ? " " : ""}😊`)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#28233a] hover:text-[#a78bfa]" aria-label="Ajouter un emoji"><Icon name="smile" size={19}/></button><label className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#9eabbd] hover:bg-[#28233a]" title="Joindre un fichier">＋<input type="file" accept="image/*,video/*,audio/*" className="hidden" onChange={chooseMessageAttachment}/></label><input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Écris un message..." className="h-11 min-w-0 flex-1 rounded-full bg-[#222934] px-4 text-xs outline-none transition focus:ring-2 focus:ring-violet-100"/><button type="submit" disabled={!messageDraft.trim() && !messageAttachment} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#a78bfa] text-white shadow-[0_5px_14px_rgba(121,87,232,.2)] transition hover:bg-[#8f6cf0] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer le message"><Icon name="send" size={17}/></button></form><div className="mt-2 flex justify-end"><button onClick={() => setTemporaryMessages((value) => !value)} className={`text-[9px] font-bold ${temporaryMessages ? "text-[#c3aaff]" : "text-[#778398]"}`}>Messages éphémères 24 h · {temporaryMessages ? "Activés" : "Désactivés"}</button></div></div>
+              </div>
+            </section>
+          </>}
+
+          {page === "Centre" && <>
+            <SectionTitle eyebrow="SOCIALITY · MY CENTER" title="Ton Centre" subtitle="Les outils essentiels de ton univers, réunis au même endroit."/>
+            <section className="mb-5 overflow-hidden rounded-[24px] border border-white/10 bg-[radial-gradient(circle_at_88%_8%,rgba(185,185,195,.18),transparent_34%),linear-gradient(120deg,#111214,#202126_64%,#101113)] p-4 shadow-[0_18px_50px_rgba(0,0,0,.2)] sm:p-5">
+              <div className="flex flex-wrap items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/5 text-white"><Icon name="crown" size={24}/></span><div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/50">MY SOCIALITY</p><h2 className="mt-1 text-base font-black text-white">Ton espace, tes règles.</h2><p className="mt-1 text-[10px] text-white/60">ALGO · identité · création · confidentialité</p></div><button onClick={()=>goTo("Sociality Premium")} className="rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-white/15">Découvrir Premium <Icon name="arrow" size={13} className="ml-1 inline"/></button></div>
+            </section>
+            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              {[
+                {label:"ALGO",desc:"Ton fil et tes recommandations",icon:"spark",target:"ALGO Control"},
+                {label:"Personnalisation",desc:"Thèmes, fonds et apparence",icon:"sliders",target:"Personnalisation"},
+                {label:"F&T ID",desc:"Identité et permissions",icon:"user",target:"F&T ID"},
+                {label:"Social Control",desc:"Temps et confidentialité",icon:"shield",target:"Social Control"},
+                {label:"Creator Space",desc:"Publications et statistiques",icon:"chart",target:"Creator Space"},
+                {label:"Studio vidéo",desc:"Monter et exporter tes vidéos",icon:"videoCamera",target:"Studio vidéo"},
+                {label:"Communautés",desc:"Tes espaces et discussions",icon:"users",target:"Communautés"},
+                {label:"Sociality Premium",desc:"Les outils avancés des créateurs",icon:"crown",target:"Sociality Premium"},
+                ...(adminEnabled ? [{label:"Administration",desc:"Modération et activité",icon:"shield",target:"Administration"}] : [])
+              ].map((item) => <button key={item.label} onClick={() => goTo(item.target)} className={`group rounded-[19px] border border-white/[.09] bg-white/[.035] p-3.5 text-left backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[.07] active:scale-[.98] ${item.target==="Sociality Premium"?"border-white/20 bg-[linear-gradient(135deg,rgba(255,255,255,.09),rgba(255,255,255,.025))]":""}`}><span className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[.055] text-white transition group-hover:bg-white/10 ${item.target==="Sociality Premium"?"shadow-[0_0_18px_rgba(255,255,255,.08)]":""}`}><Icon name={item.icon} size={19}/></span><b className="block text-[12px] font-extrabold text-white">{item.label}</b><small className="mt-1 block text-[9px] leading-4 text-white/50">{item.desc}</small></button>)}
+            </div>
+            <section className="rounded-[20px] border border-white/10 bg-white/[.035] p-4 backdrop-blur-xl"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-white/45">ALGO · MY FEED</p><h3 className="mt-1 text-sm font-extrabold text-white">Tes recommandations</h3><p className="mt-1 text-[10px] text-white/50">{algoPersonalization ? "Personnalisation active" : "Classement chronologique"} · {feedMode}</p></div><button onClick={() => goTo("ALGO Control")} className="rounded-full border border-white/15 bg-white/[.06] px-4 py-2 text-[10px] font-bold text-white transition hover:bg-white/10">Gérer ALGO</button></div><div className="mt-3 flex flex-wrap gap-2">{topInterests.map(([topic,score]) => <span key={topic} className="rounded-full border border-white/10 bg-white/[.05] px-3 py-1.5 text-[9px] text-white/70">{topic} · {Math.round(score)}</span>)}</div></section>
+          </>}
+
+          {page === "ALGO Control" && <>
+            <SectionTitle eyebrow="ALGO · USER CONTROLLED FEED" title="ALGO Control Center" subtitle="Configure les règles de ton fil. Les réglages influencent le classement local de cette bêta." action={<button onClick={()=>setShowAlgoInfo(true)} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-[10px] font-extrabold text-white">Parler à ALGO</button>}/>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">MODE DU FIL</p><h2 className="mt-1 text-base font-black">Choisis ton expérience</h2></div><span className="rounded-full bg-[#2b2442] px-3 py-1.5 text-[9px] font-bold text-[#cbbaff]">{feedMode}</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{[{name:"Pour toi",desc:"Recommandations"},{name:"Abonnements",desc:"Comptes suivis"},{name:"Chronologique",desc:"Plus récents"},{name:"Mes intérêts",desc:"Sujets choisis"},{name:"Découverte",desc:"Nouveaux comptes"}].map(x=><button key={x.name} onClick={()=>{setFeedMode(x.name);setFeedTab(x.name==="Abonnements"?"Abonnements":"Pour toi");setAlgoChronological(x.name==="Chronologique");goTo("Accueil");}} className={`rounded-2xl border p-3 text-left transition ${feedMode===x.name?"border-[#a78bfa] bg-[#2b2442]":"border-[#343b48] bg-[#202631] hover:border-[#7664a2]"}`}><b className="block text-[11px]">{x.name}</b><small className="mt-1 block text-[9px] text-[#9daabc]">{x.desc}</small></button>)}</div><div className="mt-4 flex items-center justify-between rounded-xl bg-[#202631] p-3"><span><b className="block text-xs">Personnalisation ALGO</b><small className="text-[9px] text-[#9daabc]">Désactive le classement personnalisé à tout moment.</small></span><button onClick={()=>{setAlgoPersonalization(v=>!v);notify(algoPersonalization?"Personnalisation désactivée.":"Personnalisation activée.");}} className={`rounded-full px-3 py-2 text-[9px] font-extrabold ${algoPersonalization?"bg-[#a78bfa] text-white":"bg-[#3a4352] text-[#c5cbd7]"}`}>{algoPersonalization?"Activée":"Désactivée"}</button></div></section>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h2 className="text-sm font-black">Intensité et fréquence</h2><label className="mt-4 block text-xs font-bold">Intensité des recommandations · {recommendationIntensity}%<input type="range" min="0" max="100" step="5" value={recommendationIntensity} onChange={e=>setRecommendationIntensity(Number(e.target.value))} className="mt-3 w-full accent-violet-400"/></label><label className="mt-4 block text-xs font-bold">Diversité du fil<select value={recommendationFrequency} onChange={e=>setRecommendationFrequency(e.target.value)} className="mt-2 w-full rounded-xl bg-[#202631] p-3 text-xs"><option value="low">Peu de nouveautés</option><option value="standard">Équilibrée</option><option value="high">Découverte fréquente</option></select></label><label className="mt-4 flex items-center justify-between rounded-xl bg-[#202631] p-3 text-xs font-bold">Afficher les contenus sponsorisés<input type="checkbox" checked={sponsoredPreferences.show} onChange={e=>setSponsoredPreferences(v=>({...v,show:e.target.checked}))} className="accent-violet-400"/></label><p className="mt-2 text-[9px] leading-4 text-[#8f9bad]">Dans cette version locale, le fil comporte des contenus de démonstration et aucun inventaire publicitaire réel.</p></section>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Profils d'intérêts</h2><p className="mt-1 text-[10px] text-[#9daabc]">Passe d'un contexte de découverte à un autre.</p></div><button onClick={()=>{const name=window.prompt("Nom du nouveau profil d'intérêts ?");if(!name?.trim())return;const item={id:`interest-${Date.now()}`,name:name.trim(),scores:{...interestScores}};setInterestProfiles(v=>[...v,item]);setActiveInterestProfile(item.id);notify("Profil d'intérêts créé.");}} className="rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">＋ Nouveau profil</button></div><div className="mt-3 flex flex-wrap gap-2">{interestProfiles.map(item=><button key={item.id} onClick={()=>{setInterestProfiles(v=>v.map(x=>x.id===activeInterestProfile?{...x,scores:{...interestScores}}:x));setInterestScores({...item.scores});setActiveInterestProfile(item.id);}} className={`rounded-full px-3 py-2 text-[9px] font-bold ${activeInterestProfile===item.id?"bg-[#a78bfa] text-white":"bg-[#222934] text-[#c5cbd7]"}`}>{item.name}</button>)}</div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">{categories.slice(1).map(topic=><div key={topic} className="flex items-center justify-between gap-2 rounded-xl bg-[#202631] p-2.5"><span className="text-[10px] font-bold">{topic}</span><div className="flex items-center gap-1"><button onClick={()=>setInterestScores(v=>({...v,[topic]:Math.max(0,(v[topic]??1)-1)}))} className="h-7 w-7 rounded-lg bg-[#343b49]">−</button><b className="w-5 text-center text-[10px]">{Math.round(interestScores[topic]??1)}</b><button onClick={()=>setInterestScores(v=>({...v,[topic]:Math.min(12,(v[topic]??1)+1)}))} className="h-7 w-7 rounded-lg bg-[#2b2442] text-[#d2c5ff]">＋</button></div></div>)}</div><button onClick={()=>{setMutedCategories({});setHiddenPosts({});setCreatorAffinity({});setInterestScores({Lifestyle:1,Créativité:1,Technologie:1,Gaming:1,Sport:1,Musique:1,Voyage:1});setAlgoPersonalization(true);setAlgoChronological(false);setFeedMode("Pour toi");notify("ALGO a été réinitialisé sur cet appareil.");}} className="mt-4 rounded-full border border-[#493d50] px-4 py-2 text-[10px] font-bold text-[#e2b6c4]">Réinitialiser ALGO</button></section>
+          </>}
+
+          {page === "Personnalisation" && <>
+            <SectionTitle eyebrow="DEEP PERSONALIZATION" title="Mon univers SOCIALITY" subtitle="Sauvegarde tes ambiances, ajuste les composants et importe ou partage tes thèmes." action={<button onClick={()=>setModal("appearance")} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-[10px] font-extrabold text-white">Ouvrir le studio visuel</button>}/>
+            <div className="grid gap-3 sm:grid-cols-2"><section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><h2 className="text-sm font-black">Thème général</h2><p className="mt-1 text-[10px] text-[#9daabc]">Le thème noir/blanc pilote la couronne et l'apparence de base.</p><div className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-1.5">{[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Auto",icon:"monitor"}].map((option)=><button key={option.id} onClick={()=>selectThemePreference(option.id)} aria-pressed={themePreference===option.id} className={`flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-[10px] font-extrabold transition ${themePreference===option.id?"sociality-theme-choice-active":"sociality-theme-choice"}`}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div><button onClick={()=>setModal("wallpaper-picker")} className="mt-2 w-full rounded-xl border border-[#343b48] bg-[#202631] p-3 text-xs font-bold">Changer le fond d'écran</button><button onClick={()=>setModal("wallpaper-picker")} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#62547e] bg-[#20202a] px-3 py-2.5 text-[10px] font-bold text-[#d7ccff]"><Icon name="image" size={15}/> Importer un JPG ou une photo de mon appareil</button><input value={themeNameDraft} onChange={e=>setThemeNameDraft(e.target.value)} maxLength={32} placeholder="Nom de ton thème" className="mt-3 w-full rounded-xl border border-[#343b48] bg-[#202631] px-3 py-2.5 text-xs text-white outline-none"/><button onClick={saveCurrentTheme} className="mt-2 w-full rounded-full bg-[#a78bfa] py-2.5 text-[10px] font-extrabold text-white">＋ Sauvegarder mon thème actuel</button></section><section className="relative overflow-hidden rounded-[22px] border border-white/15 bg-[linear-gradient(130deg,#18191c,#292a2e_54%,#121315)] p-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white"><Icon name="crown" size={19}/></span><div className="min-w-0 flex-1"><h2 className="text-sm font-black text-white">Sociality Premium</h2><p className="mt-1 text-[10px] text-white/55">Personnalisation et création avancées.</p></div></div><button onClick={()=>goTo("Sociality Premium")} className="mt-3 w-full rounded-full border border-white/20 bg-white/[.07] py-2.5 text-[10px] font-extrabold text-white hover:bg-white/[.12]">Voir les avantages</button><p className="mt-2 text-[9px] leading-4 text-white/40">Aucun paiement n'est proposé dans cette version locale.</p></section></div>
+            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="mb-3"><h2 className="text-sm font-black">Styles prêts à l'emploi</h2><p className="mt-1 text-[10px] text-[#9daabc]">Choisis une ambiance et adapte-la ensuite avec tes propres couleurs ou photos.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{name:"Obsidian",a:"#050505",b:"#24242a",tone:"dark",pattern:"orbits",led:"#d7e4ff"},{name:"Pearl",a:"#ffffff",b:"#dfe4ed",tone:"light",pattern:"dots",led:"#9aa9c3"},{name:"Lavender",a:"#211832",b:"#9b82d1",tone:"dark",pattern:"waves",led:"#c5a8ff"},{name:"Forest",a:"#0e201b",b:"#719985",tone:"dark",pattern:"grid",led:"#8de0b1"}].map(preset=><button key={preset.name} onClick={()=>applyThemePreset(preset)} className="overflow-hidden rounded-xl border border-white/10 bg-[#202631] text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]/70"><span className="block h-16" style={{background:`linear-gradient(135deg,${preset.a},${preset.b})`}}/><span className="block p-2.5"><b className="block text-[10px] text-white">{preset.name}</b><small className="text-[8px] text-[#9daabc]">{preset.tone === "dark" ? "Sombre" : "Clair"} · SVG</small></span></button>)}</div></section>
+            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Ma bibliothèque de thèmes</h2><p className="mt-1 text-[10px] text-[#9daabc]">Retrouve tes styles enregistrés, applique-les ou exporte leurs réglages. Les photos importées restent dans ce navigateur.</p></div><label className="cursor-pointer rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Importer un thème JSON<input type="file" accept="application/json,.json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{const data=JSON.parse(await f.text());if(!data || !["light","dark","auto"].includes(data.wallpaperTone) || !["city","minimal","night","design","custom"].includes(data.wallpaperStyle))throw new Error("Thème non reconnu");await applySavedTheme(data);}catch(err){notify(err.message||"Fichier thème invalide.");}}}/></label></div>{savedThemes.length? <div className="mt-3 grid gap-2 sm:grid-cols-2">{savedThemes.map(theme=><div key={theme.id} className="rounded-xl border border-[#343b48] bg-[#202631] p-3"><div className="flex items-center justify-between gap-2"><b className="text-xs">{theme.name}</b><span className="text-[9px] text-[#9daabc]">{theme.wallpaperTone} · {theme.wallpaperStyle}</span></div><div className="mt-3 flex gap-2"><button onClick={()=>applySavedTheme(theme)} className="rounded-full bg-[#a78bfa] px-3 py-2 text-[9px] font-bold text-white">Appliquer</button><button onClick={()=>{const blob=new Blob([JSON.stringify(theme,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${theme.name.toLowerCase().replace(/[^a-z0-9]+/g,"-")}.json`;a.click();URL.revokeObjectURL(url);}} className="rounded-full border border-[#4b5260] px-3 py-2 text-[9px] font-bold">Partager / Exporter</button><button onClick={()=>setSavedThemes(v=>v.filter(x=>x.id!==theme.id))} className="rounded-full border border-[#62414b] px-3 py-2 text-[9px] font-bold text-[#e7aebd]">Supprimer</button></div></div>)}</div>:<p className="mt-4 rounded-xl bg-[#202631] p-4 text-center text-[10px] text-[#9daabc]">Aucun thème enregistré pour le moment.</p>}</section>
+          </>}
+
+          {page === "F&T ID" && <>
+            <SectionTitle eyebrow="F&T HOUSE · UNIVERSAL ACCOUNT" title="Ton compte F&T" subtitle="La même identité de base pour Sociality, Gamity, Music, Workspace, SHOFT et les futurs univers F&T."/>
+            <section className="relative mb-4 overflow-hidden rounded-[26px] border border-white/15 bg-[radial-gradient(circle_at_88%_12%,rgba(255,255,255,.16),transparent_32%),linear-gradient(125deg,#09090a,#24242a_55%,#101012)] p-5 text-white sm:p-6"><div className="absolute -right-12 -top-14 h-48 w-48 rounded-full border border-white/10"/><div className="relative flex flex-wrap items-center gap-4"><Avatar person={profile} size="h-[68px] w-[68px]"/><div className="min-w-0 flex-1"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/50">F&T ID · COMPTE CENTRAL</p><h2 className="mt-1 text-xl font-black text-white">{profile.name}</h2><p className="mt-1 text-xs text-white/65">{profile.handle} · FT-{String(profile.handle||"member").replace(/[^a-z0-9]/gi,"").toUpperCase()}</p></div><span className="rounded-full border border-white/20 bg-white/[.07] px-3 py-2 text-[9px] font-extrabold text-white/80">{ftIdentity.verified?"Vérifié":"Identité à vérifier"}</span></div><div className="relative mt-5 border-t border-white/10 pt-4"><h3 className="text-sm font-extrabold text-white">La base de F&T House</h3><p className="mt-1 max-w-2xl text-[11px] leading-5 text-white/60">Ce compte est conçu pour devenir ton identité commune dans tout l'écosystème F&T. Tu gardes un seul F&T ID, puis chaque branche ouvre son propre profil spécialisé. Tes informations ne sont partagées qu'avec les autorisations que tu choisis.</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-full border border-white/15 bg-white/[.05] px-3 py-1.5 text-[9px] text-white/75">Un compte central</span><span className="rounded-full border border-white/15 bg-white/[.05] px-3 py-1.5 text-[9px] text-white/75">Profils spécialisés</span><span className="rounded-full border border-white/15 bg-white/[.05] px-3 py-1.5 text-[9px] text-white/75">Permissions contrôlées</span></div></div></section>
+
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div className="mb-3"><h3 className="text-sm font-black">Informations de compte</h3><p className="mt-1 text-[10px] text-[#9daabc]">Les coordonnées de base de ton F&T ID.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="block text-[10px] font-bold text-[#aeb8c8]">Nom du compte<input readOnly value={profile.name} className="mt-1.5 w-full rounded-xl border border-[#343b48] bg-[#202631] px-3 py-3 text-xs text-white"/></label><label className="block text-[10px] font-bold text-[#aeb8c8]">Identifiant universel<input readOnly value={profile.handle} className="mt-1.5 w-full rounded-xl border border-[#343b48] bg-[#202631] px-3 py-3 text-xs text-white"/></label></div><div className="mt-4 rounded-xl border border-[#343b48] bg-[#202631] p-3"><div className="flex items-center justify-between gap-3"><div><b className="block text-xs text-white">Adresse e-mail de récupération</b><small className="mt-1 block text-[9px] text-[#9daabc]">Ajoute une adresse pour préparer la récupération du compte.</small></div><span className={`rounded-full px-2.5 py-1 text-[8px] font-black ${ftEmailStatus==="pending"?"bg-[#3b3321] text-[#f2d28c]":ftEmailStatus==="verified"?"bg-[#183c2c] text-[#9ee2b6]":"bg-[#303643] text-[#b7c1d0]"}`}>{ftEmailStatus==="pending"?"À vérifier":ftEmailStatus==="verified"?"Vérifiée":"Non ajoutée"}</span></div><div className="mt-3 flex flex-col gap-2 sm:flex-row"><input type="email" autoComplete="email" value={ftEmailDraft} onChange={e=>setFtEmailDraft(e.target.value)} placeholder="adresse@exemple.com" className="min-w-0 flex-1 rounded-xl border border-[#343b48] bg-[#11151d] px-3 py-3 text-xs text-white outline-none placeholder:text-[#818b9b] focus:border-[#a78bfa]"/><button onClick={saveFtEmail} className="rounded-xl bg-[#a78bfa] px-4 py-3 text-[10px] font-extrabold text-white">Enregistrer l'adresse</button></div>{ftAccountEmail && <p className="mt-2 text-[9px] text-[#9daabc]">Adresse enregistrée localement : <b className="text-white">{ftAccountEmail}</b></p>}<p className="mt-2 text-[9px] leading-4 text-[#8793a5]">La sauvegarde locale ne vérifie pas la boîte e-mail et n'envoie aucun lien. La vérification doit être effectuée par le service central F&T ID.</p></div></section>
+
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-black">Mot de passe et sécurité</h3><p className="mt-1 text-[10px] text-[#9daabc]">Protège le compte central utilisé par toutes les branches F&T.</p></div><span className="rounded-full border border-[#51456f] bg-[#2b2442] px-3 py-1.5 text-[8px] font-black text-[#d8cbff]">F&T ID SECURITY</span></div><div className="mt-3 flex items-start gap-3 rounded-xl border border-[#65552e]/70 bg-[#30291b]/50 p-3"><Icon name="shield" size={18} className="mt-0.5 shrink-0 text-[#e8c77c]"/><div><b className="block text-[11px] text-[#f2dfb5]">Modification sécurisée à connecter</b><p className="mt-1 text-[9px] leading-4 text-[#cfbf9d]">Cette bêta n'est reliée à aucun serveur d'authentification F&T. Ne saisis pas ton vrai mot de passe ici : le changement réel devra être vérifié par le service central et ne sera jamais stocké dans le navigateur.</p><button onClick={()=>setPasswordHelpOpen(v=>!v)} className="mt-2 rounded-full border border-[#8d7745]/60 px-3 py-1.5 text-[9px] font-bold text-[#f3d99d]">{passwordHelpOpen?"Masquer les détails":"Voir comment cela fonctionnera"}</button>{passwordHelpOpen&&<p className="mt-2 text-[9px] leading-4 text-[#cfbf9d]">Le futur parcours demandera l'authentification actuelle, enverra une demande protégée au service F&T ID, révoquera les anciennes sessions si nécessaire et confirmera la modification par e-mail. Aucune modification de mot de passe n'est réalisée dans cette version locale.</p>}</div></div></section>
+
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h3 className="text-sm font-black">Informations partagées</h3><p className="mt-1 text-[10px] text-[#9daabc]">Chaque branche ne reçoit que ce que tu autorises.</p><div className="mt-3 space-y-2">{[{key:"shareAvatar",label:"Partager mon avatar",desc:"Les univers peuvent utiliser ton avatar."},{key:"shareHandle",label:"Partager mon identifiant",desc:"Garder le même identifiant F&T dans les branches."},{key:"shareBio",label:"Partager ma biographie",desc:"Partager la biographie seulement si tu l'autorises."}].map(item=><label key={item.key} className="flex items-center justify-between gap-3 rounded-xl bg-[#202631] p-3"><span><b className="block text-xs">{item.label}</b><small className="text-[9px] text-[#9daabc]">{item.desc}</small></span><input type="checkbox" checked={!!ftIdentity[item.key]} onChange={e=>setFtIdentity(v=>({...v,[item.key]:e.target.checked}))} className="h-4 w-4 accent-violet-400"/></label>)}</div></section>
+
+            <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h3 className="text-sm font-black">Univers de F&T House</h3><p className="mt-1 text-[10px] text-[#9daabc]">Le même F&T ID servira de point d'entrée ; chaque produit conservera son espace et ses données propres.</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{[{name:"Sociality",desc:"Ton identité sociale",status:"Univers actuel"},{name:"Gamity",desc:"Profil joueur et activité gaming"},{name:"Music",desc:"Profil artiste et bibliothèque musicale"},{name:"Workspace",desc:"Profil et espace professionnel"},{name:"SHOFT",desc:"Profil vendeur et boutique"},{name:"F&T House",desc:"Portail central des univers"}].map(item=><div key={item.name} className={`flex items-center gap-3 rounded-xl border p-3 ${item.name==="Sociality"?"border-[#7965ad] bg-[#2b2442]/60":"border-[#343b48] bg-[#202631]"}`}><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2b2442] text-[#cbbaff]"><Icon name={item.name==="F&T House"?"crown":"grid"} size={18}/></span><span className="min-w-0 flex-1"><b className="block text-xs">{item.name}</b><small className="text-[9px] text-[#9daabc]">{item.desc}</small></span><span className="rounded-full bg-black/20 px-2 py-1 text-[8px] font-bold text-[#cbbaff]">{item.status||"À connecter"}</span></div>)}</div><p className="mt-3 text-[9px] leading-4 text-[#7f8da1]">Les autorisations visibles ici sont enregistrées localement. La connexion multi-applications, l'authentification partagée et la synchronisation F&T House nécessitent encore le backend central F&T ID.</p></section>
+          </>}
+
+          {page === "Social Control" && <>
+            <SectionTitle eyebrow="PRESSURE-FREE SOCIAL" title="Social Control Center" subtitle="Choisis quand Sociality peut attirer ton attention et ce que tu souhaites afficher."/>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-center justify-between gap-3"><span><b className="block text-sm">Mode concentration</b><small className="text-[10px] text-[#9daabc]">Masque les notifications et réduit les distractions.</small></span><button onClick={()=>setWellbeingSettings(v=>({...v,focusMode:!v.focusMode}))} className={`rounded-full px-4 py-2 text-[10px] font-extrabold ${wellbeingSettings.focusMode?"bg-[#a78bfa] text-white":"bg-[#343b49] text-[#c5cbd7]"}`}>{wellbeingSettings.focusMode?"Activé":"Désactivé"}</button></div></section>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><h2 className="text-sm font-black">Affichage et notifications</h2>{[{key:"hideLikeCounts",label:"Masquer les compteurs de likes"},{key:"hideViewCounts",label:"Masquer les compteurs de vues"},{key:"onlineStatus",label:"Afficher mon statut en ligne"},{key:"smartNotifications",label:"Regrouper les notifications intelligemment"},{key:"breakReminders",label:"Me rappeler de faire une pause"}].map(item=><div key={item.key} className="mt-3 flex items-center justify-between gap-3 border-b border-[#303743] pb-3 last:border-0"><span className="text-xs font-semibold">{item.label}</span><input type="checkbox" checked={!!wellbeingSettings[item.key]} onChange={e=>setWellbeingSettings(v=>({...v,[item.key]:e.target.checked}))} className="h-4 w-4 accent-violet-400"/></div>)}<label className="mt-4 block text-xs font-bold">Objectif de session · {wellbeingSettings.dailyLimitMinutes} min<input type="range" min="15" max="240" step="15" value={wellbeingSettings.dailyLimitMinutes} onChange={e=>setWellbeingSettings(v=>({...v,dailyLimitMinutes:Number(e.target.value)}))} className="mt-3 w-full accent-violet-400"/></label></section>
+            <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-center justify-between"><h2 className="text-sm font-black">Temps sur cette session</h2><span className="text-xs font-bold text-[#cbbaff]">{Math.floor(sessionSeconds/3600)} h {Math.floor((sessionSeconds%3600)/60)} min</span></div><p className="mt-2 text-[10px] text-[#9daabc]">Mesure locale de l'onglet actuel. Elle repart à zéro lorsque tu actualises la page ; rien n'est envoyé à un serveur.</p><button onClick={()=>setSessionSeconds(0)} className="mt-3 rounded-full border border-[#424b5a] px-3 py-2 text-[9px] font-bold">Réinitialiser le compteur</button></section>
+          </>}
+
+          {page === "Sociality Premium" && <>
+            <SectionTitle eyebrow="SOCIALITY · MEMBERSHIP" title="Sociality Premium" subtitle="Plus de liberté pour personnaliser, créer et développer ton univers." action={<span className="sociality-premium-page-badge rounded-full border border-white/20 bg-white/[.05] px-3 py-2 text-[9px] font-black text-white/70">APERÇU DU PROGRAMME</span>}/>
+            <section className="sociality-premium-hero relative mb-5 overflow-hidden rounded-[26px] border border-white/15 bg-[radial-gradient(circle_at_78%_15%,rgba(255,255,255,.14),transparent_28%),linear-gradient(125deg,#0b0b0c,#242427_52%,#09090a)] p-5 sm:p-7"><div className="absolute -right-12 -top-16 h-52 w-52 rounded-full border border-white/10"/><div className="absolute -right-5 -top-9 h-40 w-40 rounded-full border border-white/10"/><div className="relative max-w-xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.06] px-3 py-1.5 text-[9px] font-black uppercase tracking-[.18em] text-white/70"><Icon name="crown" size={13}/> SOCIALITY PREMIUM</span><h2 className="mt-4 text-3xl font-black leading-tight tracking-[-1.2px] text-white sm:text-4xl">Ton univers.<br/><span className="text-white/55">Sans compromis.</span></h2><p className="mt-3 max-w-md text-xs leading-6 text-white/55">Une formule pensée pour celles et ceux qui veulent aller plus loin dans la personnalisation, la création et les outils professionnels.</p><div className="mt-5 flex flex-wrap items-center gap-3"><button onClick={()=>{setPremiumInterestSaved(true);notify("Ton intérêt pour Sociality Premium est enregistré sur cet appareil.");}} className="rounded-full bg-white px-5 py-3 text-[10px] font-black text-black transition hover:bg-white/85">{premiumInterestSaved?"Intérêt enregistré ✓":"Être informé du lancement"}</button><span className="text-[9px] text-white/35">Aucun achat · Aucun paiement dans cette version</span></div></div></section>
+            <div className="mb-4 grid gap-3 sm:grid-cols-3">{[{icon:"sliders",title:"Ton univers avancé",desc:"Thèmes multiples, palettes plus poussées, widgets et personnalisation étendue."},{icon:"videoCamera",title:"Creator Pro",desc:"Outils avancés de création, gestion de projets et statistiques approfondies."},{icon:"wand",title:"Video Studio+",desc:"Effets avancés, transitions, outils de montage et quotas IA supplémentaires."}].map(item=><section key={item.title} className="sociality-premium-feature rounded-[21px] border border-white/10 bg-white/[.035] p-4"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[.06] text-white"><Icon name={item.icon} size={19}/></span><h3 className="mt-3 text-sm font-extrabold text-white">{item.title}</h3><p className="mt-1 text-[10px] leading-5 text-white/50">{item.desc}</p></section>)}</div>
+            <section className="sociality-premium-table overflow-hidden rounded-[22px] border border-white/10 bg-[#121315]"><div className="border-b border-white/10 p-4 sm:p-5"><h3 className="text-base font-black text-white">Free et Premium, côte à côte</h3><p className="mt-1 text-[10px] text-white/45">Les fonctions fondamentales restent accessibles à tous.</p></div><div className="grid grid-cols-3 border-b border-white/10 bg-white/[.025] px-3 py-3 text-[9px] font-black uppercase tracking-wider text-white/45 sm:px-5"><span>Fonction</span><span className="text-center">Free</span><span className="text-center">Premium</span></div>{[{name:"Fil et contrôle ALGO",free:"Complet",premium:"Complet"},{name:"Messagerie et communautés",free:"Complet",premium:"Complet"},{name:"Sécurité et confidentialité",free:"Complet",premium:"Complet"},{name:"Thèmes et fonds",free:"Essentiels",premium:"Étendus"},{name:"Creator Studio",free:"Essentiel",premium:"Avancé"},{name:"Video Studio",free:"Montage essentiel",premium:"Outils avancés"},{name:"Statistiques créateur",free:"De base",premium:"Approfondies"},{name:"Outils IA",free:"Quota de base",premium:"Quota supérieur"}].map(row=><div key={row.name} className="grid grid-cols-3 items-center border-b border-white/[.06] px-3 py-3 last:border-0 sm:px-5"><span className="text-[10px] font-semibold text-white/75">{row.name}</span><span className="text-center text-[9px] text-white/45">{row.free}</span><span className="text-center text-[9px] font-bold text-white">{row.premium}</span></div>)}</section>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2"><section className="sociality-premium-offer rounded-[20px] border border-white/10 bg-white/[.025] p-4"><p className="text-[9px] font-black uppercase tracking-[.16em] text-white/40">Ton offre actuelle</p><h3 className="mt-1 text-xl font-black text-white">Sociality Free</h3><p className="mt-1 text-[10px] leading-5 text-white/45">Toutes les fonctions essentielles restent gratuites, notamment les outils de sécurité, le contrôle de ton fil et la messagerie.</p></section><section className="sociality-premium-offer rounded-[20px] border border-white/15 bg-[linear-gradient(130deg,rgba(255,255,255,.07),rgba(255,255,255,.02))] p-4"><p className="text-[9px] font-black uppercase tracking-[.16em] text-white/40">Disponibilité</p><h3 className="mt-1 text-xl font-black text-white">Préparation du lancement</h3><p className="mt-1 text-[10px] leading-5 text-white/45">Le tarif, les paiements, les quotas et la vérification des droits devront être connectés à un backend avant toute souscription réelle.</p><button onClick={()=>{setPremiumInterestSaved(true);notify("Tu seras compté parmi les personnes intéressées dans cette démo locale.");}} className="mt-3 rounded-full border border-white/20 bg-white/[.06] px-4 py-2 text-[9px] font-extrabold text-white hover:bg-white/[.12]">{premiumInterestSaved?"Tu es sur la liste ✓":"M'ajouter à la liste d'intérêt"}</button></section></div>
+          </>}
+
+          {page === "Administration" && <>
+            <SectionTitle eyebrow="SOCIALITY · ADMIN CONSOLE" title="Administration" subtitle="Console de démonstration locale : les actions ne s'appliquent qu'à cet appareil." action={<span className="rounded-full bg-[#e8f7ef] px-3 py-2 text-[9px] font-black text-[#26794d]">ADMIN LOCAL ACTIF</span>}/>
+            <section className="mb-4 rounded-[22px] border border-[#d9d4ea] bg-white/90 p-4 shadow-[0_12px_32px_rgba(35,39,55,.06)]">
+              <div className="flex flex-wrap items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#eee9fb] text-[#7959ca]"><Icon name="shield" size={22}/></span><div className="min-w-0 flex-1"><p className="text-sm font-black text-[#292d38]">Administrateur local actif</p><p className="mt-1 text-[10px] leading-4 text-[#737988]">Prototype sans authentification serveur. Ne pas exposer cette console comme système d'administration réel.</p></div><span className="rounded-full bg-[#e8f7ef] px-3 py-1.5 text-[9px] font-black text-[#26794d]">LOCAL · DÉMO</span></div>
+            </section>
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[{n:posts.length,label:"Publications",icon:"image"},{n:chatContacts.length + 1,label:"Comptes de démo",icon:"users"},{n:communities.length,label:"Communautés",icon:"grid"},{n:reports.filter((item)=>!String(item.status||"").includes("Résolu")).length,label:"Signalements ouverts",icon:"shield"}].map((item)=><div key={item.label} className="rounded-[18px] border border-[#e4e5eb] bg-white/90 p-4"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eee9fb] text-[#7959ca]"><Icon name={item.icon} size={17}/></span><b className="mt-3 block text-2xl text-[#292d38]">{item.n}</b><p className="mt-1 text-[10px] text-[#777d89]">{item.label}</p></div>)}
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-[20px] border border-[#e4e5eb] bg-white/95 p-4"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-black text-[#292d38]">File de modération</h2><span className="rounded-full bg-[#fff2e7] px-2.5 py-1 text-[9px] font-bold text-[#a65a1d]">{reports.length} signalement(s)</span></div>{reports.length ? <div className="space-y-2">{reports.map((item)=><div key={item.id} className="rounded-xl border border-[#ececf1] bg-[#fafafd] p-3"><div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold text-[#343845]">{item.target}</p><p className="mt-1 text-[9px] text-[#7c8290]">{item.reason} · {new Date(item.createdAt || Date.now()).toLocaleString("fr-FR")}</p><p className="mt-1 text-[9px] font-bold text-[#7959ca]">{item.status}</p></div><button onClick={()=>setReports((current)=>current.map((entry)=>entry.id===item.id?{...entry,status:"Résolu localement"}:entry))} className="shrink-0 rounded-full bg-[#eee9fb] px-3 py-1.5 text-[9px] font-extrabold text-[#684bb3]">Résoudre</button></div></div>)}</div> : <p className="rounded-xl bg-[#f7f7fa] p-4 text-xs text-[#747a88]">Aucun signalement à traiter. Les prochains signalements créés depuis le fil apparaîtront ici.</p>}</section>
+              <section className="rounded-[20px] border border-[#e4e5eb] bg-white/95 p-4"><h2 className="mb-3 text-sm font-black text-[#292d38]">Contrôle des contenus</h2>{posts.slice(0,6).map((post)=><div key={post.id} className="flex items-center gap-3 border-b border-[#ececf1] py-2.5 last:border-0"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f0eef7] text-[#7959ca]"><Icon name={post.mediaType === "video" ? "play" : "image"} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px] text-[#343845]">{post.author?.name || "Membre"} · {post.category}</b><small className="block truncate text-[9px] text-[#7c8290]">{post.text || "Publication média"}</small></span><button onClick={()=>{setPosts((current)=>current.filter((entry)=>entry.id!==post.id));notify("Contenu retiré de cette démo locale.");}} className="shrink-0 rounded-full border border-[#f2c9d1] px-2.5 py-1.5 text-[9px] font-bold text-[#b04760]">Retirer</button></div>)}</section>
+              <section className="rounded-[20px] border border-[#e4e5eb] bg-white/95 p-4 lg:col-span-2"><h2 className="mb-3 text-sm font-black text-[#292d38]">Comptes de démonstration</h2><div className="grid gap-2 sm:grid-cols-2">{chatContacts.map((person)=><div key={person.id} className="flex items-center gap-3 rounded-xl border border-[#ececf1] bg-[#fafafd] p-2.5"><Avatar person={person} size="h-9 w-9"/><span className="min-w-0 flex-1"><b className="block truncate text-[10px] text-[#343845]">{person.name}</b><small className="block truncate text-[9px] text-[#818694]">{person.handle}</small></span><button onClick={()=>setBlockedUsers((current)=>current.includes(person.name)?current.filter((name)=>name!==person.name):[...current,person.name])} className={`rounded-full px-2.5 py-1.5 text-[9px] font-bold ${blockedUsers.includes(person.name)?"bg-[#e8f7ef] text-[#26794d]":"bg-[#f2f0f8] text-[#6f59a6]"}`}>{blockedUsers.includes(person.name)?"Débloquer":"Bloquer"}</button></div>)}</div></section>
+            </div>
+          </>}
+
+          {page === "Communautés" && <>
+            <SectionTitle eyebrow="SOCIAL DISCOVERY" title="Communautés" subtitle="Rejoins des groupes ou crée ton propre espace." action={<button onClick={() => setModal("community-create")} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Créer</button>}/>
+            <div className="mb-4 grid gap-3 sm:grid-cols-2">{communities.map((community) => <article key={community.id} className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-start justify-between gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2b2442] text-[#a78bfa]"><Icon name="users" size={19}/></span><span className="rounded-full bg-[#222934] px-2 py-1 text-[9px] text-[#9daabc]">{community.topic}</span></div><h3 className="mt-3 font-extrabold">{community.name}</h3><p className="mt-1 text-xs leading-5 text-[#98a5b8]">{community.description}</p><p className="mt-2 text-[10px] text-[#7f8a9c]">{community.members.toLocaleString("fr-FR")} membres · {community.joined ? "Tu es membre" : "Communauté ouverte"}</p><div className="mt-3 flex gap-2"><button onClick={() => toggleCommunityJoin(community.id)} className="rounded-full bg-[#a78bfa] px-4 py-2 text-[10px] font-extrabold text-white">{community.joined ? "Quitter" : "Rejoindre"}</button><button onClick={() => { setActiveCommunity(community); setModal("community-detail"); }} className="rounded-full border border-[#3b4352] px-4 py-2 text-[10px] font-bold text-[#c5cbd7]">Ouvrir</button></div></article>)}</div>
+          </>}
+
+          {page === "Événements" && <>
+            <SectionTitle eyebrow="SOCIALITY · CONNECT" title="Événements" subtitle="Organise des rendez-vous et retrouve les événements de ta communauté." action={<button onClick={() => setModal("event-create")} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Créer</button>}/>
+            <div className="space-y-3">{events.map((event) => <article key={event.id} className="flex flex-wrap items-center gap-4 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[#2b2442] text-[#cbbaff]"><b className="text-lg">{event.date ? new Date(event.date).getDate() : "--"}</b><small className="text-[8px] uppercase">{event.date ? new Date(event.date).toLocaleDateString("fr-FR",{month:"short"}) : "Date"}</small></div><div className="min-w-0 flex-1"><h3 className="font-extrabold">{event.title}</h3><p className="mt-1 text-xs text-[#9daabc]">{event.place} · {event.community || "SOCIALITY"} · {event.attendees} participant(s)</p></div><button onClick={() => setEvents((current) => current.map((item) => item.id === event.id ? {...item,joined:!item.joined,attendees:Math.max(0,item.attendees+(item.joined?-1:1))} : item))} className="rounded-full bg-[#2b2442] px-4 py-2 text-[10px] font-bold text-[#c9b7ff]">{event.joined ? "Inscrit ✓" : "Participer"}</button></article>)}</div>
+          </>}
+
+          {page === "Creator Space" && <>
+            <SectionTitle eyebrow="CREATOR SPACE · CREATOR PRO" title="Creator Space" subtitle="Prépare, publie et pilote tes contenus depuis un seul espace." action={<button onClick={openCreateHub} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Créer</button>}/>
+            <section className="sociality-creator-premium mb-4 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(110deg,#101012,#25252a_62%,#111113)] p-4 text-white"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[.06]"><Icon name="crown" size={19}/></span><span className="min-w-0 flex-1"><b className="block text-xs">Creator Space · outils Pro</b><small className="mt-1 block text-[9px] text-white/55">Un espace créateur pensé pour évoluer avec Sociality Premium.</small></span><button onClick={()=>goTo("Sociality Premium")} className="rounded-full border border-white/20 bg-white/[.07] px-3 py-2 text-[9px] font-extrabold text-white">Voir Premium</button></section>
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[{label:"Publications",value:posts.filter(p=>p.own).length},{label:"J'aime",value:posts.filter(p=>p.own).reduce((n,p)=>n+(p.likes||0),0)},{label:"Commentaires",value:posts.filter(p=>p.own).reduce((n,p)=>n+(p.comments||0),0)},{label:"Programmées",value:scheduledPosts.length}].map(x=><div key={x.label} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-3"><b className="block text-xl">{x.value.toLocaleString("fr-FR")}</b><small className="text-[9px] text-[#9daabc]">{x.label}</small></div>)}</div>
+            <section className="mb-4 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-black">Calendrier éditorial</h3><p className="mt-1 text-[10px] text-[#9daabc]">Brouillons et publications planifiées sur cet appareil.</p></div><button onClick={()=>goTo("Brouillons")} className="rounded-full border border-[#4b4268] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Gérer</button></div>{scheduledPosts.length?scheduledPosts.slice(0,4).map(item=><div key={item.id} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#202631] p-3"><span className="min-w-0"><b className="block truncate text-[10px]">{item.text||"Publication planifiée"}</b><small className="text-[9px] text-[#9daabc]">{new Date(item.scheduledAt).toLocaleString("fr-FR")}</small></span><button onClick={()=>setScheduledPosts(v=>v.filter(x=>x.id!==item.id))} className="text-[9px] font-bold text-[#e4aebe]">Annuler</button></div>):<p className="mt-3 text-[10px] text-[#9daabc]">Aucune publication programmée.</p>}</section><div className="mb-4 grid gap-3 sm:grid-cols-2"><button onClick={openVideoStudio} className="group flex items-center gap-4 rounded-[22px] border border-[#51456f] bg-gradient-to-br from-[#302544] to-[#171c26] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#a78bfa] text-white shadow-[0_8px_24px_rgba(167,139,250,.25)]"><Icon name="videoCamera" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Studio Réel</b><small className="mt-1 block text-[10px] leading-4 text-[#aeb6c6]">Montage, filtres, son, vitesse et aperçu vertical.</small></span><Icon name="arrow" className="text-[#cbbaff]"/></button><button onClick={() => { setStoryText(""); setStoryMedia(null); setModal("story"); }} className="group flex items-center gap-4 rounded-[22px] border border-[#51456f] bg-gradient-to-br from-[#2c2940] to-[#171c26] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#44365f] text-[#e3d8ff]"><Icon name="layers" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Studio Story</b><small className="mt-1 block text-[10px] leading-4 text-[#aeb6c6]">Mise en page 9:16, texte, couleurs et audience.</small></span><Icon name="arrow" className="text-[#cbbaff]"/></button></div>
+            <div className="grid gap-3 md:grid-cols-2"><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Publications récentes</h3>{posts.filter((post)=>post.own).slice(0,5).map((post)=><div key={post.id} className="mt-3 flex items-center justify-between gap-2 border-t border-[#303743] pt-3"><span className="min-w-0 truncate text-xs text-[#bdc6d5]">{post.text || "Publication média"}</span><span className="shrink-0 text-[9px] text-[#91a0b3]">♥ {post.likes||0} · ◌ {post.comments||0}</span></div>)}</section><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Programmation</h3>{scheduledPosts.length ? scheduledPosts.map((item)=><div key={item.id} className="mt-3 border-t border-[#303743] pt-3"><p className="text-xs">{item.text}</p><p className="mt-1 text-[9px] text-[#9daabc]">Prévu : {new Date(item.scheduledAt).toLocaleString("fr-FR")}</p><button onClick={()=>publishScheduledNow(item)} className="mt-2 text-[9px] font-bold text-[#a78bfa]">Publier maintenant</button></div>) : <p className="mt-3 text-xs text-[#8f9bad]">Aucune publication programmée.</p>}</section></div>
+          </>}
+
+          {page === "Studio vidéo" && <>
+            <SectionTitle eyebrow="SOCIALITY CREATE STUDIO" title="Créer une vidéo" subtitle="Capture, importe, monte et prépare ton Réel dans un seul espace." action={<button onClick={() => goTo("Creator Space")} className="rounded-full border border-[#343b48] px-3 py-2 text-[10px] font-bold text-[#b9c3d2]">Fermer le studio</button>}/>
+            <section className="mb-4 flex flex-wrap items-center gap-2 rounded-[18px] border border-[#343b48] bg-[#171c26] p-3"><input value={videoStudioProjectName} onChange={e=>setVideoStudioProjectName(e.target.value)} maxLength={48} placeholder="Nom du projet vidéo" className="min-w-[150px] flex-1 rounded-xl border border-[#343b48] bg-[#202631] px-3 py-2.5 text-xs text-white outline-none focus:border-[#a78bfa]"/><button onClick={saveVideoStudioProject} disabled={!videoStudioMedia} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-[10px] font-extrabold text-white disabled:opacity-40">Sauvegarder le projet</button><select defaultValue="" onChange={e=>{const project=savedVideoProjects.find(item=>item.id===e.target.value);if(project)loadVideoStudioProject(project);e.target.value="";}} className="rounded-full border border-[#424b5a] bg-[#202631] px-3 py-2.5 text-[10px] text-[#d9dfeb]"><option value="">Ouvrir un projet…</option>{savedVideoProjects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}</select><span className="w-full text-[9px] text-[#8793a5]">{savedVideoProjects.length} projet(s) sauvegardé(s) sur cet appareil · max. 30</span></section>
+            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
+              <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5">
+                <div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-extrabold">Ton montage</h2><p className="mt-1 text-[10px] text-[#8f9bad]">Format vertical conseillé · MP4 ou MOV</p></div><span className="rounded-full bg-[#2b2442] px-3 py-1.5 text-[9px] font-bold text-[#cbbaff]">9:16 · Réel</span></div>
+                {!videoStudioMedia ? <div className="grid gap-4 lg:grid-cols-[minmax(250px,1fr)_minmax(220px,.72fr)]">
+                  <div className="relative mx-auto flex min-h-[520px] w-full max-w-[360px] flex-col items-center justify-between overflow-hidden rounded-[30px] border border-white/10 bg-[radial-gradient(ellipse_at_50%_30%,rgba(167,139,250,.22),transparent_52%),linear-gradient(160deg,#191a22,#08090d_68%,#211b2d)] p-4 shadow-[0_24px_70px_rgba(0,0,0,.38)]">
+                    {cameraStream ? <video ref={cameraPreviewRef} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-cover"/> : <div className="absolute inset-0 flex flex-col items-center justify-center text-center"><span className="flex h-20 w-20 items-center justify-center rounded-[28px] border border-white/20 bg-white/[.07] text-white shadow-[0_0_50px_rgba(167,139,250,.12)]"><Icon name="videoCamera" size={34}/></span><b className="mt-5 text-base font-black">Prêt à créer ?</b><p className="mt-2 max-w-[220px] text-[11px] leading-5 text-white/55">Filme directement ou importe un clip pour commencer.</p></div>}
+                    <div className="relative z-10 flex w-full items-center justify-between"><span className="rounded-full border border-white/20 bg-black/40 px-3 py-1.5 text-[9px] font-extrabold tracking-[.12em] text-white backdrop-blur">SOCIALITY CAMERA</span><button onClick={flipVideoCamera} disabled={!cameraStream||isVideoRecording} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white backdrop-blur disabled:opacity-40" title="Retourner la caméra" aria-label="Retourner la caméra"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/><path d="M7 2 4 5l3 3M17 22l3-3-3-3"/></svg></button></div>
+                    {isVideoRecording && <div className="relative z-10 mt-auto mb-5 flex items-center gap-2 rounded-full bg-black/65 px-3 py-2 text-[11px] font-black text-white backdrop-blur"><span className="h-2 w-2 animate-pulse rounded-full bg-red-500"/> REC · {String(Math.floor(recordingSeconds/60)).padStart(2,"0")}:{String(recordingSeconds%60).padStart(2,"0")}</div>}
+                    <div className="relative z-10 mt-auto flex w-full items-center justify-center gap-7 pb-2">
+                      <label className="flex cursor-pointer flex-col items-center gap-1.5 text-white/75"><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-black/35 backdrop-blur"><Icon name="image" size={19}/></span><span className="text-[9px] font-bold">Importer</span><input type="file" accept="video/*" capture="environment" className="hidden" onChange={chooseStudioVideo}/></label>
+                      <button onClick={isVideoRecording?stopVideoRecording:startVideoRecording} disabled={!cameraStream&&!isVideoRecording} aria-label={isVideoRecording?"Arrêter l'enregistrement":"Enregistrer une vidéo"} className={`flex h-[76px] w-[76px] items-center justify-center rounded-full border-[5px] border-white/90 shadow-[0_0_0_5px_rgba(255,255,255,.14),0_0_30px_rgba(255,255,255,.18)] transition active:scale-90 disabled:opacity-35 ${isVideoRecording?"bg-red-600":"bg-white/20"}`}><span className={`block transition-all ${isVideoRecording?"h-7 w-7 rounded-md bg-white":"h-[54px] w-[54px] rounded-full bg-red-500 ring-2 ring-white/40"}`}/></button>
+                      <button disabled={isVideoRecording} onClick={()=>cameraStream?stopVideoCamera():startVideoCamera(cameraFacing)} className="flex flex-col items-center gap-1.5 text-white/75 disabled:opacity-35"><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-black/35 backdrop-blur"><Icon name={cameraStream?"close":"videoCamera"} size={19}/></span><span className="text-[9px] font-bold">{cameraStream?"Fermer":"Caméra"}</span></button>
+                    </div>
+                    {cameraError && <p className="relative z-10 mt-2 rounded-xl bg-black/70 px-3 py-2 text-center text-[9px] leading-4 text-white/85">{cameraError}</p>}
+                  </div>
+                  <div className="flex flex-col justify-center gap-3 rounded-[22px] border border-[#343b48] bg-[#111722] p-4 sm:p-5"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#bca9ff]">CREATE · CAPTURE · EDIT</p><h3 className="mt-2 text-xl font-black">Ton prochain Réel commence ici.</h3><p className="mt-2 text-[11px] leading-5 text-[#9daabc]">Un espace de création vertical, pensé pour le mobile comme pour le PC.</p></div><button onClick={()=>startVideoCamera(cameraFacing)} className="flex items-center gap-3 rounded-2xl border border-[#62528d] bg-[#2b2442] p-3 text-left transition hover:bg-[#352b52]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#a78bfa] text-white"><Icon name="videoCamera" size={19}/></span><span><b className="block text-xs">Ouvrir la caméra</b><small className="text-[9px] text-[#c2b6e8]">Filmer avec ton appareil</small></span></button><label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-[#343b48] bg-[#202631] p-3 text-left transition hover:border-[#7562aa]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#293444] text-[#d4e6ff]"><Icon name="image" size={19}/></span><span><b className="block text-xs">Importer une vidéo</b><small className="text-[9px] text-[#9daabc]">MP4, WebM et formats pris en charge</small></span><input type="file" accept="video/*" capture="environment" className="hidden" onChange={chooseStudioVideo}/></label><div className="rounded-2xl bg-[#1a202b] p-3"><b className="text-[10px]">Après la capture</b><div className="mt-2 grid grid-cols-2 gap-2 text-[9px] text-[#9daabc]"><span>✦ Filtres et vitesse</span><span>✦ Texte et légende</span><span>✦ Découpage</span><span>✦ Export vidéo</span></div></div><p className="text-[9px] leading-4 text-[#77869c]">La caméra nécessite l'autorisation du navigateur et un contexte sécurisé : localhost ou HTTPS. Sur ton téléphone, utilise le lien réseau HTTPS ou le localhost PC via Wi-Fi uniquement lorsque le navigateur l'autorise.</p></div>
+                </div> : <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_230px]">
+                  <div className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-[22px] border border-white/10 bg-black shadow-2xl"><video ref={videoStudioPreviewRef} src={videoStudioMedia.url} controls playsInline muted={videoStudioMuted} onLoadedMetadata={(event)=>{const duration=event.currentTarget.duration || 0;setVideoStudioDuration(duration);setVideoStudioTrimEnd(current=>current>0?Math.min(current,duration):duration);event.currentTarget.playbackRate=Number(videoStudioSpeed);}} onTimeUpdate={(event)=>{if(videoStudioTrimEnd>videoStudioTrimStart && event.currentTarget.currentTime>=videoStudioTrimEnd){event.currentTarget.currentTime=videoStudioTrimStart;}}} style={{filter:videoStudioFilter,aspectRatio:"9 / 16"}} className="max-h-[72vh] w-full object-contain"/><div className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[9px] font-bold text-white backdrop-blur">APERÇU · 9:16</div></div>
+                  <div className="space-y-3"><div className="rounded-2xl bg-[#202631] p-3"><p className="text-[10px] font-bold text-[#c2c9d5]">Fichier sélectionné</p><p className="mt-1 break-all text-[10px] text-[#8f9bad]">{videoStudioMedia.name}</p><p className="mt-1 text-[9px] text-[#78869a]">{(videoStudioMedia.size/1024/1024).toFixed(1)} Mo</p><button onClick={()=>{URL.revokeObjectURL(videoStudioMedia.url);setVideoStudioMedia(null);}} className="mt-3 text-[10px] font-bold text-[#ff9eb4]">Remplacer la vidéo</button></div>
+                    <label className="block rounded-2xl bg-[#202631] p-3"><span className="text-[10px] font-bold text-[#c2c9d5]">Vitesse de lecture</span><select value={videoStudioSpeed} onChange={(event)=>{setVideoStudioSpeed(event.target.value);if(videoStudioPreviewRef.current)videoStudioPreviewRef.current.playbackRate=Number(event.target.value);}} className="mt-2 w-full rounded-xl bg-[#171c26] p-2.5 text-xs"><option value="0.5">0,5× · Lent</option><option value="0.75">0,75×</option><option value="1">1× · Normal</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2× · Rapide</option></select></label>
+                    <label className="block rounded-2xl bg-[#202631] p-3"><span className="text-[10px] font-bold text-[#c2c9d5]">Filtre d'aperçu</span><select value={videoStudioFilter} onChange={(event)=>setVideoStudioFilter(event.target.value)} className="mt-2 w-full rounded-xl bg-[#171c26] p-2.5 text-xs"><option value="none">Original</option><option value="contrast(1.12) saturate(1.2)">Vibrant</option><option value="grayscale(1) contrast(1.12)">Noir & blanc</option><option value="sepia(.45) contrast(1.05)">Vintage</option><option value="brightness(1.12) saturate(.82)">Lumineux</option><option value="hue-rotate(18deg) saturate(1.2)">Cool</option></select></label>
+                    <label className="flex items-center justify-between rounded-2xl bg-[#202631] p-3 text-[10px] font-bold text-[#c2c9d5]">Son activé dans l'aperçu <input type="checkbox" checked={!videoStudioMuted} onChange={(event)=>setVideoStudioMuted(!event.target.checked)} className="accent-violet-400"/></label>
+                  </div>
+                </div>}
+                {videoStudioMedia && <div className="mt-4 rounded-2xl border border-[#343b48] bg-[#131923] p-3"><div className="mb-2 flex items-center justify-between"><b className="text-[11px]">Repères de séquence</b><span className="text-[9px] text-[#8f9bad]">Durée : {videoStudioDuration ? `${videoStudioDuration.toFixed(1)} s` : "lecture des métadonnées…"}</span></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-[10px] text-[#aeb8c8]">Début aperçu · {videoStudioTrimStart.toFixed(1)} s<input type="range" min="0" max={Math.max(1,videoStudioDuration)} step="0.1" value={videoStudioTrimStart} onChange={(event)=>setVideoStudioTrimStart(Math.min(Number(event.target.value),Math.max(0,videoStudioTrimEnd-.2)))} className="mt-2 w-full accent-violet-400"/></label><label className="text-[10px] text-[#aeb8c8]">Fin aperçu · {videoStudioTrimEnd.toFixed(1)} s<input type="range" min={Math.min(videoStudioDuration||1,videoStudioTrimStart+.2)} max={Math.max(1,videoStudioDuration)} step="0.1" value={videoStudioTrimEnd || Math.max(1,videoStudioDuration)} onChange={(event)=>setVideoStudioTrimEnd(Math.max(Number(event.target.value),videoStudioTrimStart+.2))} className="mt-2 w-full accent-violet-400"/></label></div><div className="mt-3 grid gap-3 sm:grid-cols-3"><label className="text-[10px] text-[#aeb8c8]">Texte à l'écran<input value={videoStudioTitle} onChange={e=>setVideoStudioTitle(e.target.value)} placeholder="Ton titre…" className="mt-1 w-full rounded-lg bg-[#202631] p-2 text-xs"/></label><label className="text-[10px] text-[#aeb8c8]">Couleur du texte<input type="color" value={videoStudioTextColor} onChange={e=>setVideoStudioTextColor(e.target.value)} className="mt-1 h-9 w-full rounded-lg bg-[#202631] p-1"/></label><label className="text-[10px] text-[#aeb8c8]">Vitesse<select value={videoStudioSpeed} onChange={e=>{setVideoStudioSpeed(e.target.value);if(videoStudioPreviewRef.current)videoStudioPreviewRef.current.playbackRate=Number(e.target.value);}} className="mt-1 w-full rounded-lg bg-[#202631] p-2 text-xs"><option value="0.5">0,5×</option><option value="0.75">0,75×</option><option value="1">1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></div><div className="mt-4 rounded-xl border border-[#343b48] bg-[#10151e] p-3"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><b className="text-[11px]">Timeline multipiste · aperçu</b><button onClick={()=>setVideoStudioKeyframes(v=>[...v,{id:Date.now(),at:Number(videoStudioPreviewRef.current?.currentTime||0).toFixed(1),property:"Échelle",value:1.08}])} className="rounded-full border border-[#51456f] px-3 py-1.5 text-[9px] font-bold text-[#cbbaff]">＋ Keyframe au curseur</button></div><div className="space-y-2"><div className="grid grid-cols-[74px_1fr] items-center gap-2"><span className="text-[9px] text-[#9daabc]">Vidéo</span><div className="h-8 overflow-hidden rounded-lg bg-[#2d3950]"><div className="flex h-full items-center rounded-lg bg-gradient-to-r from-[#7862bb] to-[#a78bfa] px-3 text-[9px] font-bold text-white" style={{width:`${Math.max(18,((videoStudioTrimEnd||videoStudioDuration||1)/Math.max(videoStudioDuration||1,1))*100)}%`}}>{videoStudioMedia.name}</div></div></div><div className="grid grid-cols-[74px_1fr] items-center gap-2"><span className="text-[9px] text-[#9daabc]">Texte</span><div className="flex h-8 items-center rounded-lg border border-dashed border-[#8c78c7] bg-[#2b2442] px-3 text-[9px] text-[#d7ccff]">{videoStudioTitle||"Piste de texte · aucun titre"}</div></div><div className="grid grid-cols-[74px_1fr] items-center gap-2"><span className="text-[9px] text-[#9daabc]">Audio</span><label className="flex h-8 cursor-pointer items-center rounded-lg border border-dashed border-[#4b6475] bg-[#1b303e] px-3 text-[9px] text-[#c2e4f3]">{videoStudioAudio?.name||"Importer une piste audio"}<input type="file" accept="audio/*" className="hidden" onChange={chooseVideoStudioAudio}/></label></div></div>{videoStudioAudio?.url && <audio src={videoStudioAudio.url} controls className="mt-3 h-9 w-full"/>}<div className="mt-3 flex flex-wrap items-center gap-2">{videoStudioKeyframes.map(k=><span key={k.id} className="rounded-full bg-[#2b2442] px-2.5 py-1 text-[8px] text-[#d5caff]">{k.property} · {k.at}s</span>)}{videoStudioKeyframes.length>0&&<button onClick={()=>setVideoStudioKeyframes([])} className="text-[9px] text-[#e4aebe]">Effacer les keyframes</button>}</div></div><div className="mt-3 flex flex-wrap gap-2"><button disabled={videoStudioExporting} onClick={exportStudioVideo} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-[10px] font-extrabold text-white disabled:opacity-50">{videoStudioExporting?"Export en cours…":"Exporter le montage WebM"}</button>{videoStudioExportUrl&&<a href={videoStudioExportUrl} download="sociality-edit.webm" className="rounded-full border border-[#4b5260] px-4 py-2.5 text-[10px] font-bold text-[#cbbaff]">Télécharger l'export</a>}</div><p className="mt-2 text-[9px] leading-4 text-[#738197]">L'export local compose le clip source avec découpage, vitesse, filtre et titre via Canvas + MediaRecorder (WebM si pris en charge). La piste audio importée est mixée à l'export si AudioContext est pris en charge. Les keyframes créés pilotent un zoom de caméra simple à partir de leur position.</p></div>}
+              </section>
+              <aside className="space-y-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div><h2 className="text-sm font-extrabold">Détails du Réel</h2><p className="mt-1 text-[10px] text-[#8f9bad]">Personnalise sa présentation.</p></div><textarea value={videoStudioCaption} onChange={(event)=>setVideoStudioCaption(event.target.value)} placeholder="Écris une légende…" className="min-h-28 w-full resize-none rounded-xl bg-[#202631] p-3 text-xs leading-5 outline-none focus:ring-2 focus:ring-violet-300"/><label className="block text-[10px] font-bold text-[#aeb8c8]">Catégorie<select value={videoStudioCategory} onChange={(event)=>setVideoStudioCategory(event.target.value)} className="mt-1.5 w-full rounded-xl bg-[#202631] p-3 text-xs">{categories.slice(1).map((item)=><option key={item}>{item}</option>)}</select></label><label className="block text-[10px] font-bold text-[#aeb8c8]">Son / attribution<select value={videoStudioMusic} onChange={(event)=>setVideoStudioMusic(event.target.value)} className="mt-1.5 w-full rounded-xl bg-[#202631] p-3 text-xs"><option>Son original</option><option>Ambiance chill · à ajouter</option><option>Énergie · à ajouter</option><option>Instrumental · à ajouter</option></select></label><label className="block text-[10px] font-bold text-[#aeb8c8]">Audience<select value={videoStudioAudience} onChange={(event)=>setVideoStudioAudience(event.target.value)} className="mt-1.5 w-full rounded-xl bg-[#202631] p-3 text-xs"><option>Public</option><option>Abonnés</option><option>Amis proches</option><option>Privé</option></select></label><label className="flex items-center justify-between rounded-xl bg-[#202631] p-3 text-[10px] font-bold text-[#c2c9d5]">Autoriser les commentaires<input type="checkbox" checked={videoStudioComments} onChange={(event)=>setVideoStudioComments(event.target.checked)} className="accent-violet-400"/></label><button disabled={!videoStudioMedia} onClick={publishVideoReel} className="w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white transition hover:bg-[#9271ee] disabled:cursor-not-allowed disabled:opacity-40"><Icon name="send" size={14} className="mr-2 inline"/>Publier le Réel</button><p className="text-[9px] leading-4 text-[#758398]">Les filtres sont appliqués à l'aperçu et conservés comme réglage d'affichage. L'audio n'est pas remixé dans le fichier source.</p></aside>
+            </div>
+          </>}
+
+          {page === "Brouillons" && <>
+            <SectionTitle eyebrow="CREATOR SPACE" title="Brouillons" subtitle="Reprends une création là où tu l'as laissée."/>
+            {drafts.length ? <div className="space-y-3">{drafts.map((item)=><article key={item.id} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-4"><p className="text-sm font-bold">{item.text || "Brouillon sans texte"}</p><p className="mt-1 text-[10px] text-[#9daabc]">{item.category} · modifié {new Date(item.updatedAt).toLocaleString("fr-FR")}</p><div className="mt-3 flex gap-2"><button onClick={()=>openDraft(item)} className="rounded-full bg-[#a78bfa] px-4 py-2 text-[10px] font-bold text-white">Continuer</button><button onClick={()=>setDrafts((current)=>current.filter((entry)=>entry.id!==item.id))} className="rounded-full border border-[#424b5a] px-4 py-2 text-[10px] font-bold text-[#b6c0cf]">Supprimer</button></div></article>)}</div> : <p className="rounded-[18px] bg-[#171c26] p-8 text-center text-sm text-[#9daabc]">Aucun brouillon enregistré.</p>}
+          </>}
+
+          {page === "Souvenirs" && <>
+            <SectionTitle eyebrow="MEMORIES" title="Tes souvenirs" subtitle="Stories archivées, moments et collections éphémères."/>
+            <div className="mb-4 grid grid-cols-2 gap-3">{highlights.map((item)=><button key={item.id} onClick={()=>{setActiveStory(item.story);setModal("story-view");}} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-4 text-left"><span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#2b2442] text-[#cbbaff]">✦</span><b className="block text-xs">{item.title}</b><small className="text-[9px] text-[#8f9bad]">Story à la une</small></button>)}</div>
+            <h3 className="mb-3 text-sm font-extrabold">Archive des stories</h3>{storyArchive.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{storyArchive.map((story)=><button key={story.id} onClick={()=>{setActiveStory(story);setModal("story-view");}} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-4 text-left">{story.media && (story.mediaType === "video" ? <video src={story.media} className="mb-2 h-20 w-full rounded-lg object-cover"/> : <img src={story.media} alt="Souvenir" className="mb-2 h-20 w-full rounded-lg object-cover"/>)}<p className="line-clamp-3 text-sm font-bold">{story.text || "Story média"}</p><small className="mt-2 block text-[9px] text-[#9daabc]">{new Date(story.createdAt).toLocaleDateString("fr-FR")}</small><span onClick={(event)=>{event.stopPropagation();createHighlight(story);}} className="mt-2 inline-block text-[9px] font-bold text-[#a78bfa]">Ajouter à la une</span></button>)}</div> : <p className="rounded-[18px] bg-[#171c26] p-8 text-center text-xs text-[#9daabc]">Les stories expirées apparaîtront ici. Les stories de ta session restent visibles dans le fil.</p>}
+          </>}
+
+          {page === "Collections" && <>
+            <SectionTitle eyebrow="PERSONAL LIBRARY" title="Collections" subtitle="Organise les contenus que tu veux retrouver." action={<button onClick={()=>{setAlgoInput("Crée une collection ");setShowAlgoInfo(true);}} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Via ALGO</button>}/>
+            <div className="grid gap-3 sm:grid-cols-2">{algoCollections.map((collection)=><section key={collection.id} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">{collection.name}</h3><p className="mt-1 text-[10px] text-[#9daabc]">{collection.items.length} élément(s)</p>{collection.items.map((item)=><p key={item.id} className="mt-2 truncate text-xs text-[#c5cbd7]">• {item.title}</p>)}</section>)}<section className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Publications enregistrées</h3><p className="mt-1 text-[10px] text-[#9daabc]">{posts.filter((post)=>saved[post.id]).length} publication(s)</p><button onClick={()=>goTo("Enregistrés")} className="mt-3 rounded-full bg-[#2b2442] px-4 py-2 text-[10px] font-bold text-[#c9b7ff]">Ouvrir les favoris</button></section></div>
+          </>}
+
+          {page === "Historique" && <>
+            <SectionTitle eyebrow="WATCH HISTORY" title="Historique" subtitle="Retrouve les contenus que tu as consultés sur cet appareil." action={<button onClick={()=>setWatchHistory([])} className="rounded-full border border-[#343b48] px-3 py-2 text-[10px] font-bold text-[#aab5c5]">Effacer</button>}/>
+            {watchHistory.length ? <div className="space-y-2">{watchHistory.map((item)=><div key={item.id} className="flex items-center gap-3 rounded-[16px] border border-[#343b48] bg-[#171c26] p-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2b2442] text-[#a78bfa]"><Icon name="play" size={18}/></span><span className="min-w-0 flex-1"><b className="block truncate text-xs">{item.title}</b><small className="text-[9px] text-[#8f9bad]">{item.author} · {Math.round(item.seconds)} s regardées</small></span><small className="text-[9px] text-[#8f9bad]">{new Date(item.lastSeen).toLocaleDateString("fr-FR")}</small></div>)}</div> : <p className="rounded-[18px] bg-[#171c26] p-8 text-center text-xs text-[#9daabc]">Ton historique de visionnage est vide.</p>}
+          </>}
+
+          {page === "Identité" && <>
+            <SectionTitle eyebrow="SOCIALITY IDENTITY" title="Ton identité numérique" subtitle="Une identité sociale locale, avec permissions de partage configurables." action={<button onClick={()=>goTo("F&T ID")} className="rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Ouvrir F&T ID</button>}/>
+            <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-5"><div className="flex items-center gap-3"><Avatar person={profile} size="h-16 w-16"/><div><h3 className="text-lg font-black">{profile.name}</h3><p className="text-xs text-[#9daabc]">{profile.handle} · SOCIALITY ID</p></div></div><div className="mt-5 grid gap-3 sm:grid-cols-2"><label className="text-[10px] font-bold text-[#9daabc]">Lien public<input value={profileLink} onChange={(event)=>setProfileLink(event.target.value)} placeholder="https://..." className="mt-1 w-full rounded-xl bg-[#222934] p-3 text-xs text-white outline-none"/></label><label className="text-[10px] font-bold text-[#9daabc]">Identifiant local<input readOnly value={`SOC-${String(profile.handle||"@member").replace(/\W/g,"").toUpperCase()}`} className="mt-1 w-full rounded-xl bg-[#222934] p-3 text-xs text-white outline-none"/></label></div><p className="mt-3 text-[10px] leading-5 text-[#7f8a9c]">Cet identifiant n'est pas encore partagé avec les services externes. La liaison multi-services sera faite lors de l'intégration serveur de F&T Identity.</p><div className="mt-4 flex flex-wrap gap-2"><button onClick={()=>{setProfileDraft({name:profile.name,handle:profile.handle,nickname:profile.nickname||"",bio:profile.bio});setModal("profile");}} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Modifier mon identité</button><button onClick={()=>{const data=window.localStorage.getItem(STORAGE_KEY)||"{}";const blob=new Blob([data],{type:"application/json"});const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download="sociality-local-backup.json";link.click();URL.revokeObjectURL(url);notify("Sauvegarde locale téléchargée.");}} className="rounded-full border border-[#424b5a] px-4 py-2.5 text-xs font-bold text-[#b6c0cf]">Exporter mes données</button></div></section>
+          </>}
+
+          {page === "Sécurité" && <>
+            <SectionTitle eyebrow="PRIVACY & SAFETY" title="Sécurité et confidentialité" subtitle="Régle les contrôles de ton compte pour cette bêta locale."/>
+            <section className="space-y-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4">{[{key:"privateAccount",label:"Compte privé",desc:"Ton profil est présenté comme réservé aux abonnés acceptés."},{key:"allowMessages",label:"Autoriser les messages",desc:"Permet les conversations entrantes dans le prototype."},{key:"showActivity",label:"Afficher mon activité",desc:"Montre l'indicateur de présence dans l'interface."},{key:"filterComments",label:"Filtrer les commentaires",desc:"Active le filtre local des mots masqués dans les nouveaux commentaires."},{key:"allowMentions",label:"Autoriser les mentions",desc:"Contrôle les mentions dans les publications de démonstration."},{key:"twoFactorDemo",label:"Vérification en deux étapes (aperçu)",desc:"Affiche le réglage prévu ; aucune authentification serveur n'est activée dans cette bêta."}].map((item)=><div key={item.key} className="flex items-center justify-between gap-4 border-b border-[#303743] pb-3 last:border-0"><span><b className="block text-xs">{item.label}</b><small className="mt-1 block text-[10px] leading-4 text-[#8f9bad]">{item.desc}</small></span><button onClick={()=>setPrivacySettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${privacySettings[item.key] ? "bg-[#9878ff]" : "bg-[#3b4352]"}`} role="switch" aria-checked={!!privacySettings[item.key]}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${privacySettings[item.key] ? "left-6" : "left-1"}`}/></button></div>)}</section>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2"><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Personnes bloquées</h3>{blockedUsers.length ? blockedUsers.map((name)=><div key={name} className="mt-2 flex items-center justify-between text-xs">{name}<button onClick={()=>setBlockedUsers((current)=>current.filter((entry)=>entry!==name))} className="text-[#a78bfa]">Débloquer</button></div>) : <p className="mt-2 text-[10px] text-[#8f9bad]">Aucune personne bloquée.</p>}</section><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Signalements</h3><p className="mt-2 text-[10px] text-[#8f9bad]">{reports.length} signalement(s) enregistrés uniquement sur cet appareil.</p>{reports.slice(0,3).map((item)=><p key={item.id} className="mt-2 text-[10px] text-[#b8c2d0]">{item.target} · {item.status}</p>)}</section></div>
+          </>}
+
+          {page === "Paramètres" && <>
+            <SectionTitle eyebrow="PREFERENCES" title="Paramètres" subtitle="Organise tes alertes et tes préférences SOCIALITY."/>
+            <section className="mb-3 rounded-[20px] border border-[#e3e5eb] bg-white/90 p-4"><div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eee9fb] text-[#7959ca]"><Icon name="image" size={19}/></span><div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#303441]">Fond d'écran</h3><p className="mt-1 text-[10px] text-[#777d89]">Ambiance actuelle : {{city:"City — ville en construction",minimal:"Minimal — blanc architectural",night:"City Night — ville nocturne"}[wallpaperStyle]}.</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#eee9fb] px-4 py-2.5 text-[10px] font-extrabold text-[#684bb3]">Changer</button></div></section>
+            <section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Notifications</h3>{[{key:"likes",label:"J'aime et réactions"},{key:"comments",label:"Commentaires et réponses"},{key:"follows",label:"Nouveaux abonnés"},{key:"messages",label:"Messages"},{key:"groups",label:"Communautés et événements"}].map((item)=><div key={item.key} className="mt-3 flex items-center justify-between border-b border-[#303743] pb-3 last:border-0"><span className="text-xs text-[#c5cbd7]">{item.label}</span><button onClick={()=>setNotificationSettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${notificationSettings[item.key] ? "bg-[#2b2442] text-[#c9b7ff]" : "bg-[#222934] text-[#8995a8]"}`}>{notificationSettings[item.key] ? "Activé" : "Désactivé"}</button></div>)}</section>
+            <section className="mt-3 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Amis proches</h3><p className="mt-1 text-[10px] text-[#8f9bad]">Choisis les personnes qui verront les stories réservées à ton cercle.</p>{Object.values(people).map((person)=><div key={person.id} className="mt-3 flex items-center gap-3"><Avatar person={person} size="h-8 w-8"/><span className="flex-1 text-xs">{person.name}</span><button onClick={()=>addCloseFriend(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${closeFriends.includes(person.id) ? "bg-[#2b2442] text-[#c9b7ff]" : "bg-[#222934] text-[#9daabc]"}`}>{closeFriends.includes(person.id) ? "Ajouté" : "Ajouter"}</button></div>)}</section>
+          </>}
+
+          {page === "Profil" && <>
+            <SectionTitle eyebrow="Ton espace personnel" title="Profil" subtitle="Présente-toi et retrouve tes publications." action={<button onClick={() => { setProfileDraft({ name: profile.name, handle: profile.handle, nickname: profile.nickname || "", bio: profile.bio }); setModal("profile"); }} className="rounded-xl border border-[#343a47] bg-[#171c26] px-3.5 py-2.5 text-xs font-extrabold text-[#c4cad7] hover:bg-[#1b202a]">Modifier le profil</button>}/>
+            <section className="profile-canvas-card mb-5 overflow-hidden rounded-[25px] border border-[#303744] bg-[#171c26] shadow-[0_16px_42px_rgba(0,0,0,.25)]">
+              <div className="relative h-36 overflow-hidden sm:h-48">
+                {profileBanner ? <img src={profileBanner} alt="Bannière du profil" className="h-full w-full object-cover"/> : <div className="h-full w-full bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.52),transparent_36%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]"/>}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#171c26]/80 via-transparent to-black/10"/>
+                <div className="absolute right-3 top-3 flex flex-wrap justify-end gap-2">
+                  <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-3 py-2 text-[9px] font-bold text-white backdrop-blur-lg"><Icon name="image" size={13}/> Modifier la bannière<input type="file" accept="image/*" className="hidden" onChange={(event)=>handleProfileImageSelect(event,"banner")}/></label>
+                  {profileBanner && <button onClick={()=>{setProfileBanner("");setProfileBannerMediaKey("");notify("Bannière retirée.");}} className="rounded-full border border-white/25 bg-black/45 px-3 py-2 text-[9px] font-bold text-white backdrop-blur-lg">Retirer</button>}
+                </div>
+              </div>
+              <div className="relative px-4 pb-5 sm:px-6">
+                <div className="-mt-11 flex flex-wrap items-end gap-3 sm:-mt-14 sm:gap-4">
+                  <div className="relative rounded-full border-[4px] border-[#171c26] bg-[#171c26] shadow-xl">
+                    <Avatar person={profile} size="h-[82px] w-[82px] sm:h-[104px] sm:w-[104px]"/>
+                    <label className="absolute bottom-0 right-0 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-[#171c26] bg-[#a78bfa] text-white shadow-lg" title="Changer la photo de profil"><Icon name="image" size={15}/><input type="file" accept="image/*" className="hidden" onChange={(event)=>handleProfileImageSelect(event,"avatar")}/></label>
+                  </div>
+                  <div className="min-w-0 flex-1 pb-1"><h2 className="text-xl font-black text-[#f4f6fb]">{profile.nickname || profile.name}</h2><p className="text-xs text-[#9daabc]">{profile.handle} · Membre SOCIALITY</p>{profile.nickname && <p className="mt-1 text-[9px] text-[#8794a8]">Nom : {profile.name}</p>}</div>
+                  <button onClick={() => { setProfileDraft({ name: profile.name, handle: profile.handle, nickname: profile.nickname || "", bio: profile.bio }); setModal("profile"); }} className="mb-1 rounded-full border border-[#454e5e] bg-[#222934] px-4 py-2.5 text-[10px] font-extrabold text-[#e5e9f1] hover:bg-[#2b3341]">Modifier le profil</button>
+                </div>
+                {profile.avatarMediaKey && <button onClick={()=>{updateCurrentProfile({...profile,avatar:avatarUrl("photo-1534528741775-53994a69daeb"),avatarMediaKey:""});notify("Photo de profil réinitialisée.");}} className="mt-2 text-[9px] font-semibold text-[#9daabc] hover:text-white">Réinitialiser la photo</button>}
+                <p className="mt-3 max-w-2xl whitespace-pre-wrap text-sm leading-6 text-[#c3ccda]">{profile.bio || "Aucune biographie pour le moment."}</p>
+                <div className="mt-5 grid grid-cols-4 gap-1 border-t border-[#303744] pt-4 sm:gap-3">
+                  <div className="text-center"><b className="text-lg font-black text-white">{getAccountPosts(profile).length}</b><p className="text-[9px] text-[#8794a8]">Publications</p></div>
+                  <button onClick={()=>{setProfileListTarget({person:profile,type:"followers"});setModal("profile-list");}} className="text-center"><b className="text-lg font-black text-white">{getAccountFollowers(profile).length}</b><p className="text-[9px] text-[#8794a8]">Abonnés</p></button>
+                  <button onClick={()=>{setProfileListTarget({person:profile,type:"following"});setModal("profile-list");}} className="text-center"><b className="text-lg font-black text-white">{getAccountFollowing(profile).length}</b><p className="text-[9px] text-[#8794a8]">Abonnements</p></button>
+                  <div className="text-center"><b className="text-lg font-black text-white">{getAccountLikes(profile)}</b><p className="text-[9px] text-[#8794a8]">J'aime</p></div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => notify("Le partage public sera activé après connexion du profil à un serveur.")} className="flex items-center gap-2 rounded-full bg-[#2b2442] px-4 py-2.5 text-[10px] font-extrabold text-[#d2c5ff]"><Icon name="share" size={14}/> Partager le profil</button><button onClick={()=>setModal("profile")} className="rounded-full border border-[#3b4554] px-4 py-2.5 text-[10px] font-bold text-[#b8c3d3]">Modifier mes informations</button></div>
+                <p className="mt-3 text-[9px] leading-4 text-[#77859a]">Les abonnés et abonnements affichés ici proviennent du jeu de démonstration local. Ils ne représentent pas encore des comptes synchronisés entre utilisateurs.</p>
+              </div>
+            </section>
+            <section className="mb-5 overflow-hidden rounded-[24px] border border-white/10 bg-[linear-gradient(125deg,rgba(32,38,52,.94),rgba(20,25,35,.98))] p-5 shadow-[0_16px_45px_rgba(0,0,0,.28)]">
+              <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.22em] text-[#a78bfa]">SOCIALITY · CREATOR SPACE</p><h3 className="mt-1 text-lg font-black text-[#f0f2f7]">Ton studio de création</h3><p className="mt-1 text-xs text-[#98a5b8]">Gère tes contenus et suis ton activité.</p></div><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#a78bfa]/25 bg-[#a78bfa]/10 text-[#c9b7ff] shadow-[0_0_22px_rgba(167,139,250,.14)]"><Icon name="spark" size={21}/></span></div>
+              <div className="mt-4 grid grid-cols-3 gap-2"><div className="rounded-2xl border border-white/5 bg-black/20 p-3"><b className="text-lg text-white">{posts.filter((post) => post.own).length}</b><p className="mt-0.5 text-[9px] text-[#8f9bad]">Publications</p></div><div className="rounded-2xl border border-white/5 bg-black/20 p-3"><b className="text-lg text-white">{posts.filter((post) => post.own).reduce((sum, post) => sum + (post.likes || 0), 0)}</b><p className="mt-0.5 text-[9px] text-[#8f9bad]">J'aime reçus*</p></div><div className="rounded-2xl border border-white/5 bg-black/20 p-3"><b className="text-lg text-white">{getAccountFollowing(profile).length}</b><p className="mt-0.5 text-[9px] text-[#8f9bad]">Abonnements</p></div></div>
+              <button onClick={openCreate} className="mt-4 flex items-center gap-2 rounded-full border border-[#a78bfa]/35 bg-[#a78bfa]/12 px-4 py-2.5 text-xs font-extrabold text-[#d1c4ff] transition hover:bg-[#a78bfa]/20"><Icon name="plus" size={15}/> Créer du contenu</button>
+              <p className="mt-2 text-[9px] text-[#768398]">*Aperçu local de démonstration, statistiques serveur à connecter.</p>
+            </section>
+            <div className="mb-3 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-extrabold"><Icon name="grid" size={17} className="text-[#a78bfa]"/> Ton espace</h2><button onClick={() => goTo("Centre")} className="text-[11px] font-bold text-[#a78bfa]">Ouvrir le centre</button></div><div className="mb-4 flex gap-2 overflow-x-auto">{["Publications","Enregistrés","Republications","Photos identifiées","Stories à la une"].map((tab)=><button key={tab} onClick={()=>setProfileTabs(tab)} className={`shrink-0 rounded-full px-3 py-2 text-[10px] font-bold ${profileTabs===tab ? "bg-[#2b2442] text-[#d2c5ff]" : "bg-[#171c26] text-[#94a1b4]"}`}>{tab}</button>)}</div>{profileTabs === "Stories à la une" && <div className="mb-4 flex gap-3 overflow-x-auto">{highlights.map((item)=><button key={item.id} onClick={()=>{setActiveStory(item.story);setModal("story-view");}} className="w-20 shrink-0 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#a78bfa] bg-[#2b2442] text-[#c9b7ff]">✦</span><span className="mt-1 block truncate text-[9px]">{item.title}</span></button>)}</div>}
+            {(profileTabs === "Enregistrés" ? posts.filter((post)=>saved[post.id]) : profileTabs === "Republications" ? posts.filter((post)=>post.repostOf) : profileTabs === "Photos identifiées" ? posts.filter((post)=>(post.mentions||[]).includes(profile.handle)) : visiblePosts).length ? <div className="grid grid-cols-3 gap-1.5 sm:gap-2">{(profileTabs === "Enregistrés" ? posts.filter((post)=>saved[post.id]) : profileTabs === "Republications" ? posts.filter((post)=>post.repostOf) : profileTabs === "Photos identifiées" ? posts.filter((post)=>(post.mentions||[]).includes(profile.handle)) : visiblePosts).map((post) => <button key={post.id} onClick={() => { setSearch(""); setPage("Accueil"); }} className="group relative aspect-square overflow-hidden rounded-xl bg-[#343b48]">{post.image && post.mediaType !== "video" ? <img src={post.image} alt="Publication" className="h-full w-full object-cover transition group-hover:scale-105"/> : <div className="flex h-full items-center justify-center p-3 text-center text-xs text-[#bbc3d0]">{post.mediaType === "video" ? <Icon name="play" size={23}/> : post.text}</div>}<span className="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/25 group-hover:opacity-100"><Icon name="heart" size={19}/><b className="ml-1 text-xs">{wellbeingSettings.hideLikeCounts ? "♥" : post.likes}</b></span></button>)}</div> : <div className="rounded-[20px] border border-dashed border-[#3a4250] bg-[#171c26] p-8 text-center"><p className="text-sm font-semibold">Tes premières publications apparaîtront ici.</p><button onClick={openCreate} className="mt-3 rounded-full bg-[#a78bfa] px-4 py-2 text-xs font-bold text-white">Créer une publication</button></div>}
+          </>}
+
+          {page === "Enregistrés" && <><SectionTitle eyebrow="Collection personnelle" title="Tes favoris" subtitle="Les publications que tu souhaites retrouver."/>{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2b2442] text-[#a78bfa]"><Icon name="bookmark" size={22}/></span><p className="mt-4 font-extrabold">Aucun favori pour le moment</p><p className="mt-1 text-sm text-[#9eabbd]">Enregistre une publication pour la retrouver ici.</p><button onClick={() => goTo("Accueil")} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</>}
+
+          {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => <article key={post.id} className="overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49]">
+            <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span>{post.author.verified && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button><button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué dans ce prototype local.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
+            {post.text && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
+            {post.location && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
+            {((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
+            {post.image && <div className="relative mx-3 overflow-hidden rounded-[17px] bg-[#2e3440] sm:mx-4">{post.mediaType === "video" ? <video src={post.image} controls playsInline style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full bg-black object-contain"/> : <img src={post.image} alt={`Publication de ${post.author.name}`} loading="lazy" style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full object-cover"/>}</div>}
+            {(post.mediaItems || []).length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto px-3 sm:px-4">{post.mediaItems.slice(1).map((media,index) => <div key={`${post.id}-${index}`} className="w-28 shrink-0 overflow-hidden rounded-xl bg-[#222934]">{media.type?.startsWith("video/") ? <video src={media.url} controls playsInline className="h-24 w-full object-cover"/> : <img src={media.url} alt="Média supplémentaire" className="h-24 w-full object-cover"/>}</div>)}</div>}
+            {post.poll && <div className="mx-4 my-3 rounded-2xl border border-[#343b48] bg-[#131923] p-3 sm:mx-5"><p className="mb-2 text-xs font-extrabold">{post.poll.question}</p>{post.poll.options.map((option) => { const votes = Object.values(post.poll.votes || {}).reduce((sum,n) => sum+n,0); const count = (post.poll.votes || {})[option] || 0; return <button key={option} disabled={post.poll.voted} onClick={() => votePoll(post.id,option)} className="relative mb-1.5 flex w-full items-center justify-between overflow-hidden rounded-xl border border-[#394152] px-3 py-2 text-left text-[11px] font-bold"><span className="absolute inset-y-0 left-0 bg-[#a78bfa]/15" style={{width: `${votes ? (count/votes)*100 : 0}%`}}/><span className="relative">{option}</span><span className="relative text-[#9ba8ba]">{count}</span></button>; })}<p className="mt-1 text-[9px] text-[#8290a4]">{Object.values(post.poll.votes || {}).reduce((sum,n) => sum+n,0)} vote(s) · {post.poll.voted ? "Ton vote est enregistré" : "Choisis une réponse"}</p></div>}
+            {post.repostOf && <p className="px-4 pb-2 text-[10px] text-[#8f9bad]">↻ Partagé à partir de {post.repostOf}</p>}
+            <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3 sm:px-5"><div className="flex items-center gap-3 sm:gap-4"><button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 text-xs font-bold transition ${liked[post.id] ? "text-[#ff7199]" : "text-[#aab4c4] hover:text-[#ff7199]"}`} aria-label="Aimer"><Icon name="heart" size={19} className={liked[post.id] ? "fill-[#ff7199]" : ""}/>{wellbeingSettings.hideLikeCounts ? "J’aime" : formatCount((post.likes || 0) + (liked[post.id] ? 1 : 0))}</button><select aria-label="Réaction" value={postReactions[post.id] || ""} onChange={(event) => setPostReactions((current) => ({...current,[post.id]:event.target.value}))} className="max-w-[58px] rounded-lg border border-[#343b48] bg-[#171c26] px-1.5 py-1 text-[11px] text-[#c6cad5]"><option value="">☺</option>{["❤️","😂","🔥","👏","💜","😮"].map((emoji) => <option key={emoji} value={emoji}>{emoji}</option>)}</select><span className="text-[9px] text-[#9ba8ba]">↻ {reposts[post.id] || 0}</span><button onClick={() => setCommentsOpen((current) => ({ ...current, [post.id]: !current[post.id] }))} className="flex items-center gap-1.5 text-xs font-bold text-[#aab4c4] transition hover:text-[#a78bfa]"><Icon name="comment" size={18}/>{formatCount(post.comments || 0)}</button><button onClick={() => sharePost(post)} className="flex items-center gap-1.5 text-xs font-bold text-[#aab4c4] transition hover:text-[#a78bfa]" aria-label="Partager"><Icon name="share" size={17}/><span className="hidden sm:inline">Partager</span></button></div><button onClick={() => toggleSave(post)} className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${saved[post.id] ? "bg-[#2b2442] text-[#a78bfa]" : "text-[#aab4c4] hover:bg-[#202631]"}`} aria-label="Enregistrer"><Icon name="bookmark" size={18}/></button></div>
+            <div className="px-4 pb-3 sm:px-5"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); }} className="text-[10px] font-semibold text-[#9ba8ba] transition hover:text-[#a78bfa]">Pourquoi ce contenu ?</button></div>
+            {commentsOpen[post.id] && <div className="border-t border-[#303743] bg-[#141923] p-4 sm:px-5">{(comments[post.id] || []).map((comment) => <div key={comment.id} className="mb-2 rounded-xl bg-[#1a202b] p-2.5"><p className="text-xs leading-5"><b>{comment.author} :</b> {comment.text}</p>{(comment.replies || []).map((reply) => <p key={reply.id} className="ml-4 mt-1 text-[10px] text-[#aab5c5]">↳ <b>{reply.author} :</b> {reply.text}</p>)}<form onSubmit={(event)=>{event.preventDefault();const value=replyDrafts[`${post.id}-${comment.id}`]?.trim();if(!value)return;setComments((current)=>({...current,[post.id]:(current[post.id]||[]).map((entry)=>entry.id===comment.id?{...entry,replies:[...(entry.replies||[]),{id:Date.now(),author:profile.name,text:value}]}:entry)}));setReplyDrafts((current)=>({...current,[`${post.id}-${comment.id}`]:""}));}} className="mt-2 flex gap-2"><input value={replyDrafts[`${post.id}-${comment.id}`]||""} onChange={(event)=>setReplyDrafts((current)=>({...current,[`${post.id}-${comment.id}`]:event.target.value}))} placeholder="Répondre..." className="min-w-0 flex-1 rounded-full bg-[#222934] px-3 py-1.5 text-[10px] outline-none"/><button className="text-[9px] font-bold text-[#a78bfa]">Répondre</button></form></div>)}<form onSubmit={(event) => { event.preventDefault(); publishComment(post); }} className="mt-2 flex gap-2"><input value={commentDraft[post.id] || ""} onChange={(event) => setCommentDraft((current) => ({ ...current, [post.id]: event.target.value }))} placeholder="Écris un commentaire..." className="min-w-0 flex-1 rounded-full bg-[#171c26] px-4 py-2.5 text-xs outline-none ring-1 ring-[#343b48] focus:ring-2 focus:ring-violet-100"/><button type="submit" className="rounded-full bg-[#a78bfa] px-4 text-[10px] font-extrabold text-white">Envoyer</button></form></div>}
+          </article>)}{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><p className="font-extrabold">Aucune publication à afficher.</p><p className="mt-1 text-xs text-[#9eabbd]">Essaie un autre filtre ou reviens dans le fil principal.</p><button onClick={() => { setCategory("Tout"); setFeedTab("Pour toi"); goTo("Accueil"); }} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</div>}
+        </main>
+
+      </div>
+
+      {/* SOCIALITY floating navigation — soft smoked glass */}
+      <nav aria-label="Navigation principale" className="sociality-dock sociality-dock-v17 fixed bottom-[max(10px,env(safe-area-inset-bottom))] left-1/2 z-40 w-[min(510px,calc(100%-32px))] rounded-full border border-white/[.18] bg-[linear-gradient(135deg,rgba(150,154,164,.24),rgba(95,99,109,.18))] px-3 py-2 text-white shadow-[0_14px_42px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.16)] backdrop-blur-[32px] sm:bottom-5 sm:w-[min(580px,calc(100%-40px))] sm:px-4">
+        <div className="grid grid-cols-[1fr_1fr_72px_1fr_1fr] items-center gap-1">
+          {navItems.slice(0,2).map((item) => { const active = page === item.label; return <button key={item.label} onClick={() => goTo(item.label)} aria-current={active ? "page" : undefined} title={item.label} className={`group flex min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 py-2 transition duration-200 ${active?"bg-white/[.15] text-white":"text-white/55 hover:bg-white/[.08] hover:text-white"}`}><span className={`flex h-8 w-9 items-center justify-center rounded-full transition ${active?"text-white drop-shadow-[0_0_9px_rgba(255,255,255,.3)]":"group-hover:scale-110"}`}><Icon name={item.icon} size={20}/></span><span className="max-w-full truncate text-[9px] font-semibold tracking-wide">{item.label}</span></button>; })}
+          <div className="relative -mt-5 mx-auto flex flex-col items-center">
+            <button onClick={openCreateHub} aria-label="Créer" title="Créer" className="sociality-create-button group relative flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/75 bg-[radial-gradient(circle_at_32%_23%,#55565d_0%,#24252a_38%,#08090c_78%)] text-white shadow-[0_10px_30px_rgba(0,0,0,.48),inset_0_1px_0_rgba(255,255,255,.42),inset_0_-5px_14px_rgba(0,0,0,.55)] transition duration-300 hover:-translate-y-1 hover:scale-[1.045] hover:shadow-[0_0_0_5px_rgba(255,255,255,.045),0_0_32px_rgba(215,220,235,.24),0_14px_34px_rgba(0,0,0,.55)] active:scale-90">
+              <span className="absolute -inset-1 rounded-full border border-white/20 opacity-70 transition group-hover:opacity-100"/>
+              <svg viewBox="0 0 64 64" className="relative h-[43px] w-[43px] drop-shadow-[0_0_8px_rgba(255,255,255,.3)]" aria-hidden="true">
+                <path d="M8 18 21 28 31.5 9 43 28 56 18 49 47H15L8 18Z" fill="url(#socialityCrownMetal)" stroke="white" strokeWidth="1.8" strokeLinejoin="round"/>
+                <path d="M16 53H48" fill="none" stroke="white" strokeWidth="2.6" strokeLinecap="round" opacity=".9"/>
+                <path d="M17 37H47" stroke="white" strokeWidth="1.1" strokeLinecap="round" opacity=".55"/>
+                <circle cx="8" cy="16" r="2.8" fill="#fff"/><circle cx="31.5" cy="7.5" r="3" fill="#fff"/><circle cx="56" cy="16" r="2.8" fill="#fff"/>
+                <defs><linearGradient id="socialityCrownMetal" x1="8" y1="9" x2="56" y2="50" gradientUnits="userSpaceOnUse"><stop stopColor="#fff"/><stop offset=".46" stopColor="#d4d5dc"/><stop offset="1" stopColor="#777b86"/></linearGradient></defs>
+              </svg>
+              <span className="pointer-events-none absolute -bottom-1 h-2 w-7 rounded-full bg-white/45 blur-md transition group-hover:w-10 group-hover:bg-white/80"/>
+            </button>
+          </div>
+          {navItems.slice(2).map((item) => { const active = page === item.label; return <button key={item.label} onClick={() => goTo(item.label)} aria-current={active ? "page" : undefined} title={item.label} className={`group flex min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 py-2 transition duration-200 ${active?"bg-white/[.15] text-white":"text-white/55 hover:bg-white/[.08] hover:text-white"}`}><span className={`relative flex h-8 w-9 items-center justify-center rounded-full transition ${active?"text-white drop-shadow-[0_0_9px_rgba(255,255,255,.3)]":"group-hover:scale-110"}`}>{item.label === "Profil" ? <Avatar person={profile} size="h-[24px] w-[24px]" ring={active}/> : <Icon name={item.icon} size={20}/ >}{item.label === "Messages" && totalUnread > 0 && <span className="absolute -right-1 -top-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full border border-[#55575d] bg-white px-1 text-[8px] font-black text-black">{totalUnread>9?"9+":totalUnread}</span>}</span><span className="max-w-full truncate text-[9px] font-semibold tracking-wide">{item.label}</span></button>; })}
+        </div>
+      </nav>
+      {/* ALGO — conversational discovery and recommendation center */}
+      {showAlgoInfo && <>
+        <button aria-label="Fermer ALGO" onClick={() => setShowAlgoInfo(false)} className="fixed inset-0 z-[57] cursor-default bg-[#181321]/20 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-0" />
+        <section className="sociality-algo-panel fixed bottom-[88px] right-3 z-[58] flex max-h-[min(760px,calc(100dvh-112px))] w-[min(440px,calc(100vw-24px))] flex-col overflow-hidden rounded-[28px] border border-[#352c4b] bg-[#171c26] shadow-[0_26px_90px_rgba(34,22,55,.28)] sm:bottom-auto sm:right-[82px] sm:top-1/2 sm:max-h-[min(760px,88dvh)] sm:-translate-y-1/2" data-face-motion={algoFaceMotion} data-face-enabled={algoFaceEnabled ? "true" : "false"}>
+          <div className="sociality-algo-topbar relative overflow-hidden bg-[linear-gradient(135deg,#21182f,#36234c_58%,#9978ff)] px-4 pb-4 pt-4 text-white">
+            <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-[#c3aaff]/20 blur-3xl" />
+            <div className="relative flex items-center gap-3">
+              <div className="sociality-algo-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] border border-white/15 bg-[#171c26]/10 text-[#e6dcff] shadow-inner"><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-8 w-8"/><span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#352347] bg-[#8ef0c5]"/></div>
+              <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h2 className="text-[15px] font-black tracking-tight">ALGO</h2><span className="rounded-full border border-white/15 bg-[#171c26]/10 px-2 py-0.5 text-[8px] font-black tracking-[.14em] text-[#e4dcf8]">SOCIAL CORE</span></div><p className="mt-0.5 text-[10px] text-white/65">Un seul univers social, toutes tes découvertes.</p></div>
+              <button onClick={() => setShowAlgoInfo(false)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white/70 transition hover:bg-[#171c26]/10 hover:text-white" aria-label="Fermer ALGO"><Icon name="close" size={18}/></button>
+            </div>
+            <div className="relative mt-4 grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/10 p-1.5">
+              <button onClick={() => setAlgoInput("Trouve des vidéos sur ")} className="rounded-xl px-2 py-2 text-center text-white/90 transition hover:bg-[#171c26]/10"><span className="block text-[9px] font-black">Découvrir</span><span className="mt-0.5 block text-[8px] text-white/50">Vidéos & sujets</span></button>
+              <button onClick={() => setAlgoInput("Cherche des comptes et communautés autour de ")} className="rounded-xl px-2 py-2 text-center text-white/90 transition hover:bg-[#171c26]/10"><span className="block text-[9px] font-black">Rencontrer</span><span className="mt-0.5 block text-[8px] text-white/50">Comptes & groupes</span></button>
+              <button onClick={() => setAlgoInput("Trouve des contenus gaming sur ")} className="rounded-xl px-2 py-2 text-center text-white/90 transition hover:bg-[#171c26]/10"><span className="block text-[9px] font-black">Gaming</span><span className="mt-0.5 block text-[8px] text-white/50">Jeux & joueurs</span></button>
+            </div>
+          </div>
+
+          <div className="sociality-algo-body flex min-h-0 flex-1 flex-col bg-[linear-gradient(180deg,#191e28,#f5f7fc)]">
+            <div className="flex items-center justify-between border-b border-[#303643] px-4 py-2.5"><div className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-[#23b984]"/><span className="text-[9px] font-bold text-[#aab5c5]">Prêt à t'aider · SOCIAL</span></div><button onClick={() => { setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "On repart de zéro. Que veux-tu découvrir sur SOCIALITY ?" }]); setLastAlgoResults([]); }} className="text-[9px] font-bold text-[#9daabe] transition hover:text-[#a78bfa]">Nouvelle discussion</button></div>
+
+            <div className="sociality-algo-history min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:px-4" style={{ overscrollBehavior: "contain" }}>
+              {algoMessages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[91%] ${message.role === "user" ? "rounded-[19px] rounded-br-md bg-[#a78bfa] px-3.5 py-2.5 text-white" : "rounded-[19px] rounded-bl-md border border-[#342c48] bg-[#171c26] px-3.5 py-2.5 text-[#c5cbd7] shadow-[0_3px_12px_rgba(40,30,60,.04)]"}`}>
+                  <p className="whitespace-pre-line text-[11px] leading-[1.65]">{message.text}</p>
+                  {message.results?.length > 0 && <div className="mt-3 space-y-1.5">{message.results.map((result) => <div key={result.id} className="flex items-center gap-2 rounded-xl border border-[#342c48] bg-[#191e28] p-2"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2c2443] text-[#a78bfa]"><Icon name={result.kind === "Compte" ? "user" : result.kind === "Réel" || result.kind === "Jeu / Réel" ? "play" : result.kind === "Communauté" ? "users" : "image"} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px] text-[#c5cbd7]">{result.title}</b><small className="block truncate text-[9px] text-[#9daabe]">{result.kind} · {result.subtitle}</small></span><button onClick={() => openAlgoResult(result)} className="rounded-lg bg-[#302647] px-2.5 py-1.5 text-[9px] font-black text-[#a78bfa] transition hover:bg-[#383051]">Voir</button></div>)}</div>}
+                </div>
+              </div>)}
+              <div ref={algoEndRef} />
+              <div className="sociality-algo-insights rounded-2xl border border-[#eee8fb] bg-[#252333] p-3">
+                <div className="mb-2 flex items-center justify-between"><span className="text-[9px] font-black text-[#c0b3dd]">MY ALGORITHM</span><span className="text-[8px] font-bold text-[#b0a3ce]">PROFIL LOCAL</span></div>
+                <div className="flex flex-wrap gap-1.5">{topInterests.slice(0,4).map(([name,value]) => <span key={name} className="rounded-full bg-[#171c26] px-2 py-1 text-[9px] font-bold text-[#b8accf]">{name} · {Math.round(value)}</span>)}{!topInterests.length && <span className="text-[9px] text-[#b3a8c8]">Tes préférences apparaîtront ici.</span>}</div>
+                <div className="mt-3"><button onClick={()=>setShowAlgoTuning((value)=>!value)} className="text-[9px] font-extrabold text-[#c3b4ec]">{showAlgoTuning ? "Masquer mes centres d'intérêt" : "Ajuster mes centres d'intérêt"}</button>{showAlgoTuning && <div className="mt-2 grid grid-cols-2 gap-1.5">{categories.filter((item)=>item!=="Tout").map((topic)=><div key={topic} className="flex items-center justify-between gap-1 rounded-xl bg-[#171c26] px-2 py-2"><span className="min-w-0 truncate text-[9px] font-bold text-[#d4cdea]">{topic}</span><div className="flex shrink-0 items-center gap-1"><button aria-label={`Moins de ${topic}`} onClick={()=>{setInterestScores((current)=>({...current,[topic]:Math.max(0,Math.min(12,(current[topic]??1)-1))}));setAlgoPersonalization(true);setAlgoChronological(false);}} className="h-6 w-6 rounded-lg bg-white/10 text-[12px] text-white">−</button><button aria-label={`Plus de ${topic}`} onClick={()=>{setInterestScores((current)=>({...current,[topic]:Math.max(0,Math.min(12,(current[topic]??1)+1.25))}));setAlgoPersonalization(true);setAlgoChronological(false);}} className="h-6 w-6 rounded-lg bg-[#8a70d1] text-[12px] font-black text-white">+</button></div></div>)}</div>}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-2"><button onClick={() => { setAlgoPersonalization((v) => !v); if (!algoPersonalization) setAlgoChronological(false); else setAlgoChronological(true); }} className={`rounded-full px-2.5 py-1.5 text-[9px] font-bold ${algoPersonalization ? "bg-[#30264b] text-[#b09aff]" : "bg-[#303643] text-[#b8afca]"}`}>Personnalisation {algoPersonalization ? "activée" : "désactivée"}</button><button onClick={() => setAlgoChronological((v) => !v)} className={`rounded-full px-2.5 py-1.5 text-[9px] font-bold ${algoChronological ? "bg-[#30264b] text-[#b09aff]" : "bg-[#171c26] text-[#aeb7c7]"}`}>Chronologique {algoChronological ? "✓" : "○"}</button></div>
+              </div>
+              {algoCollections.length > 0 && <div className="rounded-2xl border border-[#342c48] bg-[#171c26] p-3"><div className="mb-2 flex items-center gap-2"><Icon name="bookmark" size={13} className="text-[#a78bfa]"/><span className="text-[9px] font-black text-[#c3cada]">TES COLLECTIONS</span></div><div className="flex flex-wrap gap-1.5">{algoCollections.map((collection) => <span key={collection.id} className="rounded-full bg-[#252334] px-2.5 py-1.5 text-[9px] font-bold text-[#b8accf]">{collection.name} <span className="text-[#b0a3ce]">{collection.items.length}</span></span>)}</div></div>}
+            </div>
+
+            <div className="sociality-algo-composer border-t border-[#303643] bg-[#171c26] px-3 pb-3 pt-2.5 sm:px-4">
+              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">{["Trouve des vidéos de football", "Montre-moi des créateurs", "Plus de technologie", "Crée une collection Mon inspiration", "Aide-moi à réviser", "Explique simplement une notion", "Aide-moi sur mon code"].map((suggestion) => <button key={suggestion} onClick={() => { setAlgoInput(suggestion); setAlgoFaceExpression("writing"); }} className="shrink-0 rounded-full border border-[#332b47] bg-[#191e28] px-2.5 py-1.5 text-[9px] font-semibold text-[#b8accf] transition hover:border-[#7968a7] hover:bg-[#2b2440]">{suggestion}</button>)}</div>
+              <form onSubmit={sendAlgoMessage} className="flex items-end gap-2 rounded-[18px] border border-[#342c48] bg-[#1a1f29] p-1.5 transition focus-within:border-[#8b78c7] focus-within:bg-[#171c26] focus-within:shadow-[0_0_0_3px_rgba(121,87,232,.08)]"><textarea value={algoInput} onChange={(event) => { setAlgoInput(event.target.value); setAlgoFaceExpression(event.target.value.trim() ? "writing" : "idle"); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendAlgoMessage(event); } }} rows={1} placeholder="Parle à ALGO…" className="max-h-20 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[11px] text-[#c5cbd7] outline-none placeholder:text-[#9ba8ba]"/><button type="submit" disabled={!algoInput.trim()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] bg-[#a78bfa] text-white shadow-sm transition hover:bg-[#6848c8] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Envoyer à ALGO"><Icon name="send" size={16}/></button></form>
+              <p className="mt-2 text-center text-[8px] text-[#b0a9b9]">Moteur local · environ 50 000 combinaisons de formulations · préférences conservées sur cet appareil.</p>
+            </div>
+          </div>
+        </section>
+      </>}
+
+      <button ref={algoButtonRef} onPointerDown={(event)=>{if(event.button!==0)return;const rect=event.currentTarget.getBoundingClientRect();algoDragRef.current={active:true,pointerId:event.pointerId,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,startX:event.clientX,startY:event.clientY,moved:false};event.currentTarget.setPointerCapture?.(event.pointerId);}} onClick={(event)=>{if(algoDragRef.current.moved){algoDragRef.current.moved=false;return;}setShowAlgoInfo(value=>{const next=!value;setAlgoFaceExpression(next?"happy":"idle");return next;});}} aria-label="Discuter avec ALGO" aria-expanded={showAlgoInfo} title="ALGO · déplacer pour repositionner" style={algoButtonPosition?{left:algoButtonPosition.left,top:algoButtonPosition.top,right:"auto",bottom:"auto",transform:"none",touchAction:"none"}:{touchAction:"none"}} className={`sociality-algo-float fixed z-[59] flex h-[56px] w-[56px] items-center justify-center rounded-full border border-white/75 bg-[linear-gradient(145deg,#49494d,#1b1b1d_65%,#74747a)] text-white shadow-[0_12px_34px_rgba(0,0,0,.38),0_0_0_5px_rgba(255,255,255,.045)] transition duration-200 hover:shadow-[0_16px_38px_rgba(0,0,0,.48)] active:scale-95 ${algoButtonPosition?"":"right-3 bottom-28 sm:bottom-auto sm:right-5 sm:top-1/2 sm:-translate-y-1/2"}`}>
+        <span className="absolute inset-[4px] rounded-full border border-white/15"/><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="relative h-9 w-9"/><span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#242426] bg-[#d8d8dc]"/><span className="algo-float-label absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-white/20 bg-[#1a1a1c] px-1.5 py-0.5 text-[7px] font-black tracking-wide text-white">ALGO</span>
+      </button>
+
+      {modal === "wallpaper-welcome" && <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-md"><section role="dialog" aria-modal="true" aria-labelledby="wallpaper-welcome-title" className="w-full max-w-[430px] overflow-hidden rounded-[28px] border border-white/70 bg-white shadow-[0_28px_100px_rgba(20,25,40,.28)]"><div className="relative overflow-hidden bg-gradient-to-br from-[#171923] via-[#343047] to-[#8d79d2] p-5 text-white"><div className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"/><div className="relative flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10"><Icon name="spark" size={22}/></span><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/60">ALGO · SOCIAL CORE</p><h2 id="wallpaper-welcome-title" className="mt-1 text-lg font-black">Petite question d'ambiance</h2></div></div></div><div className="p-5"><div className="overflow-hidden rounded-2xl border border-[#e4e5eb] bg-[#f5f6f8]"><img src="/sociality-city-wallpaper.png" alt="Fond City de SOCIALITY" className="h-36 w-full object-cover object-center"/></div><h3 className="mt-4 text-base font-black text-[#292d38]">Le fond d'écran actuel te plaît ?</h3><p className="mt-1 text-xs leading-5 text-[#737988]">C'est la ville SOCIALITY en construction, avec ses contours lumineux. Tu pourras le changer à tout moment dans Paramètres.</p><div className="mt-4 grid grid-cols-2 gap-2"><button onClick={()=>chooseWallpaper("city")} className="rounded-full bg-[#282435] px-4 py-3 text-[11px] font-extrabold text-white">Oui, je le garde</button><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full border border-[#dfe1e8] bg-white px-4 py-3 text-[11px] font-extrabold text-[#494e5c]">Non, je change</button></div></div></section></div>}
+
+      {modal === "wallpaper-picker" && <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#111827]/60 p-3 backdrop-blur-md" onClick={()=>setModal("")}><section role="dialog" aria-modal="true" aria-labelledby="wallpaper-picker-title" onClick={(event)=>event.stopPropagation()} className="max-h-[92dvh] w-full max-w-[760px] overflow-y-auto rounded-[26px] border border-white/70 bg-white p-4 text-[#292d38] shadow-[0_28px_100px_rgba(20,25,40,.35)] sm:p-5"><div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#8269bd]">PERSONNALISATION · WALLPAPER STUDIO</p><h2 id="wallpaper-picker-title" className="mt-1 text-xl font-black">Crée ton ambiance</h2><p className="mt-1 text-xs text-[#737988]">Photo, vidéo courte ou design SVG. Les blocs s'adaptent automatiquement au contraste.</p></div><button onClick={()=>setModal("")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f1f5] text-[#656b78]" aria-label="Fermer"><Icon name="close" size={17}/></button></div>
+        <div className="mb-4 overflow-hidden rounded-2xl border border-[#e4e5eb] bg-[#eef0f4]">
+          <div className="relative h-36 sm:h-44" style={{background: wallpaperStyle === "design" ? `linear-gradient(135deg,${wallpaperColorA},${wallpaperColorB})` : wallpaperStyle === "night" ? "linear-gradient(145deg,#101828,#26304a)" : "linear-gradient(145deg,#f7f8fb,#dce2ed)"}}>
+            {wallpaperMediaUrl && wallpaperMediaType === "image" && <img src={wallpaperMediaUrl} alt="Aperçu du fond importé" className="absolute inset-0 h-full w-full object-cover"/>}
+            {wallpaperMediaUrl && wallpaperMediaType === "video" && <video src={wallpaperMediaUrl} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover"/>}
+            {!wallpaperMediaUrl && wallpaperStyle === "city" && <img src="/sociality-city-wallpaper.png" alt="Ville SOCIALITY" className="absolute inset-0 h-full w-full object-cover"/>}
+            {!wallpaperMediaUrl && wallpaperStyle === "design" && <svg viewBox="0 0 600 220" preserveAspectRatio="none" className="absolute inset-0 h-full w-full opacity-50"><defs><pattern id="wallpaperPreviewPattern" width="54" height="54" patternUnits="userSpaceOnUse">{wallpaperPattern === "dots" ? <circle cx="5" cy="5" r="2" fill="currentColor"/> : wallpaperPattern === "grid" ? <path d="M54 0H0V54" fill="none" stroke="currentColor" strokeWidth=".8"/> : wallpaperPattern === "waves" ? <path d="M0 14 Q13 2 27 14 T54 14 M0 40 Q13 28 27 40 T54 40" fill="none" stroke="currentColor" strokeWidth="1.2"/> : <><circle cx="27" cy="27" r="18" fill="none" stroke="currentColor"/><circle cx="27" cy="27" r="7" fill="none" stroke="currentColor"/><path d="M27 0V54M0 27H54" stroke="currentColor" opacity=".4"/></>}</pattern></defs><rect width="600" height="220" fill="url(#wallpaperPreviewPattern)"/></svg>}
+            <div className="absolute bottom-3 left-3 rounded-full border border-white/40 bg-black/30 px-3 py-1.5 text-[9px] font-bold text-white backdrop-blur-md">APERÇU · {wallpaperTone === "auto" ? `AUTO ${wallpaperDetectedTone === "dark" ? "SOMBRE" : "CLAIR"}` : wallpaperTone.toUpperCase()}</div>
+          </div>
+        </div>
+        <div className="mb-5"><h3 className="mb-2 text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Fonds SOCIALITY</h3><div className="grid grid-cols-3 gap-2"><button onClick={()=>chooseWallpaper("city")} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="city"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><img src="/sociality-city-wallpaper.png" alt="Ville" className="h-20 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">City</span></button><button onClick={()=>chooseWallpaper("minimal")} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="minimal"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><span className="block h-20 bg-[radial-gradient(ellipse_at_15%_10%,rgba(180,190,207,.25),transparent_42%),repeating-linear-gradient(135deg,rgba(60,68,82,.08)_0_1px,transparent_1px_18px),linear-gradient(180deg,#fff,#eef0f4)]"/><span className="block p-2 text-[10px] font-extrabold">Minimal</span></button><button onClick={()=>chooseWallpaper("night")} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="night"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><span className="block h-20 bg-[radial-gradient(ellipse_at_70%_15%,rgba(122,108,190,.35),transparent_40%),linear-gradient(145deg,#111827,#29334b)]"/><span className="block p-2 text-[10px] font-extrabold">City Night</span></button></div></div>
+        <div className="mb-5 rounded-2xl border border-[#e6e7ed] bg-[#fafbfc] p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Utiliser une photo de ton appareil</h3><p className="mt-1 text-[10px] text-[#858b99]">Choisis un JPG, PNG ou WebP dans ta galerie/fichiers. Une vidéo MP4/WebM courte est aussi acceptée · 25 Mo maximum.</p></div><label className="cursor-pointer rounded-full bg-[#292435] px-4 py-2.5 text-[10px] font-extrabold text-white">Importer une photo / vidéo<input type="file" accept="image/jpeg,image/png,image/webp,image/*,video/mp4,video/webm" onChange={handleWallpaperUpload} className="sr-only"/></label></div><p className="text-[10px] text-[#858b99]">{wallpaperMediaType ? `Fond personnel actif : ${wallpaperMediaType === "video" ? "vidéo" : "photo"}.` : "Les fichiers restent dans le stockage local de ce navigateur."}</p></div>
+        <div className="rounded-2xl border border-[#e6e7ed] bg-[#fafbfc] p-3"><div className="mb-3"><h3 className="text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Compose un design avec motifs SVG</h3><p className="mt-1 text-[10px] text-[#858b99]">Choisis deux couleurs et un motif pour créer ton fond.</p></div><div className="grid grid-cols-2 gap-3"><label className="text-[10px] font-bold text-[#626978]">Couleur principale<input aria-label="Couleur principale du fond" type="color" value={wallpaperColorA} onChange={(event)=>setWallpaperColorA(event.target.value)} className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#dfe1e8] bg-white p-1"/></label><label className="text-[10px] font-bold text-[#626978]">Couleur secondaire<input aria-label="Couleur secondaire du fond" type="color" value={wallpaperColorB} onChange={(event)=>setWallpaperColorB(event.target.value)} className="mt-1 h-10 w-full cursor-pointer rounded-lg border border-[#dfe1e8] bg-white p-1"/></label></div><div className="mt-3 grid grid-cols-4 gap-2">{[{id:"orbits",label:"Orbes"},{id:"dots",label:"Points"},{id:"grid",label:"Grille"},{id:"waves",label:"Vagues"}].map((item)=><button key={item.id} onClick={()=>setWallpaperPattern(item.id)} className={`rounded-xl border p-2 text-center ${wallpaperPattern===item.id?"border-[#9275e9] bg-[#f0ebff] text-[#5b438e]":"border-[#e5e6ec] bg-white text-[#687080]"}`}><span className="mx-auto mb-1 flex h-8 w-full items-center justify-center rounded-lg bg-[#edf0f5] text-lg">{item.id==="orbits"?"◎":item.id==="dots"?"⠿":item.id==="grid"?"▦":"≋"}</span><span className="text-[9px] font-bold">{item.label}</span></button>)}</div><button onClick={applyDesignWallpaper} className="mt-3 w-full rounded-full bg-[#6f55bc] py-3 text-[11px] font-extrabold text-white shadow-[0_8px_20px_rgba(111,85,188,.2)]">Appliquer mon design SVG</button></div>
+        <div className="mt-4 rounded-2xl border border-[#e6e7ed] p-3"><div className="mb-2"><h3 className="text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Adaptation des blocs</h3><p className="mt-1 text-[10px] text-[#858b99]">Auto analyse la luminosité du fond et ajuste les cartes, textes, bordures et champs.</p></div><div className="flex flex-wrap gap-2">{[{id:"auto",label:"Automatique"},{id:"light",label:"Mode clair"},{id:"dark",label:"Mode sombre"}].map((item)=><button key={item.id} onClick={()=>setWallpaperTone(item.id)} className={`rounded-full border px-3 py-2 text-[10px] font-extrabold ${wallpaperTone===item.id?"border-[#8065cc] bg-[#f0ebff] text-[#60489d]":"border-[#e3e5ec] bg-white text-[#687080]"}`}>{item.label}</button>)}</div></div>
+      </section></div>}
+
+      {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative w-full max-w-[470px] overflow-hidden rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
+        <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><p className="mb-3 text-sm font-extrabold text-[#e8ecf4]">Thème de SOCIALITY</p><div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/10 p-1.5">{[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Automatique",icon:"monitor"}].map(option=><button key={option.id} onClick={()=>selectThemePreference(option.id)} aria-pressed={themePreference===option.id} className={`flex flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-[10px] font-bold transition ${themePreference===option.id?"border border-[#a78bfa]/55 bg-[#a78bfa]/15 text-white":"border border-transparent bg-white/[.03] text-[#9daabc]"}`}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div><p className="mt-2 text-[9px] text-[#8f9bae]">Automatique suit le mode clair ou sombre configuré sur ton appareil.</p></div>
+        <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Fond d'écran</p><p className="mt-1 text-[10px] text-[#8f9bae]">{wallpaperStyle === "city" ? "City · ville en construction" : wallpaperStyle === "minimal" ? "Minimal · blanc architectural" : "City Night · ambiance nocturne"}</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#2b2442] px-3 py-2 text-[10px] font-bold text-[#c9b7ff]">Changer</button></div></div>
+        <div className="relative rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Bordure LED</p><p className="mt-1 text-[10px] text-[#8f9bae]">Un halo discret sur les bords de l'écran.</p></div><button type="button" role="switch" aria-checked={ledEnabled} onClick={() => setLedEnabled((value) => !value)} className={`relative h-7 w-12 rounded-full transition ${ledEnabled ? "bg-[#a78bfa]" : "bg-[#3b4352]"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${ledEnabled ? "left-6" : "left-1"}`}/></button></div>
+          <div className="mt-5"><p className="mb-3 text-[10px] font-bold uppercase tracking-[.13em] text-[#8f9bae]">Couleur de lumière</p><div className="flex flex-wrap gap-2">{[{name:"Violet néon",color:"#9b7bff"},{name:"Bleu glacier",color:"#55c9ff"},{name:"Rose électrique",color:"#ff70b8"},{name:"Vert laser",color:"#55e6b5"},{name:"Blanc froid",color:"#d7e4ff"}].map((choice) => <button key={choice.color} onClick={() => setLedColor(choice.color)} title={choice.name} aria-label={choice.name} aria-pressed={ledColor === choice.color} className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${ledColor === choice.color ? "border-white scale-110" : "border-white/10 hover:border-white/40"}`} style={{background:choice.color,boxShadow:ledColor === choice.color ? `0 0 20px ${choice.color}99` : "none"}}><span className={`h-2 w-2 rounded-full bg-[#10151e] ${ledColor === choice.color ? "opacity-100" : "opacity-0"}`}/></button>)}</div><p className="mt-2 text-[10px] text-[#8491a5]">{({"#9b7bff":"Violet néon","#55c9ff":"Bleu glacier","#ff70b8":"Rose électrique","#55e6b5":"Vert laser","#d7e4ff":"Blanc froid"})[ledColor] || "Couleur personnalisée"}</p></div>
+          <div className="mt-5"><p className="mb-2 text-[10px] font-bold uppercase tracking-[.13em] text-[#8f9bae]">Intensité</p><div className="grid grid-cols-3 gap-2">{[{id:"soft",label:"Discrète"},{id:"medium",label:"Équilibrée"},{id:"strong",label:"Intense"}].map((item) => <button key={item.id} onClick={() => setLedIntensity(item.id)} className={`rounded-xl border px-3 py-2.5 text-[10px] font-bold transition ${ledIntensity === item.id ? "border-[#a78bfa]/60 bg-[#a78bfa]/15 text-[#d6caff]" : "border-white/10 bg-white/[.03] text-[#9aa6b7] hover:bg-white/[.06]"}`}>{item.label}</button>)}</div></div>
+          <div className="mt-5 rounded-[18px] border border-white/10 bg-white/[.025] p-3"><div className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-extrabold text-[#e8ecf4]">Visage expressif d'ALGO</p><p className="mt-1 text-[9px] text-[#8f9bae]">Réactions liées aux actions réelles dans l'application.</p></div><button type="button" role="switch" aria-checked={algoFaceEnabled} onClick={() => setAlgoFaceEnabled(value => !value)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${algoFaceEnabled ? "bg-[#a78bfa]" : "bg-[#3b4352]"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${algoFaceEnabled ? "left-6" : "left-1"}`}/></button></div><div className="mt-3 flex items-center gap-3 rounded-xl bg-black/10 p-3"><AlgoFace expression={algoFaceEnabled ? algoFaceMood : "neutral"} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-12 w-12"/><div className="min-w-0 flex-1"><p className="text-[10px] font-bold text-[#e8ecf4]">{algoFaceEnabled ? ({morning:"Bien réveillé",idle:"Au calme",evening:"Détendu",sleep:"En veille",happy:"Content de te voir",writing:"Je te lis",thinking:"Je réfléchis",speaking:"Je réponds",satisfied:"Réponse terminée",confused:"Petit souci",neutral:"Expression neutre"}[algoFaceMood] || "ALGO" ) : "Visage neutre"}</p><p className="mt-1 text-[9px] text-[#8f9bae]">{ledEnabled ? "Éclairage synchronisé avec la couleur LED." : "LED désactivée · visage sans halo."}</p></div></div><label className="mt-3 block text-[9px] font-bold text-[#9aa6b7]">Animations<select value={algoFaceMotion} onChange={event=>setAlgoFaceMotion(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#171c26] px-3 py-2.5 text-[10px] text-white"><option value="normal">Naturelles</option><option value="reduced">Réduites</option><option value="off">Désactivées</option></select></label></div>
+          <div className="mt-5 overflow-hidden rounded-[16px] border border-white/10 p-3"><div className="mb-2 flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{background:ledColor,boxShadow:`0 0 12px ${ledColor}`}}/><span className="text-[9px] font-extrabold uppercase tracking-[.15em] text-[#93a0b3]">Aperçu de ton ambiance</span></div><div className="relative h-20 overflow-hidden rounded-xl border border-white/10 bg-[linear-gradient(135deg,#171c26,#0b0f16)]"><div className="absolute inset-0 rounded-xl" style={{boxShadow:`inset 0 0 18px ${ledEnabled ? ledColor + "55" : "transparent"},inset 0 0 55px ${ledEnabled ? ledColor + "22" : "transparent"}`,border:`1px solid ${ledEnabled ? ledColor + "88" : "#353d49"}`}}/><div className="absolute inset-x-0 bottom-0 h-px" style={{background:ledEnabled ? `linear-gradient(90deg,transparent,${ledColor},transparent)` : "#353d49"}}/><div className="absolute inset-0 flex items-center justify-center"><span className="text-[10px] font-black tracking-[.2em] text-[#dce2ee]">SOCIALITY <span style={{color:ledColor}}>✦</span></span></div></div></div>
+        </div><div className="relative mt-4 flex items-center justify-between gap-3"><button onClick={() => { setLedColor("#9b7bff"); setLedIntensity("medium"); setLedEnabled(true); }} className="rounded-full px-3 py-2 text-[10px] font-bold text-[#8f9bae] hover:bg-white/5">Réinitialiser</button><button onClick={() => { setModal(""); notify("Ton ambiance SOCIALITY est enregistrée sur cet appareil."); }} className="rounded-full bg-[#a78bfa] px-5 py-2.5 text-xs font-black text-[#100e18] shadow-[0_0_24px_rgba(167,139,250,.28)] transition hover:bg-[#c0adff]">Appliquer</button></div></div></div>}
+
+      {modal === "create-hub" && <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/65 p-3 backdrop-blur-md sm:items-center" onClick={()=>setModal("")}><section role="dialog" aria-modal="true" aria-labelledby="create-hub-title" onClick={event=>event.stopPropagation()} className="w-full max-w-[480px] overflow-hidden rounded-[28px] border border-white/15 bg-[#111214] p-4 text-white shadow-[0_28px_100px_rgba(0,0,0,.55)] sm:p-5"><div className="mb-4 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/45">SOCIALITY CREATE</p><h2 id="create-hub-title" className="mt-1 text-lg font-black">Qu'est-ce qu'on crée ?</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[.08] text-white/70" aria-label="Fermer"><Icon name="close" size={17}/></button></div><button onClick={()=>{setModal("");openVideoStudio();}} className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-white/15 bg-[linear-gradient(110deg,#24212d,#141417)] p-4 text-left transition hover:border-white/35"><span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-black"><Icon name="videoCamera" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Vidéo / Réel</b><small className="mt-1 block text-[10px] text-white/55">Ouvrir le studio de création vidéo.</small></span><Icon name="arrow" size={17} className="text-white/55"/></button><div className="grid grid-cols-2 gap-2"><button onClick={()=>{setModal("");openPhotoPost();}} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.05] p-3 text-left transition hover:bg-white/[.09]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><Icon name="image" size={19}/></span><span><b className="block text-xs">Publication</b><small className="text-[9px] text-white/50">Photo ou texte</small></span></button><button onClick={()=>{setModal("");setStoryText("");setStoryMedia(null);setModal("story");}} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.05] p-3 text-left transition hover:bg-white/[.09]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><Icon name="layers" size={19}/></span><span><b className="block text-xs">Story</b><small className="text-[9px] text-white/50">Format 9:16</small></span></button></div></section></div>}
+
+      {modal === "create" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[540px] overflow-hidden rounded-[25px] bg-[#171c26] shadow-[0_24px_80px_rgba(20,16,35,.25)]"><div className="flex items-center justify-between border-b border-[#303743] px-5 py-4"><div><h2 className="font-black">Nouvelle publication</h2><p className="mt-0.5 text-xs text-[#9daabc]">Photo, texte ou carrousel.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934] text-[#aab5c5]"><Icon name="close" size={18}/></button></div><div className="p-5"><div className="mb-4 flex items-center gap-3"><Avatar person={profile}/><div><p className="text-sm font-extrabold">{profile.name}</p><p className="text-xs text-[#9daabc]">Publication publique</p></div></div><textarea value={draft} onChange={(event) => setDraft(event.target.value)} autoFocus placeholder="Qu'as-tu envie de partager ?" className="min-h-[125px] w-full resize-none rounded-2xl bg-[#1c222d] p-4 text-sm leading-6 outline-none placeholder:text-[#9ba8ba] focus:ring-2 focus:ring-violet-100"/><div className="mt-3 flex flex-wrap items-center gap-2"><select value={draftCategory} onChange={(event) => setDraftCategory(event.target.value)} className="rounded-xl border border-[#333946] bg-[#171c26] px-3 py-2.5 text-xs font-bold text-[#c4cad7] outline-none"><option>Lifestyle</option><option>Créativité</option><option>Technologie</option><option>Gaming</option><option>Sport</option><option>Musique</option><option>Voyage</option></select><label className="flex cursor-pointer items-center gap-2 rounded-xl bg-[#2b2442] px-3 py-2.5 text-xs font-extrabold text-[#a78bfa] transition hover:bg-[#32294e]"><Icon name="image" size={16}/> Médias (6 max)<input id="sociality-post-media-input" type="file" multiple accept="image/*,video/*" className="hidden" onChange={chooseMedia}/></label>{draftMedia && <span className="max-w-[160px] truncate text-[10px] text-[#a9b4c5]">{draftMedia.name}</span>}</div>{draftMedia && <div className="relative mt-3 overflow-hidden rounded-2xl bg-black">{draftMedia.type.startsWith("video/") ? <video src={draftMedia.url} controls playsInline className="max-h-64 w-full"/> : <img src={draftMedia.url} alt="Aperçu" className="max-h-64 w-full object-cover"/>}<button onClick={() => { draftMediaList.forEach((item) => item.url?.startsWith("blob:") && URL.revokeObjectURL(item.url)); setDraftMedia(null); setDraftMediaList([]); }} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white"><Icon name="close" size={16}/></button></div>}<div className="mt-4 grid grid-cols-2 gap-2"><input value={draftTags} onChange={(event) => setDraftTags(event.target.value)} placeholder="Hashtags, mots-clés" className="rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs outline-none"/><input value={draftMentions} onChange={(event) => setDraftMentions(event.target.value)} placeholder="Mentions (@compte)" className="rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs outline-none"/></div><input value={draftLocation} onChange={(event) => setDraftLocation(event.target.value)} placeholder="Lieu (facultatif)" className="mt-2 w-full rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs outline-none"/><div className="mt-2 grid grid-cols-2 gap-2"><select value={draftAudience} onChange={(event) => setDraftAudience(event.target.value)} className="rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs"><option>Public</option><option>Abonnés</option><option>Amis proches</option><option>Privé</option></select><input value={draftPollQuestion} onChange={(event) => setDraftPollQuestion(event.target.value)} placeholder="Question du sondage (facultatif)" className="rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs outline-none"/></div>{draftPollQuestion.trim() && <input value={draftPollOptions} onChange={(event) => setDraftPollOptions(event.target.value)} placeholder="Options séparées par des virgules" className="mt-2 w-full rounded-xl border border-[#343b48] bg-[#1c222d] px-3 py-2.5 text-xs outline-none"/>}<div className="mt-3 grid grid-cols-2 gap-2"><button onClick={saveDraft} className="rounded-full border border-[#454052] bg-[#222934] py-2.5 text-xs font-bold text-[#c8c1d9]">Enregistrer brouillon</button><button onClick={() => { setDraftScheduleAt(new Date(Date.now()+3600000).toISOString().slice(0,16)); setModal("schedule-post"); }} className="rounded-full border border-[#454052] bg-[#222934] py-2.5 text-xs font-bold text-[#c8c1d9]">Programmer</button></div><button onClick={publishPost} className="mt-2 w-full rounded-full bg-[#a78bfa] py-3 text-sm font-extrabold text-white transition hover:bg-[#8f6cf0]">{editingPostId ? "Enregistrer les modifications" : "Publier"}</button></div></div></div>}
+
+      {modal === "story" && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-2 backdrop-blur-md sm:p-4" onClick={() => setModal("")}><section onClick={(event)=>event.stopPropagation()} className="flex max-h-[96dvh] w-full max-w-[960px] flex-col overflow-hidden rounded-[26px] border border-white/10 bg-[#171923] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#cbbaff]">CREATOR SPACE · STORIES</p><h2 className="mt-0.5 text-base font-black">Studio Story</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={18}/></button></header><div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-3 sm:p-5 md:grid-cols-[minmax(0,1fr)_320px]"><div className="flex min-h-[420px] items-center justify-center rounded-[22px] bg-[#0e1119] p-3"><div className="relative flex h-[min(70vh,620px)] aspect-[9/16] max-w-full flex-col overflow-hidden rounded-[20px] border border-white/10 shadow-2xl" style={{background:storyMedia?"#090b11":storyBackground}}>{storyMedia?.url && (storyMedia.type?.startsWith("video/")?<video src={storyMedia.url} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover"/>:<img src={storyMedia.url} alt="Aperçu de story" className="absolute inset-0 h-full w-full object-cover"/>)}<div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/30"/><div className="relative flex items-center gap-2 p-3"><Avatar person={profile} size="h-8 w-8"/><div className="min-w-0"><b className="block text-[10px] text-white">{profile.name}</b><small className="text-[8px] text-white/75">À l'instant</small></div><span className="ml-auto rounded-full bg-black/30 px-2 py-1 text-[8px] text-white/80">Aperçu</span></div><div className={`relative flex flex-1 flex-col px-5 ${storyTextPosition==="top"?"justify-start pt-12":storyTextPosition==="bottom"?"justify-end pb-12":"justify-center"}`}><p className={`w-full break-words text-2xl leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,.65)] ${storyTextFont==="serif"?"font-serif":storyTextFont==="light"?"font-light":storyTextFont==="mono"?"font-mono font-bold":"font-black"}`} style={{color:storyTextColor,textAlign:storyTextAlign}}>{storyText || "Ton moment commence ici ✨"}</p></div><div className="relative flex items-center gap-2 p-3"><span className="flex-1 rounded-full border border-white/45 bg-black/20 px-3 py-2 text-[9px] text-white/80">Envoyer un message…</span><Icon name="heart" size={18}/><Icon name="send" size={17}/></div></div></div><div className="space-y-3"><div className="rounded-2xl bg-white/[.04] p-3"><div className="mb-2 flex items-center justify-between"><b className="text-[11px]">Média</b><span className="text-[9px] text-white/40">Image ou vidéo</span></div><label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-white/[.04] px-3 py-3 text-[10px] font-bold text-white/80 hover:bg-white/[.08]"><Icon name="image" size={16}/> {storyMedia?"Remplacer le média":"Importer depuis l'appareil"}<input type="file" accept="image/*,video/*" className="hidden" onChange={async (event)=>{const file=event.target.files?.[0];if(!file)return;if(!(file.type.startsWith("image/")||file.type.startsWith("video/"))){notify("Choisis une image ou une vidéo.");return;}if(file.size>30*1024*1024){notify("30 Mo maximum pour une story dans cette bêta.");return;}if(storyMedia?.url)URL.revokeObjectURL(storyMedia.url);let mediaKey="";try{mediaKey=await saveSocialityMedia(file);}catch(error){console.warn("Stockage story local indisponible",error);notify("Impossible de sauvegarder ce média dans le navigateur. Libère de l'espace puis réessaie.");return;}setStoryMedia({url:URL.createObjectURL(file),type:file.type,name:file.name,mediaKey});}}/></label><textarea value={storyText} onChange={(event)=>setStoryText(event.target.value)} maxLength={220} placeholder="Écris quelque chose…" className="mt-3 min-h-20 w-full resize-none rounded-xl bg-[#242936] p-3 text-xs leading-5 outline-none focus:ring-2 focus:ring-violet-300"/><div className="mt-2 flex flex-wrap gap-1.5">{["✨","🔥","💜","😂","📍","🎵","🤍"].map((emoji)=><button key={emoji} onClick={()=>setStoryText((current)=>`${current}${current?" ":""}${emoji}`)} className="rounded-lg bg-white/10 px-2 py-1.5 text-sm">{emoji}</button>)}</div></div><div className="rounded-2xl bg-white/[.04] p-3"><b className="text-[11px]">Style du texte</b><div className="mt-2 grid grid-cols-4 gap-1.5">{[{value:"bold",label:"Fort"},{value:"light",label:"Fin"},{value:"serif",label:"Serif"},{value:"mono",label:"Mono"}].map((item)=><button key={item.value} onClick={()=>setStoryTextFont(item.value)} className={`rounded-lg px-2 py-2 text-[9px] font-bold ${storyTextFont===item.value?"bg-[#a78bfa] text-white":"bg-white/10 text-white/65"}`}>{item.label}</button>)}</div><div className="mt-3 flex items-center justify-between gap-2"><span className="text-[10px] text-white/65">Couleur</span><div className="flex gap-2">{["#ffffff","#ffe3a3","#ffb8c8","#c8b6ff","#b9f5db","#171923"].map((color)=><button key={color} onClick={()=>setStoryTextColor(color)} aria-label={`Couleur ${color}`} className={`h-6 w-6 rounded-full border-2 ${storyTextColor===color?"border-[#a78bfa] ring-2 ring-[#a78bfa]/30":"border-white/30"}`} style={{background:color}}/>)}</div></div><div className="mt-3 grid grid-cols-2 gap-2"><label className="text-[9px] text-white/55">Position<select value={storyTextPosition} onChange={(event)=>setStoryTextPosition(event.target.value)} className="mt-1 w-full rounded-lg bg-[#242936] p-2 text-[10px] text-white"><option value="top">En haut</option><option value="center">Centre</option><option value="bottom">En bas</option></select></label><label className="text-[9px] text-white/55">Alignement<select value={storyTextAlign} onChange={(event)=>setStoryTextAlign(event.target.value)} className="mt-1 w-full rounded-lg bg-[#242936] p-2 text-[10px] text-white"><option value="left">Gauche</option><option value="center">Centre</option><option value="right">Droite</option></select></label></div><div className="mt-3"><span className="text-[9px] text-white/55">Arrière-plan</span><div className="mt-1.5 grid grid-cols-4 gap-2">{["linear-gradient(145deg,#382c54,#6b477b 55%,#f0a6a6)","linear-gradient(145deg,#122d43,#427c8e,#b6d2d0)","linear-gradient(145deg,#653b34,#c57b5e,#f0c18a)","linear-gradient(145deg,#17251f,#52735e,#b1c6a5)"].map((gradient,index)=><button key={index} onClick={()=>{setStoryBackground(gradient);setStoryMedia(null);}} aria-label={`Fond ${index+1}`} className="h-8 rounded-lg border border-white/20" style={{background:gradient}}/>)}</div></div></div><label className="block rounded-2xl bg-white/[.04] p-3 text-[10px] font-bold text-white/70">Audience<select value={storyAudience} onChange={(event)=>setStoryAudience(event.target.value)} className="mt-2 w-full rounded-xl bg-[#242936] p-3 text-xs text-white"><option>Abonnés</option><option>Amis proches</option><option>Public</option></select></label><button onClick={publishStory} className="w-full rounded-full bg-gradient-to-r from-[#a78bfa] to-[#8464e8] py-3 text-xs font-extrabold text-white shadow-[0_8px_24px_rgba(132,100,232,.25)]">Partager la Story · 24 h</button></div></div></section></div>}
+      {modal === "story-view" && activeStory && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex min-h-[min(650px,85vh)] w-full max-w-[370px] flex-col justify-between overflow-hidden rounded-[28px] p-5 shadow-2xl" style={{background:activeStory.appearance?.background || "linear-gradient(135deg,#382c54,#2c2340,#ffd9d1)"}}><div className="absolute inset-x-4 top-3 h-1 rounded-full bg-[#171c26]/40"><div className="h-full w-1/2 rounded-full bg-[#171c26]"/></div><div className="relative mt-3 flex items-center gap-2"><button onClick={()=>openAccount(activeStory)} className="flex items-center gap-2 text-left"><Avatar person={activeStory} size="h-9 w-9"/><span className="text-sm font-extrabold text-[#edf0f7]">{activeStory.nickname || activeStory.name}<span className="block text-[10px] font-normal text-[#b8c2d1]">{activeStory.audience || "Story récente"} · {(activeStory.viewers || []).length} vue(s)</span></span></button><button onClick={() => setModal("")} className="ml-auto text-[#c5cbd7]"><Icon name="close" size={20}/></button></div><div className="relative px-4 text-center">{activeStory.media && (activeStory.mediaType === "video" ? <video src={activeStory.media} controls playsInline className="mb-3 max-h-[38vh] w-full rounded-xl object-contain"/> : <img src={activeStory.media} alt="Story" className="mb-3 max-h-[38vh] w-full rounded-xl object-cover"/>)}<p className={`text-2xl leading-snug drop-shadow ${activeStory.appearance?.font==="serif"?"font-serif":activeStory.appearance?.font==="light"?"font-light":activeStory.appearance?.font==="mono"?"font-mono font-bold":"font-black"}`} style={{color:activeStory.appearance?.textColor||"#edf0f7",textAlign:activeStory.appearance?.align||"center"}}>{activeStory.text || "Un instant à partager."}</p></div><div className="relative flex items-center gap-2"><button onClick={() => createHighlight(activeStory)} className="rounded-full border border-white/20 bg-[#171c26]/50 px-3 py-2 text-[10px] font-bold text-[#e9e2ff]">À la une</button><div className="flex flex-1 items-center gap-2 rounded-full border border-white/20 bg-[#171c26]/50 px-4 py-3 text-xs text-[#c5cbd7]">Répondre à {activeStory.name}<button onClick={() => { const contact = chatContacts.find((person) => person.name === activeStory.name); if (contact) startConversation(contact); else notify("Tu ne peux pas répondre à ta propre story."); }} className="ml-auto text-[#a78bfa]"><Icon name="send" size={16}/></button></div></div></div></div>}
+
+      {modal === "note" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[390px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><div><h2 className="font-black">Ta note</h2><p className="mt-1 text-xs text-[#9daabc]">Une pensée courte visible dans ta messagerie pendant 24 h.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div><textarea maxLength={60} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="Quoi de neuf ?" className="min-h-28 w-full resize-none rounded-2xl bg-[#1c222d] p-4 text-sm outline-none focus:ring-2 focus:ring-violet-100"/><div className="mt-2 flex items-center justify-between"><span className="text-[10px] text-[#9daabc]">Visible pendant 24 h</span><span className="text-[10px] font-bold text-[#9daabc]">{noteDraft.length}/60</span></div><button onClick={publishNote} disabled={!noteDraft.trim()} className="mt-4 w-full rounded-full bg-[#a78bfa] py-3 text-sm font-extrabold text-white disabled:opacity-40">Partager la note</button></div></div>}
+
+      {modal === "schedule-post" && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal("create")}><div onClick={(event)=>event.stopPropagation()} className="w-full max-w-[390px] rounded-[24px] border border-white/10 bg-[#171c26] p-5"><h3 className="font-black">Programmer la publication</h3><p className="mt-1 text-xs text-[#9daabc]">Choisis une date future. La programmation sera simulée sur cet appareil.</p><input type="datetime-local" value={draftScheduleAt} onChange={(event)=>setDraftScheduleAt(event.target.value)} className="mt-4 w-full rounded-xl bg-[#222934] p-3 text-xs"/><button onClick={schedulePost} className="mt-3 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Confirmer la programmation</button></div></div>}
+      {modal === "group-create" && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/70 p-3 backdrop-blur-md" onClick={()=>setModal("")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[460px] overflow-hidden rounded-[25px] border border-white/10 bg-[#171c26] shadow-2xl"><header className="flex items-center justify-between border-b border-[#303743] px-5 py-4"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">MESSAGES · NOUVEAU GROUPE</p><h3 className="mt-1 text-base font-black">Créer un groupe</h3></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934] text-[#b8c1cf]"><Icon name="close"/></button></header><div className="max-h-[72vh] space-y-4 overflow-y-auto p-5"><div className="flex items-center gap-3 rounded-2xl bg-[#202631] p-3"><span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#34294d] text-[#cbbaff]"><Icon name="users" size={23}/></span><div className="min-w-0 flex-1"><b className="block text-xs">Ton espace privé</b><p className="mt-1 text-[10px] leading-4 text-[#8f9bad]">Choisis quelques personnes, puis donne un nom au groupe.</p></div></div><label className="block text-[10px] font-bold text-[#c2c9d5]">Nom du groupe<input value={groupDraft.name} onChange={(event)=>setGroupDraft((current)=>({...current,name:event.target.value}))} maxLength={40} placeholder="Ex. Les proches, Projet créatif…" className="mt-1.5 w-full rounded-xl border border-[#343b48] bg-[#202631] p-3 text-xs outline-none focus:border-[#a78bfa]"/></label><label className="block text-[10px] font-bold text-[#c2c9d5]">Description (facultatif)<textarea value={groupDraft.description} onChange={(event)=>setGroupDraft((current)=>({...current,description:event.target.value}))} maxLength={140} placeholder="À quoi sert ce groupe ?" className="mt-1.5 min-h-16 w-full resize-none rounded-xl border border-[#343b48] bg-[#202631] p-3 text-xs outline-none focus:border-[#a78bfa]"/></label><div><div className="mb-2 flex items-center justify-between"><b className="text-[10px] font-bold text-[#c2c9d5]">Ajouter des participants</b><span className="rounded-full bg-[#2b2442] px-2.5 py-1 text-[9px] font-bold text-[#cbbaff]">{groupDraft.participantIds.length} sélectionné(s)</span></div><div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-[#303743] bg-[#141923] p-2">{chatContacts.filter((person)=>!person.group && person.id!=="me").map((person)=><button key={person.id} type="button" onClick={()=>toggleGroupParticipant(person.id)} className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition ${groupDraft.participantIds.includes(person.id)?"bg-[#302747]":"hover:bg-[#202631]"}`}><Avatar person={person} size="h-9 w-9" online={person.online}/><span className="min-w-0 flex-1"><b className="block text-xs">{person.name}</b><small className="text-[9px] text-[#8f9bad]">{person.handle}</small></span><span className={`flex h-5 w-5 items-center justify-center rounded-full border ${groupDraft.participantIds.includes(person.id)?"border-[#a78bfa] bg-[#a78bfa] text-white":"border-[#566174] text-transparent"}`}><Icon name="check" size={12}/></span></button>)}</div></div><label className="block text-[10px] font-bold text-[#c2c9d5]">Visibilité<select value={groupDraft.visibility} onChange={(event)=>setGroupDraft((current)=>({...current,visibility:event.target.value}))} className="mt-1.5 w-full rounded-xl border border-[#343b48] bg-[#202631] p-3 text-xs"><option>Privé</option><option>Sur invitation</option></select></label><button onClick={createChatGroup} disabled={!groupDraft.name.trim() || !groupDraft.participantIds.length} className="w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white transition hover:bg-[#9271ee] disabled:cursor-not-allowed disabled:opacity-40">Créer le groupe · {groupDraft.participantIds.length+1} membres</button><p className="text-center text-[9px] leading-4 text-[#78869a]">Groupe et participants enregistrés localement sur cet appareil dans cette bêta.</p></div></section></div>}
+      {modal === "group-info" && groupInfoTarget && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/70 p-3 backdrop-blur-md" onClick={()=>setModal("")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[420px] rounded-[25px] border border-white/10 bg-[#171c26] p-5 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">ESPACE DE GROUPE</p><h3 className="mt-1 text-xl font-black">{groupInfoTarget.name}</h3><p className="mt-1 text-[10px] text-[#9daabc]">{groupInfoTarget.members || groupInfoTarget.memberIds?.length || 1} membres · {groupInfoTarget.visibility || "Groupe privé"}</p></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close"/></button></div>{groupInfoTarget.description && <p className="mt-4 rounded-xl bg-[#202631] p-3 text-xs leading-5 text-[#bfc7d5]">{groupInfoTarget.description}</p>}<div className="mt-4 flex items-center justify-between"><b className="text-xs">Participants</b><span className="text-[9px] text-[#8f9bad]">Administrateur : {profile.name}</span></div><div className="mt-2 space-y-2">{(groupInfoTarget.memberIds || []).map((id)=>{const person=id==="me"?profile:chatContacts.find((entry)=>entry.id===id);if(!person)return null;return <div key={id} className="flex items-center gap-2 rounded-xl bg-[#202631] p-2"><Avatar person={person} size="h-8 w-8"/><span className="min-w-0 flex-1 text-xs font-bold">{person.name}</span>{id==="me"&&<span className="rounded-full bg-[#2b2442] px-2 py-1 text-[8px] font-bold text-[#cbbaff]">Admin</span>}</div>;})}</div><button onClick={()=>{setModal("");openGroupCreator();}} className="mt-4 w-full rounded-full border border-[#47405e] py-2.5 text-[10px] font-bold text-[#cbbaff]">Créer un autre groupe</button></section></div>}
+      {modal === "community-create" && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal("")}><div onClick={(event)=>event.stopPropagation()} className="w-full max-w-[430px] rounded-[24px] border border-white/10 bg-[#171c26] p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-black">Créer une communauté</h3><button onClick={()=>setModal("")}><Icon name="close"/></button></div><input value={communityDraft.name} onChange={(event)=>setCommunityDraft((current)=>({...current,name:event.target.value}))} placeholder="Nom de la communauté" className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><select value={communityDraft.topic} onChange={(event)=>setCommunityDraft((current)=>({...current,topic:event.target.value}))} className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs">{categories.slice(1).map((item)=><option key={item}>{item}</option>)}</select><textarea value={communityDraft.description} onChange={(event)=>setCommunityDraft((current)=>({...current,description:event.target.value}))} placeholder="Description" className="mb-3 min-h-20 w-full rounded-xl bg-[#222934] p-3 text-xs"/><textarea value={communityDraft.rules} onChange={(event)=>setCommunityDraft((current)=>({...current,rules:event.target.value}))} placeholder="Règles" className="min-h-16 w-full rounded-xl bg-[#222934] p-3 text-xs"/><button onClick={createCommunity} className="mt-3 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Créer la communauté</button></div></div>}
+      {modal === "community-detail" && activeCommunity && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal("")}><div onClick={(event)=>event.stopPropagation()} className="max-h-[85vh] w-full max-w-[500px] overflow-y-auto rounded-[24px] border border-white/10 bg-[#171c26] p-5"><div className="flex items-start justify-between"><div><span className="text-[9px] font-black uppercase tracking-widest text-[#a78bfa]">COMMUNAUTÉ</span><h3 className="mt-1 text-xl font-black">{activeCommunity.name}</h3><p className="mt-1 text-xs text-[#9daabc]">{activeCommunity.members} membres · {activeCommunity.topic}</p></div><button onClick={()=>setModal("")}><Icon name="close"/></button></div><p className="mt-4 text-sm text-[#c5cbd7]">{activeCommunity.description}</p><div className="mt-3 rounded-xl bg-[#222934] p-3"><b className="text-xs">Règles</b><p className="mt-1 text-xs text-[#9daabc]">{activeCommunity.rules}</p></div><form className="mt-4" onSubmit={(event)=>{event.preventDefault();addCommunityPost(activeCommunity.id,event.currentTarget.elements.communityMessage.value);event.currentTarget.reset();}}><textarea name="communityMessage" placeholder="Partager avec cette communauté..." className="min-h-20 w-full rounded-xl bg-[#222934] p-3 text-xs"/><button className="mt-2 rounded-full bg-[#a78bfa] px-4 py-2 text-xs font-bold text-white">Publier</button></form><div className="mt-4 space-y-2">{communityPosts.filter((item)=>item.communityId===activeCommunity.id).map((item)=><div key={item.id} className="rounded-xl bg-[#222934] p-3"><b className="text-xs">{item.author}</b><p className="mt-1 text-xs text-[#c5cbd7]">{item.text}</p></div>)}</div></div></div>}
+      {modal === "event-create" && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal("")}><div onClick={(event)=>event.stopPropagation()} className="w-full max-w-[420px] rounded-[24px] border border-white/10 bg-[#171c26] p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-black">Créer un événement</h3><button onClick={()=>setModal("")}><Icon name="close"/></button></div><input value={eventDraft.title} onChange={(event)=>setEventDraft((current)=>({...current,title:event.target.value}))} placeholder="Titre" className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><input type="datetime-local" value={eventDraft.date} onChange={(event)=>setEventDraft((current)=>({...current,date:event.target.value}))} className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><input value={eventDraft.place} onChange={(event)=>setEventDraft((current)=>({...current,place:event.target.value}))} placeholder="Lieu / lien" className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><select value={eventDraft.community} onChange={(event)=>setEventDraft((current)=>({...current,community:event.target.value}))} className="w-full rounded-xl bg-[#222934] p-3 text-xs"><option value="">SOCIALITY</option>{communities.map((item)=><option key={item.id}>{item.name}</option>)}</select><button onClick={createEvent} className="mt-3 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Créer l'événement</button></div></div>}
+      {modal === "new-message" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[420px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><div><h2 className="font-black">Nouveau message</h2><p className="mt-1 text-xs text-[#9daabc]">Choisis une personne à contacter.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div>{chatContacts.map((person) => <button key={person.id} onClick={() => startConversation(person)} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-[#29233f]"><Avatar person={person} size="h-10 w-10" online={person.online}/><span className="min-w-0 flex-1"><b className="block text-sm">{person.name}</b><small className="text-[10px] text-[#9daabc]">{person.handle}</small></span><Icon name="arrow" size={16} className="text-[#9ba8ba]"/></button>)}</div></div>}
+
+      {modal === "account-view" && profileViewUser && <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/75 p-2 backdrop-blur-md sm:p-4" onClick={()=>setModal("")}><section onClick={(event)=>event.stopPropagation()} className="flex max-h-[94dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border border-white/10 bg-[#111720] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#a78bfa]">SOCIALITY · COMPTE</p><h2 className="text-base font-black">Profil de {contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={18}/></button></header><div className="min-h-0 flex-1 overflow-y-auto"><div className="relative h-28 overflow-hidden bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.55),transparent_38%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]">{profileViewUser.id==="me" && profileBanner && <img src={profileBanner} alt="Bannière" className="h-full w-full object-cover"/>}<div className="absolute inset-0 bg-gradient-to-t from-[#111720] to-transparent"/></div><div className="relative px-4 pb-4 sm:px-6"><div className="-mt-10 flex flex-wrap items-end gap-3"><span className="rounded-full border-[4px] border-[#111720]"><Avatar person={profileViewUser} size="h-20 w-20"/></span><div className="min-w-0 flex-1 pb-1"><h3 className="text-lg font-black">{contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h3><p className="text-[11px] text-[#9daabc]">{profileViewUser.handle || "Compte SOCIALITY"}</p>{(contactNicknames[profileViewUser.id] || profileViewUser.nickname) && profileViewUser.id!=="me" && <p className="mt-0.5 text-[9px] text-[#7f8b9e]">Surnom personnel / nom affiché</p>}</div>{profileViewUser.id==="me" ? <button onClick={()=>{setModal("");goTo("Profil");}} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Mon profil</button> : <div className="flex gap-2"><button onClick={()=>toggleAccountFollow(profileViewUser)} className={`rounded-full px-4 py-2 text-[10px] font-extrabold ${isFollowingAccount(profileViewUser)?"border border-white/15 bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(profileViewUser)?"Abonné":"Suivre"}</button><button onClick={()=>startConversation(profileViewUser)} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Message</button></div>}</div><p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#c1cad8]">{profileViewUser.bio || "Aucune biographie renseignée."}</p>{profileViewUser.id!=="me" && <label className="mt-3 block text-[9px] font-bold text-[#8190a5]">Surnom privé (visible uniquement sur cet appareil)<input value={contactNicknames[profileViewUser.id] || ""} onChange={(event)=>setContactNicknames((current)=>({...current,[profileViewUser.id]:event.target.value.slice(0,32)}))} placeholder={`Ajouter un surnom pour ${profileViewUser.name}`} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-3 py-2.5 text-xs text-white outline-none focus:border-[#a78bfa]"/></label>}<div className="mt-4 grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-center"><b className="text-base font-black">{getAccountPosts(profileViewUser).length}</b><p className="text-[9px] text-[#8b98ab]">Posts</p></div><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"followers"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{getAccountFollowers(profileViewUser).length}</b><p className="text-[9px] text-[#8b98ab]">Abonnés</p></button><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"following"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{getAccountFollowing(profileViewUser).length}</b><p className="text-[9px] text-[#8b98ab]">Abonnements</p></button><div className="text-center"><b className="text-base font-black">{getAccountLikes(profileViewUser)}</b><p className="text-[9px] text-[#8b98ab]">J'aime</p></div></div><div className="mt-5"><div className="mb-3 flex items-center justify-between"><h4 className="flex items-center gap-2 text-xs font-black"><Icon name="grid" size={15} className="text-[#cbbaff]"/> Publications</h4><span className="text-[9px] text-[#78869a]">{getAccountPosts(profileViewUser).length} contenu(s)</span></div>{getAccountPosts(profileViewUser).length ? <div className="grid grid-cols-3 gap-1.5">{getAccountPosts(profileViewUser).map((post)=><button key={post.id} onClick={()=>{setProfilePostDetail(post);setModal("profile-post");}} className="group relative aspect-square overflow-hidden rounded-xl bg-[#222934]">{post.image && post.mediaType!=="video" ? <img src={post.image} alt="Publication" className="h-full w-full object-cover transition group-hover:scale-105"/> : post.mediaType==="video" && post.image ? <video src={post.image} className="h-full w-full object-cover" muted playsInline/> : <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#d4d9e3]">{post.text || "Publication"}</div>}{post.mediaType==="video" && <span className="absolute right-2 top-2 text-white"><Icon name="play" size={14}/></span>}<span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/50 py-1.5 text-[9px] font-bold text-white"><Icon name="heart" size={12}/>{formatCount(post.likes||0)}</span></button>)}</div> : <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-xs text-[#8b98ab]">Aucune publication visible pour le moment.</div>}</div><p className="mt-4 text-center text-[8px] leading-4 text-[#66758b]">Profil de démonstration local. Abonnements, surnoms et contenus ne sont pas encore synchronisés avec d'autres utilisateurs.</p></div></div></section></div>}
+
+      {modal === "profile-list" && profileListTarget && <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[420px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">{profileListTarget.type==="followers"?"RÉSEAU":"ABONNEMENTS"}</p><h3 className="mt-1 text-base font-black">{profileListTarget.type==="followers"?"Abonnés":"Abonnements"} · {profileListTarget.person.nickname || profileListTarget.person.name}</h3></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-3">{(profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).length ? (profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).map((person)=><div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-white/[.04]"><button onClick={()=>openAccount(person)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={person} size="h-10 w-10"/><span className="min-w-0"><b className="block truncate text-xs">{contactNicknames[person.id] || person.nickname || person.name}</b><small className="text-[9px] text-[#8f9bad]">{person.handle}</small></span></button>{person.id!=="me" && <button onClick={()=>toggleAccountFollow(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${isFollowingAccount(person)?"bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(person)?"Abonné":"Suivre"}</button>}</div>) : <p className="py-10 text-center text-xs text-[#8c99ac]">Aucun compte à afficher dans ce prototype local.</p>}</div></section></div>}
+
+      {modal === "profile-post" && profilePostDetail && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[520px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div className="flex items-center gap-2"><Avatar person={profilePostDetail.author} size="h-8 w-8"/><span><b className="block text-xs">{profilePostDetail.author?.name || "Membre"}</b><small className="text-[9px] text-[#8f9bad]">{profilePostDetail.time || "Publication"}</small></span></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header>{profilePostDetail.image && (profilePostDetail.mediaType==="video"?<video src={profilePostDetail.image} controls playsInline className="max-h-[55dvh] w-full bg-black object-contain"/>:<img src={profilePostDetail.image} alt="Publication" className="max-h-[55dvh] w-full object-contain bg-black"/>)}<div className="p-4"><p className="whitespace-pre-wrap text-xs leading-5 text-[#d6dbe5]">{profilePostDetail.text}</p><div className="mt-3 flex items-center gap-4 border-t border-white/10 pt-3"><button onClick={()=>toggleLike(profilePostDetail)} className={`flex items-center gap-2 text-xs font-bold ${liked[profilePostDetail.id]?"text-[#ff7199]":"text-[#c3cad6]"}`}><Icon name="heart" size={18}/>{formatCount((profilePostDetail.likes||0)+(liked[profilePostDetail.id]?1:0))} J'aime</button><span className="text-[10px] text-[#8996a9]">{profilePostDetail.comments||0} commentaire(s)</span><span className="text-[10px] text-[#8996a9]">{profilePostDetail.category||"Social"}</span></div></div></section></div>}
+
+      {modal === "profile" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[440px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><h2 className="font-black">Modifier ton profil</h2><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Nom<input value={profileDraft.name} onChange={(event) => setProfileDraft((current) => ({ ...current, name: event.target.value }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Identifiant<input value={profileDraft.handle} onChange={(event) => setProfileDraft((current) => ({ ...current, handle: event.target.value.startsWith("@") ? event.target.value : `@${event.target.value}` }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Surnom public (facultatif)<input value={profileDraft.nickname || ""} maxLength={32} onChange={(event) => setProfileDraft((current) => ({ ...current, nickname: event.target.value }))} placeholder="Comment veux-tu être appelé ?" className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-4 block text-xs font-bold text-[#c0c7d4]">Bio<textarea value={profileDraft.bio} onChange={(event) => setProfileDraft((current) => ({ ...current, bio: event.target.value }))} className="mt-1.5 min-h-24 w-full resize-none rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><button onClick={saveProfile} disabled={!profileDraft.name.trim() || !profileDraft.handle.trim()} className="w-full rounded-full bg-[#a78bfa] py-3 text-sm font-extrabold text-white disabled:opacity-40">Enregistrer</button></div></div>}
+
+      {modal === "reel-comments" && activeReel && <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setModal("")}><section onClick={(event) => event.stopPropagation()} className="flex max-h-[78dvh] w-full max-w-[560px] flex-col rounded-t-[26px] border border-white/10 bg-[#171923] p-4 text-white shadow-2xl sm:rounded-[26px]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-white/45">Conversation sur le Réel</p><h3 className="mt-1 text-base font-black">Commentaires</h3></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></div><p className="mb-3 line-clamp-1 text-xs text-white/60">{activeReel.title} · {activeReel.author?.name}</p><div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-white/[.04] p-3">{(reelComments[activeReel.id] || []).length ? reelComments[activeReel.id].map((comment, index) => <div key={`${activeReel.id}-comment-${index}`} className="flex items-start gap-2.5"><Avatar person={profile} size="h-8 w-8"/><p className="min-w-0 flex-1 rounded-2xl bg-white/[.07] px-3 py-2 text-xs leading-5"><b className="mr-1 text-white">{profile.name}</b>{comment}</p></div>) : <p className="py-8 text-center text-xs text-white/45">Sois le premier à commenter ce Réel.</p>}</div><form onSubmit={(event) => { event.preventDefault(); if (!reelCommentDraft.trim()) return; setReelComments((current) => ({ ...current, [activeReel.id]: [...(current[activeReel.id] || []), reelCommentDraft.trim()] })); setReelCommentDraft(""); }} className="mt-3 flex items-center gap-2"><input value={reelCommentDraft} onChange={(event) => setReelCommentDraft(event.target.value)} placeholder="Ajouter un commentaire..." className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[.07] px-4 py-3 text-xs text-white outline-none placeholder:text-white/40"/><button disabled={!reelCommentDraft.trim()} className="rounded-full bg-[#a78bfa] px-4 py-3 text-xs font-extrabold text-white disabled:opacity-40">Envoyer</button></form></section></div>}
+
+      {modal === "reel" && activeReel && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex aspect-[9/16] max-h-[88vh] w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#17151f] text-white shadow-2xl">{activeReel.mediaType === "video" ? <video src={activeReel.image} autoPlay muted loop controls playsInline className="absolute inset-0 h-full w-full object-cover"/> : <img src={activeReel.image} alt="Aperçu du réel" className="absolute inset-0 h-full w-full object-cover opacity-80"/>}<div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/75"/><div className="relative flex items-center justify-between p-4"><span className="rounded-full bg-black/25 px-3 py-1.5 text-[10px] font-bold backdrop-blur">Réels · Pour toi</span><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/30"><Icon name="close" size={19}/></button></div><div className="relative flex flex-1 items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 bg-[#171c26]/15 backdrop-blur"><Icon name="play" size={29}/></span></div><div className="relative flex items-end justify-between gap-4 p-5"><div><p className="text-base font-black">{activeReel.title}</p><p className="mt-1 text-xs text-white/80">{activeReel.author.handle} · {activeReel.category}</p><p className="mt-2 max-w-[250px] text-[10px] leading-4 text-white/75">Aperçu de démonstration. Publie une vidéo depuis le bouton + pour l'ajouter à ton espace.</p></div><div className="flex flex-col items-center gap-4"><button onClick={() => setReelLikes((current)=>({...current,[activeReel.id]:!current[activeReel.id]}))} className={`flex flex-col items-center gap-1 ${reelLikes[activeReel.id] ? "text-[#ff7199]" : ""}`}><Icon name="heart" size={24}/><small className="text-[9px]">{reelLikes[activeReel.id] ? "Aimé" : "J'aime"}</small></button><button onClick={() => { const text = window.prompt("Ton commentaire sur ce Réel :"); if (text?.trim()) setReelComments((current)=>({...current,[activeReel.id]:[...(current[activeReel.id]||[]),text.trim()]})); }} className="flex flex-col items-center gap-1"><Icon name="comment" size={23}/><small className="text-[9px]">{(reelComments[activeReel.id]||[]).length} Comm.</small></button><button onClick={() => { const remix = {id:Date.now(),author:{...profile},category:activeReel.category||"Créativité",time:"À l'instant",createdAt:Date.now(),text:`Remix · ${activeReel.title}`,image:activeReel.image,mediaType:activeReel.mediaType||"image",likes:0,comments:0,own:true,repostOf:activeReel.author?.name};setPosts((current)=>[remix,...current]);setModal("");notify("Ton remix de démonstration est ajouté au fil.");}} className="flex flex-col items-center gap-1"><Icon name="share" size={20}/><small className="text-[9px]">Remixer</small></button></div></div></div></div>}
+
+      {callPreview && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-4 backdrop-blur-lg"><div className="w-full max-w-[390px] rounded-[28px] border border-white/10 bg-[#171c26] p-6 text-center shadow-2xl"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#2b2442] text-2xl text-[#c9b7ff]"><Icon name={callPreview.kind === "audio" ? "phone" : "videoCamera"} size={28}/></span><h3 className="mt-4 text-xl font-black">Aperçu d'appel {callPreview.kind}</h3><p className="mt-2 text-sm text-[#a3afc0]">Avec {callPreview.contact}</p><p className="mt-4 rounded-xl bg-[#222934] p-3 text-[11px] leading-5 text-[#9daabc]">L'interface d'appel est prête pour la bêta locale. Les appels réels nécessitent une signalisation temps réel, un serveur et l'autorisation des appareils.</p><button onClick={()=>setCallPreview(null)} className="mt-4 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Fermer l'aperçu</button></div></div>}
+
+      {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
+    </div>
+  );
+}
+
+
+function SocialitySessionGate() {
+  const [status, setStatus] = useState("loading");
+  const [error, setError] = useState("");
+  const [sessionUser, setSessionUser] = useState(null);
+
+  const verifySession = async () => {
+    setStatus("loading");
+    setError("");
+
+    try {
+      const response = await fetch("/api/auth/me", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store"
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        window.location.replace("/connexion");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Vérification de session impossible.");
+      }
+
+      const payload = await response.json().catch(() => ({}));
+      if (!payload?.user?.id) throw new Error("Compte connecté introuvable.");
+      setSessionUser(payload.user);
+      setStatus("authenticated");
+    } catch (err) {
+      setError(err?.message || "Erreur de connexion au serveur.");
+      setStatus("error");
+    }
+  };
+
+  useEffect(() => {
+    verifySession();
+  }, []);
+
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include"
+      });
+    } finally {
+      window.location.replace("/connexion");
+    }
+  };
+
+  if (status === "loading") {
+    return (
+      <main className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#090909] text-white">
+        <div className="text-center">
+          <div className="mx-auto mb-5 h-12 w-12 animate-spin rounded-full border-4 border-[#292929] border-t-[#d5a52e]" />
+          <h1 className="text-xl font-black tracking-widest">SOCIALITY</h1>
+          <p className="mt-2 text-sm text-neutral-400">Vérification de ta session...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <main className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#090909] p-5 text-white">
+        <div className="w-full max-w-sm rounded-2xl border border-[#333] bg-[#151515] p-6 text-center">
+          <h1 className="text-xl font-black">SOCIALITY</h1>
+          <p className="my-4 text-sm text-neutral-400">{error}</p>
+          <button onClick={verifySession}
+            className="rounded-xl bg-[#b91c1c] px-5 py-3 text-sm font-bold">
+            Réessayer
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <>
+      {children}
+      <button
+        onClick={logout}
+        title="Déconnexion"
+        className="fixed bottom-5 right-5 z-[200] rounded-full border border-[#d5a52e]/40 bg-[#151515] px-4 py-3 text-xs font-bold text-white shadow-xl"
+      >
+        Déconnexion
+      </button>
+    </>
+  );
+}
+
+export default function Home() {
+  return <SocialitySessionGate />;
 }

@@ -1,0 +1,80 @@
+import {
+  db,
+  json,
+  verifyPassword,
+  createSession,
+  sessionCookie,
+  safeUser,
+} from "../../../../lib/server/sociality.js";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "Données de connexion invalides." }, 400);
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "Données de connexion invalides." }, 400);
+  }
+
+  const identifier = String(
+    body.identifier ?? body.login ?? body.username ?? body.pseudo ?? body.email ?? "",
+  ).trim().toLowerCase();
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (!identifier || identifier.length > 254 || !password || password.length > 128) {
+    return json({ ok: false, error: "Renseigne ton pseudo ou ton e-mail et ton mot de passe." }, 400);
+  }
+
+  let stage = "database-connect";
+  try {
+    return await db(async (client) => {
+      stage = "find-user";
+      const result = await client.query(
+        `SELECT id, email, username, display_name, avatar_url, bio,
+                role, status, created_at, password_hash
+           FROM sociality_users
+          WHERE LOWER(username) = $1 OR ($1 LIKE '%@%' AND LOWER(email) = $1)
+          LIMIT 1`,
+        [identifier],
+      );
+      const user = result.rows[0];
+
+      stage = "verify-password";
+      if (
+        !user ||
+        user.status !== "active" ||
+        typeof user.password_hash !== "string" ||
+        !(await verifyPassword(password, user.password_hash))
+      ) {
+        return json({ ok: false, error: "Pseudo ou mot de passe incorrect." }, 401);
+      }
+
+      stage = "create-session";
+      const token = await createSession(client, user.id);
+      return json(
+        { ok: true, user: safeUser(user) },
+        200,
+        { "Set-Cookie": sessionCookie(token) },
+      );
+    });
+  } catch (error) {
+    const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+    console.error("SOCIALITY_LOGIN_FAILED", {
+      stage,
+      code,
+      table: error?.table || null,
+      column: error?.column || null,
+      message: String(error?.message || error).slice(0, 350),
+    });
+    return json({
+      ok: false,
+      error: "Connexion momentanément indisponible. Réessaie dans quelques instants.",
+      diagnostic: { stage, code, column: error?.column || null },
+    }, 503);
+  }
+}
