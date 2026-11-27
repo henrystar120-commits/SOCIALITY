@@ -64,9 +64,11 @@ export async function POST(request) {
     });
   } catch (error) {
     const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+    const name = typeof error?.name === "string" ? error.name : "Error";
     console.error("SOCIALITY_LOGIN_FAILED", {
       stage,
       code,
+      name,
       table: error?.table || null,
       column: error?.column || null,
       message: String(error?.message || error).slice(0, 350),
@@ -74,7 +76,7 @@ export async function POST(request) {
     return json({
       ok: false,
       error: "Connexion momentanément indisponible. Réessaie dans quelques instants.",
-      diagnostic: { stage, code, column: error?.column || null },
+      diagnostic: { stage, code, name, column: error?.column || null },
     }, 503);
   }
 }

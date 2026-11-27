@@ -5,6 +5,7 @@ import {
   createSession,
   sessionCookie,
   safeUser,
+  createRecordId,
 } from "../../../../lib/server/sociality.js";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +15,11 @@ const USERNAME_PATTERN = /^[a-z0-9_.]{3,24}$/;
 
 function logRegistrationFailure(error, stage) {
   const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+  const name = typeof error?.name === "string" ? error.name : "Error";
   console.error("SOCIALITY_REGISTER_FAILED", {
     stage,
     code,
+    name,
     column: error?.column || null,
     constraint: error?.constraint || null,
     table: error?.table || null,
@@ -25,17 +28,15 @@ function logRegistrationFailure(error, stage) {
   return {
     stage,
     code,
+    name,
     column: error?.column || null,
     constraint: error?.constraint || null,
   };
 }
 
-function registrationError(error, stage) {
+function registrationError(error) {
   if (error?.code === "23502" && String(error?.column || "").toLowerCase() === "email") {
-    return {
-      status: 503,
-      error: "La base de données impose encore une adresse e-mail. La migration SOCIALITY_OPTIONAL_EMAIL_MIGRATION.sql est nécessaire.",
-    };
+    return { status: 503, error: "La base de données impose encore une adresse e-mail." };
   }
   if (error?.code === "42P01") {
     return { status: 503, error: "Une table nécessaire à l'inscription est absente de la base Sociality." };
@@ -52,10 +53,7 @@ function registrationError(error, stage) {
   if (error?.code === "42501") {
     return { status: 503, error: "La base de données refuse une opération nécessaire à l'inscription." };
   }
-  return {
-    status: 503,
-    error: "Inscription momentanément indisponible. Le diagnostic précise maintenant l'étape qui bloque.",
-  };
+  return { status: 503, error: "Inscription momentanément indisponible. Le diagnostic technique a été enregistré." };
 }
 
 export async function POST(request) {
@@ -76,20 +74,15 @@ export async function POST(request) {
   }
   const emailText = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
   const email = emailText || null;
-
   const username = String(body.username ?? body.pseudo ?? "").trim().toLowerCase();
   const displayName = String(body.displayName ?? body.fullName ?? body.name ?? "").trim();
   const password = typeof body.password === "string" ? body.password : "";
 
-  // Email is deliberately optional. If supplied, it must be valid.
   if (email && (!EMAIL_PATTERN.test(email) || email.length > 254)) {
     return json({ ok: false, error: "Adresse e-mail invalide." }, 400);
   }
   if (!USERNAME_PATTERN.test(username)) {
-    return json({
-      ok: false,
-      error: "Pseudo invalide : 3 à 24 caractères (lettres minuscules, chiffres, _ ou .).",
-    }, 400);
+    return json({ ok: false, error: "Pseudo invalide : 3 à 24 caractères (lettres minuscules, chiffres, _ ou .)." }, 400);
   }
   if (displayName.length < 2 || displayName.length > 60) {
     return json({ ok: false, error: "Le nom doit contenir entre 2 et 60 caractères." }, 400);
@@ -101,8 +94,8 @@ export async function POST(request) {
   let stage = "password-hash";
   try {
     const passwordHash = await hashPassword(password);
-
     stage = "database-connect";
+
     return await db(async (client) => {
       let transactionOpen = false;
       try {
@@ -110,7 +103,6 @@ export async function POST(request) {
         await client.query("BEGIN");
         transactionOpen = true;
 
-        // Lock the username, and lock the email only when one was supplied.
         stage = "duplicate-locks";
         const lockKeys = [`sociality:username:${username}`];
         if (email) lockKeys.push(`sociality:email:${email}`);
@@ -122,12 +114,10 @@ export async function POST(request) {
         stage = "duplicate-check";
         const duplicates = await client.query(
           `SELECT
-             EXISTS (
-               SELECT 1 FROM sociality_users WHERE LOWER(username) = $1
-             ) AS username_taken,
-             CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS (
-               SELECT 1 FROM sociality_users WHERE LOWER(email) = $2
-             ) END AS email_taken`,
+             EXISTS (SELECT 1 FROM sociality_users WHERE LOWER(username) = $1) AS username_taken,
+             CASE WHEN $2::text IS NULL THEN FALSE
+                  ELSE EXISTS (SELECT 1 FROM sociality_users WHERE LOWER(email) = $2)
+             END AS email_taken`,
           [username, email],
         );
 
@@ -149,16 +139,13 @@ export async function POST(request) {
            VALUES ($1, $2, $3, $4, $5, 'user', 'active')
            RETURNING id, email, username, display_name, avatar_url, bio,
                      role, status, created_at`,
-          [crypto.randomUUID(), email, username, displayName, passwordHash],
+          [createRecordId(), email, username, displayName, passwordHash],
         );
 
-        if (!inserted.rows[0]) {
-          throw new Error("User insert returned no row");
-        }
+        if (!inserted.rows[0]) throw new Error("User insert returned no row");
 
         stage = "create-session";
         const token = await createSession(client, inserted.rows[0].id);
-
         stage = "transaction-commit";
         await client.query("COMMIT");
         transactionOpen = false;
@@ -194,11 +181,7 @@ export async function POST(request) {
     }
 
     const diagnostic = logRegistrationFailure(error, stage);
-    const failure = registrationError(error, stage);
-    return json({
-      ok: false,
-      error: failure.error,
-      diagnostic,
-    }, failure.status);
+    const failure = registrationError(error);
+    return json({ ok: false, error: failure.error, diagnostic }, failure.status);
   }
 }
