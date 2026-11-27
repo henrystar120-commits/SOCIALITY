@@ -17,6 +17,7 @@
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
     "@cloudflare/workers-response-store": "^1.2.0",
+    "@noble/hashes": "2.4.0",
     "@vinext/cloudflare": "^1.4.0",
     "next": "16.4.6",
     "pg": "^8.16.3",
