@@ -28,7 +28,7 @@ const AUTH_THEMES = [
 function BrandMark() {
   return (
     <Link href="/connexion" className="sa-brand" aria-label="SOCIALITY">
-      <span className="sa-brand-mark" aria-hidden="true">S</span>
+      <span className="sa-brand-mark" aria-hidden="true"><img src="/sociality-mark.png" alt="" className="sa-brand-symbol" /></span>
       <span className="sa-brand-word">SOCIALITY<span>.</span></span>
     </Link>
   );
@@ -108,7 +108,7 @@ export function AuthShell({ children, mode = "login" }) {
   if (!ready) {
     return (
       <main className="sa-auth-loading" aria-label="Chargement de SOCIALITY">
-        <span className="sa-auth-loading-mark">S</span>
+        <span className="sa-auth-loading-mark"><img src="/sociality-mark.png" alt="" className="sa-brand-symbol" /></span>
         <strong>SOCIALITY</strong>
       </main>
     );
@@ -143,6 +143,11 @@ export function AuthShell({ children, mode = "login" }) {
           </div>
         </div>
       </section>
+      <footer className="sa-auth-info-footer" aria-label="Informations SOCIALITY">
+        <section id="about" className="sa-auth-info-block"><h2>À propos</h2><p>SOCIALITY est un espace pour partager des moments, découvrir des créateurs et rester en contact avec sa communauté.</p></section>
+        <section id="services" className="sa-auth-info-block"><h2>Services</h2><p>Fil d'actualité, stories, Réels, profils, messagerie, communautés et assistant ALGO.</p></section>
+        <section id="contact" className="sa-auth-info-block"><h2>Contact</h2><p>Besoin d'aide ? Connecte-toi pour retrouver les options d'assistance et de confidentialité dans ton espace.</p></section>
+      </footer>
     </main>
   );
 }

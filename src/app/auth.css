@@ -164,3 +164,16 @@
 @media (prefers-reduced-motion: reduce) {
   .sa-auth-scene *, .sa-theme-choice-screen * { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+
+/* SOCIALITY brand mark and functional information anchors. */
+.sa-brand-mark { overflow:hidden; background:rgba(8,13,23,.72); }
+.sa-brand-symbol { display:block; width:23px; height:14px; object-fit:contain; filter:drop-shadow(0 0 7px rgba(255,255,255,.15)); }
+.sa-auth-loading-mark { overflow:hidden; background:rgba(255,255,255,.06); }
+.sa-auth-loading-mark .sa-brand-symbol { width:29px; height:18px; }
+.sa-auth-info-footer { position:relative; z-index:2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; width:min(calc(100% - 52px),1240px); margin:0 auto; padding:22px 22px 30px; border-top:1px solid rgba(255,255,255,.14); background:rgba(4,9,18,.46); backdrop-filter:blur(15px); -webkit-backdrop-filter:blur(15px); }
+.sa-auth-info-block { scroll-margin-top:18px; }
+.sa-auth-info-block h2 { margin:0 0 6px; color:#fff; font-size:10px; font-weight:850; letter-spacing:.1em; text-transform:uppercase; }
+.sa-auth-info-block p { max-width:340px; margin:0; color:rgba(255,255,255,.65); font-size:9px; line-height:1.65; }
+.sa-auth-info-block:target h2 { color:#f0a0be; }
+@media (max-width:760px) { .sa-auth-info-footer { width:100%; grid-template-columns:1fr; gap:14px; padding:18px 18px calc(24px + env(safe-area-inset-bottom,0px)); } }

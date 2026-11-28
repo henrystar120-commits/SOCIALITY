@@ -543,6 +543,7 @@ function SocialityOriginalApp() {
   const [algoFaceEnabled, setAlgoFaceEnabled] = useState(true);
   const [algoFaceMotion, setAlgoFaceMotion] = useState("normal");
   const [algoFaceExpression, setAlgoFaceExpression] = useState("idle");
+  const [algoFacePinned, setAlgoFacePinned] = useState(false);
   const [algoCollections, setAlgoCollections] = useState([]);
   const [lastAlgoResults, setLastAlgoResults] = useState([]);
   const [algoMessages, setAlgoMessages] = useState([
@@ -710,18 +711,19 @@ function SocialityOriginalApp() {
   }, []);
 
   useEffect(() => {
+    if (algoFacePinned) return undefined;
     if (!showAlgoInfo) {
       const sleepTimer = window.setTimeout(() => setAlgoFaceExpression("sleep"), 90000);
       return () => window.clearTimeout(sleepTimer);
     }
     return undefined;
-  }, [showAlgoInfo]);
+  }, [showAlgoInfo, algoFacePinned]);
 
   useEffect(() => {
-    if (!["happy", "speaking", "satisfied", "confused"].includes(algoFaceExpression)) return;
+    if (algoFacePinned || !["happy", "speaking", "satisfied", "confused"].includes(algoFaceExpression)) return;
     const resetExpression = window.setTimeout(() => setAlgoFaceExpression("idle"), algoFaceExpression === "speaking" ? 1300 : 1900);
     return () => window.clearTimeout(resetExpression);
-  }, [algoFaceExpression]);
+  }, [algoFaceExpression, algoFacePinned]);
 
   useEffect(() => {
     if (!themeMenuOpen) return;
@@ -804,6 +806,8 @@ function SocialityOriginalApp() {
         if (["auto", "light", "dark"].includes(data.themePreference)) setThemePreference(data.themePreference);
         else if (["auto", "light", "dark"].includes(data.wallpaperTone)) setThemePreference(data.wallpaperTone === "light" ? "light" : "dark");
         if (data.algoFaceEnabled !== undefined) setAlgoFaceEnabled(data.algoFaceEnabled !== false);
+        if (["idle", "neutral", "morning", "evening", "sleep", "happy", "writing", "thinking", "speaking", "satisfied", "confused"].includes(data.algoFaceExpression)) setAlgoFaceExpression(data.algoFaceExpression);
+        if (data.algoFacePinned !== undefined) setAlgoFacePinned(data.algoFacePinned === true);
         if (["normal", "reduced", "off"].includes(data.algoFaceMotion)) setAlgoFaceMotion(data.algoFaceMotion);
         if (data.algoPersonalization !== undefined) setAlgoPersonalization(data.algoPersonalization);
         if (data.algoChronological !== undefined) setAlgoChronological(data.algoChronological);
@@ -901,11 +905,11 @@ function SocialityOriginalApp() {
       const persistentPosts = posts.map((post) => ({ ...post, image: cleanMedia(post.image), mediaItems: (post.mediaItems || []).map((item) => ({ ...item, url: cleanMedia(item.url) })) }));
       const persistentStories = stories.map((story) => ({ ...story, media: cleanMedia(story.media) }));
       const persistentChats = Object.fromEntries(Object.entries(chatMessages).map(([id,list]) => [id, list.map((message) => ({ ...message, attachment: message.attachment ? { ...message.attachment, url: cleanMedia(message.attachment.url) } : null }))]));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanLocalSnapshot({ posts: persistentPosts, stories: persistentStories, notes, liked, saved, following, comments, chatMessages: persistentChats, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus })));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanLocalSnapshot({ posts: persistentPosts, stories: persistentStories, notes, liked, saved, following, comments, chatMessages: persistentChats, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, algoFaceExpression, algoFacePinned, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus })));
     } catch (error) {
       console.warn("SOCIALITY : stockage local saturé ou indisponible.", error);
     }
-  }, [hydrated, posts, stories, notes, liked, saved, following, comments, chatMessages, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus]);
+  }, [hydrated, posts, stories, notes, liked, saved, following, comments, chatMessages, interestScores, mutedCategories, hiddenPosts, creatorAffinity, profile, unread, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, algoFaceExpression, algoFacePinned, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, adminEnabled, chatContacts, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, postReactions, reposts, storyArchive, highlights, watchHistory, reelLikes, reelComments, communities, communityPosts, events, blockedUsers, restrictedUsers, reports, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, subscriptionTier, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus]);
 
   useEffect(() => {
     if (hydrated && !wallpaperPromptSeen) {
@@ -2081,6 +2085,7 @@ function SocialityOriginalApp() {
     event?.preventDefault();
     const text = algoInput.trim();
     if (!text) return;
+    setAlgoFacePinned(false);
     setAlgoFaceExpression("thinking");
     const userMessage = { id: `algo-user-${Date.now()}`, role: "user", text };
     setAlgoMessages((current) => [...current, userMessage]);
@@ -2950,7 +2955,7 @@ function SocialityOriginalApp() {
           {page === "Personnalisation" && <>
             <SectionTitle eyebrow="DEEP PERSONALIZATION" title="Mon univers SOCIALITY" subtitle="Sauvegarde tes ambiances, ajuste les composants et importe ou partage tes thèmes." action={<button onClick={()=>setModal("appearance")} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-[10px] font-extrabold text-white">Ouvrir le studio visuel</button>}/>
             <div className="grid gap-3 sm:grid-cols-2"><section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><h2 className="text-sm font-black">Thème général</h2><p className="mt-1 text-[10px] text-[#9daabc]">Le thème noir/blanc pilote la couronne et l'apparence de base.</p><div className="mt-3 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-1.5">{[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Auto",icon:"monitor"}].map((option)=><button key={option.id} onClick={()=>selectThemePreference(option.id)} aria-pressed={themePreference===option.id} className={`flex flex-col items-center gap-1.5 rounded-xl px-2 py-2.5 text-[10px] font-extrabold transition ${themePreference===option.id?"sociality-theme-choice-active":"sociality-theme-choice"}`}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div><button onClick={()=>setModal("wallpaper-picker")} className="mt-2 w-full rounded-xl border border-[#343b48] bg-[#202631] p-3 text-xs font-bold">Changer le fond d'écran</button><button onClick={()=>setModal("wallpaper-picker")} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#62547e] bg-[#20202a] px-3 py-2.5 text-[10px] font-bold text-[#d7ccff]"><Icon name="image" size={15}/> Importer un JPG ou une photo de mon appareil</button><input value={themeNameDraft} onChange={e=>setThemeNameDraft(e.target.value)} maxLength={32} placeholder="Nom de ton thème" className="mt-3 w-full rounded-xl border border-[#343b48] bg-[#202631] px-3 py-2.5 text-xs text-white outline-none"/><button onClick={saveCurrentTheme} className="mt-2 w-full rounded-full bg-[#a78bfa] py-2.5 text-[10px] font-extrabold text-white">＋ Sauvegarder mon thème actuel</button></section><section className="relative overflow-hidden rounded-[22px] border border-white/15 bg-[linear-gradient(130deg,#18191c,#292a2e_54%,#121315)] p-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white"><Icon name="crown" size={19}/></span><div className="min-w-0 flex-1"><h2 className="text-sm font-black text-white">Sociality Premium</h2><p className="mt-1 text-[10px] text-white/55">Personnalisation et création avancées.</p></div></div><button onClick={()=>goTo("Sociality Premium")} className="mt-3 w-full rounded-full border border-white/20 bg-white/[.07] py-2.5 text-[10px] font-extrabold text-white hover:bg-white/[.12]">Voir les avantages</button><p className="mt-2 text-[9px] leading-4 text-white/40">Aucun paiement n'est proposé dans cette version locale.</p></section></div>
-            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="mb-3"><h2 className="text-sm font-black">Styles prêts à l'emploi</h2><p className="mt-1 text-[10px] text-[#9daabc]">Choisis une ambiance et adapte-la ensuite avec tes propres couleurs ou photos.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{name:"Obsidian",a:"#050505",b:"#24242a",tone:"dark",pattern:"orbits",led:"#d7e4ff"},{name:"Pearl",a:"#ffffff",b:"#dfe4ed",tone:"light",pattern:"dots",led:"#9aa9c3"},{name:"Lavender",a:"#211832",b:"#9b82d1",tone:"dark",pattern:"waves",led:"#c5a8ff"},{name:"Forest",a:"#0e201b",b:"#719985",tone:"dark",pattern:"grid",led:"#8de0b1"}].map(preset=><button key={preset.name} onClick={()=>applyThemePreset(preset)} className="overflow-hidden rounded-xl border border-white/10 bg-[#202631] text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]/70"><span className="block h-16" style={{background:`linear-gradient(135deg,${preset.a},${preset.b})`}}/><span className="block p-2.5"><b className="block text-[10px] text-white">{preset.name}</b><small className="text-[8px] text-[#9daabc]">{preset.tone === "dark" ? "Sombre" : "Clair"} · SVG</small></span></button>)}</div></section>
+            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="mb-3"><h2 className="text-sm font-black">Styles prêts à l'emploi</h2><p className="mt-1 text-[10px] text-[#9daabc]">Choisis une ambiance et adapte-la ensuite avec tes propres couleurs ou photos.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[{name:"Obsidian",a:"#050505",b:"#24242a",tone:"dark",pattern:"orbits",led:"#d7e4ff"},{name:"Pearl",a:"#ffffff",b:"#dfe4ed",tone:"light",pattern:"dots",led:"#9aa9c3"},{name:"Lavender",a:"#211832",b:"#9b82d1",tone:"dark",pattern:"waves",led:"#c5a8ff"},{name:"Forest",a:"#0e201b",b:"#719985",tone:"dark",pattern:"grid",led:"#8de0b1"},{name:"Blush Atelier",a:"#fff4f8",b:"#e9b1c7",tone:"light",pattern:"waves",led:"#e58aaa"},{name:"Teal Glass",a:"#0b3038",b:"#397f83",tone:"dark",pattern:"orbits",led:"#8ad8d0"}].map(preset=><button key={preset.name} onClick={()=>applyThemePreset(preset)} className="overflow-hidden rounded-xl border border-white/10 bg-[#202631] text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]/70"><span className="block h-16" style={{background:`linear-gradient(135deg,${preset.a},${preset.b})`}}/><span className="block p-2.5"><b className="block text-[10px] text-white">{preset.name}</b><small className="text-[8px] text-[#9daabc]">{preset.tone === "dark" ? "Sombre" : "Clair"} · SVG</small></span></button>)}</div></section>
             <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Ma bibliothèque de thèmes</h2><p className="mt-1 text-[10px] text-[#9daabc]">Retrouve tes styles enregistrés, applique-les ou exporte leurs réglages. Les photos importées restent dans ce navigateur.</p></div><label className="cursor-pointer rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Importer un thème JSON<input type="file" accept="application/json,.json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{const data=JSON.parse(await f.text());if(!data || !["light","dark","auto"].includes(data.wallpaperTone) || !["city","minimal","night","design","custom"].includes(data.wallpaperStyle))throw new Error("Thème non reconnu");await applySavedTheme(data);}catch(err){notify(err.message||"Fichier thème invalide.");}}}/></label></div>{savedThemes.length? <div className="mt-3 grid gap-2 sm:grid-cols-2">{savedThemes.map(theme=><div key={theme.id} className="rounded-xl border border-[#343b48] bg-[#202631] p-3"><div className="flex items-center justify-between gap-2"><b className="text-xs">{theme.name}</b><span className="text-[9px] text-[#9daabc]">{theme.wallpaperTone} · {theme.wallpaperStyle}</span></div><div className="mt-3 flex gap-2"><button onClick={()=>applySavedTheme(theme)} className="rounded-full bg-[#a78bfa] px-3 py-2 text-[9px] font-bold text-white">Appliquer</button><button onClick={()=>{const blob=new Blob([JSON.stringify(theme,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${theme.name.toLowerCase().replace(/[^a-z0-9]+/g,"-")}.json`;a.click();URL.revokeObjectURL(url);}} className="rounded-full border border-[#4b5260] px-3 py-2 text-[9px] font-bold">Partager / Exporter</button><button onClick={()=>setSavedThemes(v=>v.filter(x=>x.id!==theme.id))} className="rounded-full border border-[#62414b] px-3 py-2 text-[9px] font-bold text-[#e7aebd]">Supprimer</button></div></div>)}</div>:<p className="mt-4 rounded-xl bg-[#202631] p-4 text-center text-[10px] text-[#9daabc]">Aucun thème enregistré pour le moment.</p>}</section>
           </>}
 
@@ -3207,8 +3212,8 @@ function SocialityOriginalApp() {
             </div>
 
             <div className="sociality-algo-composer border-t border-[#303643] bg-[#171c26] px-3 pb-3 pt-2.5 sm:px-4">
-              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">{["Trouve des vidéos de football", "Montre-moi des créateurs", "Plus de technologie", "Crée une collection Mon inspiration", "Aide-moi à réviser", "Explique simplement une notion", "Aide-moi sur mon code"].map((suggestion) => <button key={suggestion} onClick={() => { setAlgoInput(suggestion); setAlgoFaceExpression("writing"); }} className="shrink-0 rounded-full border border-[#332b47] bg-[#191e28] px-2.5 py-1.5 text-[9px] font-semibold text-[#b8accf] transition hover:border-[#7968a7] hover:bg-[#2b2440]">{suggestion}</button>)}</div>
-              <form onSubmit={sendAlgoMessage} className="flex items-end gap-2 rounded-[18px] border border-[#342c48] bg-[#1a1f29] p-1.5 transition focus-within:border-[#8b78c7] focus-within:bg-[#171c26] focus-within:shadow-[0_0_0_3px_rgba(121,87,232,.08)]"><textarea value={algoInput} onChange={(event) => { setAlgoInput(event.target.value); setAlgoFaceExpression(event.target.value.trim() ? "writing" : "idle"); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendAlgoMessage(event); } }} rows={1} placeholder="Parle à ALGO…" className="max-h-20 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[11px] text-[#c5cbd7] outline-none placeholder:text-[#9ba8ba]"/><button type="submit" disabled={!algoInput.trim()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] bg-[#a78bfa] text-white shadow-sm transition hover:bg-[#6848c8] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Envoyer à ALGO"><Icon name="send" size={16}/></button></form>
+              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">{["Trouve des vidéos de football", "Montre-moi des créateurs", "Plus de technologie", "Crée une collection Mon inspiration", "Aide-moi à réviser", "Explique simplement une notion", "Aide-moi sur mon code"].map((suggestion) => <button key={suggestion} onClick={() => { setAlgoFacePinned(false); setAlgoInput(suggestion); setAlgoFaceExpression("writing"); }} className="shrink-0 rounded-full border border-[#332b47] bg-[#191e28] px-2.5 py-1.5 text-[9px] font-semibold text-[#b8accf] transition hover:border-[#7968a7] hover:bg-[#2b2440]">{suggestion}</button>)}</div>
+              <form onSubmit={sendAlgoMessage} className="flex items-end gap-2 rounded-[18px] border border-[#342c48] bg-[#1a1f29] p-1.5 transition focus-within:border-[#8b78c7] focus-within:bg-[#171c26] focus-within:shadow-[0_0_0_3px_rgba(121,87,232,.08)]"><textarea value={algoInput} onChange={(event) => { setAlgoFacePinned(false); setAlgoInput(event.target.value); setAlgoFaceExpression(event.target.value.trim() ? "writing" : "idle"); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendAlgoMessage(event); } }} rows={1} placeholder="Parle à ALGO…" className="max-h-20 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 text-[11px] text-[#c5cbd7] outline-none placeholder:text-[#9ba8ba]"/><button type="submit" disabled={!algoInput.trim()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] bg-[#a78bfa] text-white shadow-sm transition hover:bg-[#6848c8] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Envoyer à ALGO"><Icon name="send" size={16}/></button></form>
               <p className="mt-2 text-center text-[8px] text-[#b0a9b9]">Moteur local · environ 50 000 combinaisons de formulations · préférences conservées sur cet appareil.</p>
             </div>
           </div>
@@ -3237,15 +3242,15 @@ function SocialityOriginalApp() {
         <div className="mt-4 rounded-2xl border border-[#e6e7ed] p-3"><div className="mb-2"><h3 className="text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Adaptation des blocs</h3><p className="mt-1 text-[10px] text-[#858b99]">Auto analyse la luminosité du fond et ajuste les cartes, textes, bordures et champs.</p></div><div className="flex flex-wrap gap-2">{[{id:"auto",label:"Automatique"},{id:"light",label:"Mode clair"},{id:"dark",label:"Mode sombre"}].map((item)=><button key={item.id} onClick={()=>setWallpaperTone(item.id)} className={`rounded-full border px-3 py-2 text-[10px] font-extrabold ${wallpaperTone===item.id?"border-[#8065cc] bg-[#f0ebff] text-[#60489d]":"border-[#e3e5ec] bg-white text-[#687080]"}`}>{item.label}</button>)}</div></div>
       </section></div>}
 
-      {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative w-full max-w-[470px] overflow-hidden rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
+      {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative max-h-[90dvh] w-full max-w-[470px] overflow-y-auto rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><p className="mb-3 text-sm font-extrabold text-[#e8ecf4]">Thème de SOCIALITY</p><div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/10 p-1.5">{[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Automatique",icon:"monitor"}].map(option=><button key={option.id} onClick={()=>selectThemePreference(option.id)} aria-pressed={themePreference===option.id} className={`flex flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-[10px] font-bold transition ${themePreference===option.id?"border border-[#a78bfa]/55 bg-[#a78bfa]/15 text-white":"border border-transparent bg-white/[.03] text-[#9daabc]"}`}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div><p className="mt-2 text-[9px] text-[#8f9bae]">Automatique suit le mode clair ou sombre configuré sur ton appareil.</p></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Fond d'écran</p><p className="mt-1 text-[10px] text-[#8f9bae]">{wallpaperStyle === "city" ? "City · ville en construction" : wallpaperStyle === "minimal" ? "Minimal · blanc architectural" : "City Night · ambiance nocturne"}</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#2b2442] px-3 py-2 text-[10px] font-bold text-[#c9b7ff]">Changer</button></div></div>
         <div className="relative rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Bordure LED</p><p className="mt-1 text-[10px] text-[#8f9bae]">Un halo discret sur les bords de l'écran.</p></div><button type="button" role="switch" aria-checked={ledEnabled} onClick={() => setLedEnabled((value) => !value)} className={`relative h-7 w-12 rounded-full transition ${ledEnabled ? "bg-[#a78bfa]" : "bg-[#3b4352]"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${ledEnabled ? "left-6" : "left-1"}`}/></button></div>
           <div className="mt-5"><p className="mb-3 text-[10px] font-bold uppercase tracking-[.13em] text-[#8f9bae]">Couleur de lumière</p><div className="flex flex-wrap gap-2">{[{name:"Violet néon",color:"#9b7bff"},{name:"Bleu glacier",color:"#55c9ff"},{name:"Rose électrique",color:"#ff70b8"},{name:"Vert laser",color:"#55e6b5"},{name:"Blanc froid",color:"#d7e4ff"}].map((choice) => <button key={choice.color} onClick={() => setLedColor(choice.color)} title={choice.name} aria-label={choice.name} aria-pressed={ledColor === choice.color} className={`flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${ledColor === choice.color ? "border-white scale-110" : "border-white/10 hover:border-white/40"}`} style={{background:choice.color,boxShadow:ledColor === choice.color ? `0 0 20px ${choice.color}99` : "none"}}><span className={`h-2 w-2 rounded-full bg-[#10151e] ${ledColor === choice.color ? "opacity-100" : "opacity-0"}`}/></button>)}</div><p className="mt-2 text-[10px] text-[#8491a5]">{({"#9b7bff":"Violet néon","#55c9ff":"Bleu glacier","#ff70b8":"Rose électrique","#55e6b5":"Vert laser","#d7e4ff":"Blanc froid"})[ledColor] || "Couleur personnalisée"}</p></div>
           <div className="mt-5"><p className="mb-2 text-[10px] font-bold uppercase tracking-[.13em] text-[#8f9bae]">Intensité</p><div className="grid grid-cols-3 gap-2">{[{id:"soft",label:"Discrète"},{id:"medium",label:"Équilibrée"},{id:"strong",label:"Intense"}].map((item) => <button key={item.id} onClick={() => setLedIntensity(item.id)} className={`rounded-xl border px-3 py-2.5 text-[10px] font-bold transition ${ledIntensity === item.id ? "border-[#a78bfa]/60 bg-[#a78bfa]/15 text-[#d6caff]" : "border-white/10 bg-white/[.03] text-[#9aa6b7] hover:bg-white/[.06]"}`}>{item.label}</button>)}</div></div>
-          <div className="mt-5 rounded-[18px] border border-white/10 bg-white/[.025] p-3"><div className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-extrabold text-[#e8ecf4]">Visage expressif d'ALGO</p><p className="mt-1 text-[9px] text-[#8f9bae]">Réactions liées aux actions réelles dans l'application.</p></div><button type="button" role="switch" aria-checked={algoFaceEnabled} onClick={() => setAlgoFaceEnabled(value => !value)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${algoFaceEnabled ? "bg-[#a78bfa]" : "bg-[#3b4352]"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${algoFaceEnabled ? "left-6" : "left-1"}`}/></button></div><div className="mt-3 flex items-center gap-3 rounded-xl bg-black/10 p-3"><AlgoFace expression={algoFaceEnabled ? algoFaceMood : "neutral"} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-12 w-12"/><div className="min-w-0 flex-1"><p className="text-[10px] font-bold text-[#e8ecf4]">{algoFaceEnabled ? ({morning:"Bien réveillé",idle:"Au calme",evening:"Détendu",sleep:"En veille",happy:"Content de te voir",writing:"Je te lis",thinking:"Je réfléchis",speaking:"Je réponds",satisfied:"Réponse terminée",confused:"Petit souci",neutral:"Expression neutre"}[algoFaceMood] || "ALGO" ) : "Visage neutre"}</p><p className="mt-1 text-[9px] text-[#8f9bae]">{ledEnabled ? "Éclairage synchronisé avec la couleur LED." : "LED désactivée · visage sans halo."}</p></div></div><label className="mt-3 block text-[9px] font-bold text-[#9aa6b7]">Animations<select value={algoFaceMotion} onChange={event=>setAlgoFaceMotion(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#171c26] px-3 py-2.5 text-[10px] text-white"><option value="normal">Naturelles</option><option value="reduced">Réduites</option><option value="off">Désactivées</option></select></label></div>
+          <div className="mt-5 rounded-[18px] border border-white/10 bg-white/[.025] p-3"><div className="flex items-center justify-between gap-3"><div><p className="text-[11px] font-extrabold text-[#e8ecf4]">Visage expressif d'ALGO</p><p className="mt-1 text-[9px] text-[#8f9bae]">Réactions liées aux actions réelles dans l'application.</p></div><button type="button" role="switch" aria-checked={algoFaceEnabled} onClick={() => setAlgoFaceEnabled(value => !value)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${algoFaceEnabled ? "bg-[#a78bfa]" : "bg-[#3b4352]"}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition ${algoFaceEnabled ? "left-6" : "left-1"}`}/></button></div><div className="mt-3 flex items-center gap-3 rounded-xl bg-black/10 p-3"><AlgoFace expression={algoFaceEnabled ? algoFaceMood : "neutral"} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-12 w-12"/><div className="min-w-0 flex-1"><p className="text-[10px] font-bold text-[#e8ecf4]">{algoFaceEnabled ? ({morning:"Bien réveillé",idle:"Au calme",evening:"Détendu",sleep:"En veille",happy:"Content de te voir",writing:"Je te lis",thinking:"Je réfléchis",speaking:"Je réponds",satisfied:"Réponse terminée",confused:"Petit souci",neutral:"Expression neutre"}[algoFaceMood] || "ALGO" ) : "Visage neutre"}</p><p className="mt-1 text-[9px] text-[#8f9bae]">{ledEnabled ? "Éclairage synchronisé avec la couleur LED." : "LED désactivée · visage sans halo."}</p></div></div><div className="algo-expression-palette mt-3"><div className="mb-2 flex items-center justify-between gap-2"><span className="text-[9px] font-extrabold uppercase tracking-[.12em] text-[#9aa6b7]">Palette d'expressions</span><span className="text-[8px] text-[#78869a]">Personnalise le visage d'ALGO</span></div><div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">{[{id:"idle",label:"Calme"},{id:"neutral",label:"Neutre"},{id:"morning",label:"Réveillé"},{id:"evening",label:"Détendu"},{id:"sleep",label:"Veille"},{id:"happy",label:"Content"},{id:"writing",label:"Écrit"},{id:"thinking",label:"Réflexion"},{id:"speaking",label:"Parle"},{id:"satisfied",label:"Satisfait"},{id:"confused",label:"Perplexe"}].map(option=><button key={option.id} type="button" aria-pressed={algoFaceExpression===option.id && algoFacePinned} onClick={()=>{setAlgoFacePinned(true);setAlgoFaceExpression(option.id);}} className={`algo-expression-option flex min-w-0 items-center gap-2 rounded-xl border px-2 py-2 text-left transition ${algoFaceExpression===option.id && algoFacePinned?"is-active":""}`}><AlgoFace expression={option.id} color={ledColor} enabled={algoFaceEnabled} motion="reduced" tone={resolvedTheme} className="h-7 w-7 shrink-0"/><span className="truncate text-[9px] font-bold">{option.label}</span></button>)}</div></div><label className="mt-3 block text-[9px] font-bold text-[#9aa6b7]">Animations<select value={algoFaceMotion} onChange={event=>setAlgoFaceMotion(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#171c26] px-3 py-2.5 text-[10px] text-white"><option value="normal">Naturelles</option><option value="reduced">Réduites</option><option value="off">Désactivées</option></select></label></div>
           <div className="mt-5 overflow-hidden rounded-[16px] border border-white/10 p-3"><div className="mb-2 flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{background:ledColor,boxShadow:`0 0 12px ${ledColor}`}}/><span className="text-[9px] font-extrabold uppercase tracking-[.15em] text-[#93a0b3]">Aperçu de ton ambiance</span></div><div className="relative h-20 overflow-hidden rounded-xl border border-white/10 bg-[linear-gradient(135deg,#171c26,#0b0f16)]"><div className="absolute inset-0 rounded-xl" style={{boxShadow:`inset 0 0 18px ${ledEnabled ? ledColor + "55" : "transparent"},inset 0 0 55px ${ledEnabled ? ledColor + "22" : "transparent"}`,border:`1px solid ${ledEnabled ? ledColor + "88" : "#353d49"}`}}/><div className="absolute inset-x-0 bottom-0 h-px" style={{background:ledEnabled ? `linear-gradient(90deg,transparent,${ledColor},transparent)` : "#353d49"}}/><div className="absolute inset-0 flex items-center justify-center"><span className="text-[10px] font-black tracking-[.2em] text-[#dce2ee]">SOCIALITY <span style={{color:ledColor}}>✦</span></span></div></div></div>
-        </div><div className="relative mt-4 flex items-center justify-between gap-3"><button onClick={() => { setLedColor("#9b7bff"); setLedIntensity("medium"); setLedEnabled(true); }} className="rounded-full px-3 py-2 text-[10px] font-bold text-[#8f9bae] hover:bg-white/5">Réinitialiser</button><button onClick={() => { setModal(""); notify("Ton ambiance SOCIALITY est enregistrée sur cet appareil."); }} className="rounded-full bg-[#a78bfa] px-5 py-2.5 text-xs font-black text-[#100e18] shadow-[0_0_24px_rgba(167,139,250,.28)] transition hover:bg-[#c0adff]">Appliquer</button></div></div></div>}
+        </div><div className="relative mt-4 flex items-center justify-between gap-3"><button onClick={() => { setLedColor("#e58aaa"); setLedIntensity("medium"); setLedEnabled(true); setAlgoFacePinned(false); setAlgoFaceExpression("idle"); }} className="rounded-full px-3 py-2 text-[10px] font-bold text-[#8f9bae] hover:bg-white/5">Réinitialiser</button><button onClick={() => { setModal(""); notify("Ton ambiance SOCIALITY est enregistrée sur cet appareil."); }} className="rounded-full bg-[#a78bfa] px-5 py-2.5 text-xs font-black text-[#100e18] shadow-[0_0_24px_rgba(167,139,250,.28)] transition hover:bg-[#c0adff]">Appliquer</button></div></div></div>}
 
       {modal === "create-hub" && <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/65 p-3 backdrop-blur-md sm:items-center" onClick={()=>setModal("")}><section role="dialog" aria-modal="true" aria-labelledby="create-hub-title" onClick={event=>event.stopPropagation()} className="w-full max-w-[480px] overflow-hidden rounded-[28px] border border-white/15 bg-[#111214] p-4 text-white shadow-[0_28px_100px_rgba(0,0,0,.55)] sm:p-5"><div className="mb-4 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/45">SOCIALITY CREATE</p><h2 id="create-hub-title" className="mt-1 text-lg font-black">Qu'est-ce qu'on crée ?</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[.08] text-white/70" aria-label="Fermer"><Icon name="close" size={17}/></button></div><button onClick={()=>{setModal("");openVideoStudio();}} className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-white/15 bg-[linear-gradient(110deg,#24212d,#141417)] p-4 text-left transition hover:border-white/35"><span className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-black"><Icon name="videoCamera" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Vidéo / Réel</b><small className="mt-1 block text-[10px] text-white/55">Ouvrir le studio de création vidéo.</small></span><Icon name="arrow" size={17} className="text-white/55"/></button><div className="grid grid-cols-2 gap-2"><button onClick={()=>{setModal("");openPhotoPost();}} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.05] p-3 text-left transition hover:bg-white/[.09]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><Icon name="image" size={19}/></span><span><b className="block text-xs">Publication</b><small className="text-[9px] text-white/50">Photo ou texte</small></span></button><button onClick={()=>{setModal("");setStoryText("");setStoryMedia(null);setModal("story");}} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.05] p-3 text-left transition hover:bg-white/[.09]"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10"><Icon name="layers" size={19}/></span><span><b className="block text-xs">Story</b><small className="text-[9px] text-white/50">Format 9:16</small></span></button></div></section></div>}
 
@@ -3287,92 +3292,61 @@ function SocialityOriginalApp() {
 function SocialitySessionGate() {
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
-  const [sessionUser, setSessionUser] = useState(null);
 
   const verifySession = async () => {
     setStatus("loading");
     setError("");
-
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch("/api/auth/me", {
         method: "GET",
-        credentials: "include",
-        cache: "no-store"
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
       });
-
       if (response.status === 401 || response.status === 403) {
         window.location.replace("/connexion");
         return;
       }
-
       if (!response.ok) {
-        throw new Error("Vérification de session impossible.");
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload?.error || `Vérification impossible (HTTP ${response.status}).`);
       }
-
       const payload = await response.json().catch(() => ({}));
-      if (!payload?.user?.id) throw new Error("Compte connecté introuvable.");
-      setSessionUser(payload.user);
+      if (!payload?.user?.id) {
+        window.location.replace("/connexion");
+        return;
+      }
       setStatus("authenticated");
-    } catch (err) {
-      setError(err?.message || "Erreur de connexion au serveur.");
+    } catch (caught) {
+      setError(caught?.name === "AbortError"
+        ? "La vérification prend trop de temps. Vérifie ta connexion puis réessaie."
+        : (caught?.message || "La session n'a pas pu être vérifiée."));
       setStatus("error");
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 
-  useEffect(() => {
-    verifySession();
-  }, []);
+  useEffect(() => { void verifySession(); }, []);
 
   const logout = async () => {
     try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include"
-      });
+      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" });
     } finally {
       window.location.replace("/connexion");
     }
   };
 
   if (status === "loading") {
-    return (
-      <main className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#090909] text-white">
-        <div className="text-center">
-          <div className="mx-auto mb-5 h-12 w-12 animate-spin rounded-full border-4 border-[#292929] border-t-[#d5a52e]" />
-          <h1 className="text-xl font-black tracking-widest">SOCIALITY</h1>
-          <p className="mt-2 text-sm text-neutral-400">Vérification de ta session...</p>
-        </div>
-      </main>
-    );
+    return <main className="sociality-session-state" role="status"><img src="/sociality-mark.png" alt=""/><strong>SOCIALITY</strong><span>Vérification de ta session…</span></main>;
   }
-
   if (status === "error") {
-    return (
-      <main className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#090909] p-5 text-white">
-        <div className="w-full max-w-sm rounded-2xl border border-[#333] bg-[#151515] p-6 text-center">
-          <h1 className="text-xl font-black">SOCIALITY</h1>
-          <p className="my-4 text-sm text-neutral-400">{error}</p>
-          <button onClick={verifySession}
-            className="rounded-xl bg-[#b91c1c] px-5 py-3 text-sm font-bold">
-            Réessayer
-          </button>
-        </div>
-      </main>
-    );
+    return <main className="sociality-session-state"><div className="sociality-session-card"><img src="/sociality-mark.png" alt=""/><strong>SOCIALITY</strong><p>{error}</p><button type="button" onClick={() => void verifySession()}>Réessayer</button><a href="/connexion">Retour à la connexion</a></div></main>;
   }
-
-  return (
-    <>
-      {children}
-      <button
-        onClick={logout}
-        title="Déconnexion"
-        className="fixed bottom-5 right-5 z-[200] rounded-full border border-[#d5a52e]/40 bg-[#151515] px-4 py-3 text-xs font-bold text-white shadow-xl"
-      >
-        Déconnexion
-      </button>
-    </>
-  );
+  return <><SocialityOriginalApp /><button type="button" onClick={logout} title="Déconnexion" aria-label="Déconnexion" className="sociality-session-logout">Déconnexion</button></>;
 }
 
 export default function Home() {

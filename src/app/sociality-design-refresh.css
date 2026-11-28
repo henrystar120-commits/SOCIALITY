@@ -1,0 +1,68 @@
+/* SOCIALITY — Design refresh directed by the Forlàn moodboard.
+   Visual-only overrides: original navigation, actions, pages and data handlers stay in place. */
+:root { --sociality-blush:#e58aaa; --sociality-blush-deep:#c9678d; --sociality-teal:#0d4e57; --sociality-teal-light:#247c82; }
+html { scroll-behavior:smooth; }
+.sociality-shell { --sociality-accent:var(--sociality-blush); }
+.sociality-shell [class*="bg-[#a78bfa]"] { background-color:var(--sociality-blush)!important; }
+.sociality-shell [class*="text-[#a78bfa]"],
+.sociality-shell [class*="text-[#cbbaff]"],
+.sociality-shell [class*="text-[#d2c5ff]"] { color:var(--sociality-blush-deep)!important; }
+.sociality-shell [class*="border-[#a78bfa]"] { border-color:var(--sociality-blush)!important; }
+.sociality-shell [class*="focus:ring-violet"]:focus { --tw-ring-color:rgba(229,138,170,.45)!important; }
+.sociality-shell input[type="range"], .sociality-shell input[type="checkbox"] { accent-color:var(--sociality-blush); }
+
+/* Blush / pearl light surfaces, preserving the app's existing dark theme as an option. */
+.sociality-shell[data-visual-tone="light"] { background-color:#fff8fb!important; color:#302630!important; }
+.sociality-shell[data-visual-tone="light"] main { color:#302630; }
+.sociality-shell[data-visual-tone="light"] main [class*="bg-[#171c26]"],
+.sociality-shell[data-visual-tone="light"] main [class*="bg-[#10151e]"],
+.sociality-shell[data-visual-tone="light"] main [class*="bg-[#222934]"],
+.sociality-shell[data-visual-tone="light"] main [class*="bg-[#202631]"] { background-color:#fff!important; border-color:#f0d9e3!important; box-shadow:0 8px 28px rgba(103,55,75,.055); }
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#e8ecf4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#f0f2f7]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#c5cbd7]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-white"] { color:#352c34!important; }
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#9daabc]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#9ba8ba]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#8f9bad]"] { color:#927f89!important; }
+.sociality-shell[data-visual-tone="light"] main input,
+.sociality-shell[data-visual-tone="light"] main textarea,
+.sociality-shell[data-visual-tone="light"] main select { background:#fff!important; color:#302630!important; border-color:#efd8e2!important; }
+.sociality-shell[data-visual-tone="light"] main button[class*="border"] { border-color:#ead4dd; }
+
+/* Teal liquid-glass bottom navigation from the moodboard. */
+.sociality-shell .sociality-dock.sociality-dock-v17 {
+  background:linear-gradient(135deg,rgba(7,48,57,.96),rgba(18,93,101,.93) 55%,rgba(13,67,77,.96))!important;
+  color:#f7ffff!important; border:1px solid rgba(174,235,229,.36)!important;
+  box-shadow:0 16px 48px rgba(4,35,42,.34),inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(0,0,0,.16)!important;
+  -webkit-backdrop-filter:blur(30px) saturate(175%); backdrop-filter:blur(30px) saturate(175%);
+}
+.sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) { color:rgba(244,255,255,.76)!important; }
+.sociality-shell .sociality-dock-v17 button:not(.sociality-create-button)[aria-current="page"] { background:rgba(255,255,255,.16)!important; color:#fff!important; }
+.sociality-shell .sociality-dock-v17 button[aria-current="page"]::after { background:#f0a4bf!important; box-shadow:0 0 12px rgba(240,164,191,.68)!important; }
+.sociality-shell .sociality-dock-v17 .sociality-create-button {
+  background:radial-gradient(circle at 32% 22%,#fff7fa 0%,#f6c7d8 42%,#d982a4 100%)!important;
+  color:#173a41!important; border:1px solid rgba(255,255,255,.9)!important;
+  box-shadow:0 9px 26px rgba(3,28,34,.34),inset 0 1px 0 rgba(255,255,255,.85)!important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button svg path { stroke:#fff!important; }
+
+/* The ALGO expression palette is tactile, readable and keyboard accessible. */
+.algo-expression-palette { padding:11px; border:1px solid rgba(229,138,170,.2); border-radius:16px; background:linear-gradient(135deg,rgba(229,138,170,.075),rgba(39,105,111,.07)); }
+.algo-expression-option { min-height:48px; color:var(--ft-text,#f5f5f5); background:rgba(255,255,255,.035); border-color:rgba(255,255,255,.1); }
+.algo-expression-option:hover { background:rgba(229,138,170,.10); border-color:rgba(229,138,170,.5); }
+.algo-expression-option.is-active { background:rgba(229,138,170,.17); border-color:#e58aaa; box-shadow:0 0 0 1px rgba(229,138,170,.18),0 5px 18px rgba(229,138,170,.12); }
+.sociality-shell[data-visual-tone="light"] .algo-expression-option { background:#fff; border-color:#efd8e2; color:#4a3540; }
+.sociality-shell[data-visual-tone="light"] .algo-expression-option.is-active { background:#fff0f5; border-color:#dc83a4; }
+
+/* Session states use the actual SOCIALITY crown, never a fake letter logo. */
+.sociality-session-state { min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; background:#080c12; color:#fff; text-align:center; }
+.sociality-session-state > img, .sociality-session-card > img { width:58px; height:32px; object-fit:contain; }
+.sociality-session-state > strong, .sociality-session-card > strong { font-size:12px; letter-spacing:.22em; }
+.sociality-session-state > span { color:#aab4c1; font-size:12px; }
+.sociality-session-card { display:flex; width:min(100%,390px); flex-direction:column; align-items:center; gap:14px; padding:28px; border:1px solid rgba(229,138,170,.25); border-radius:24px; background:#121922; }
+.sociality-session-card p { margin:0; color:#b6c0cd; font-size:12px; line-height:1.6; }
+.sociality-session-card button { width:100%; border:0; border-radius:999px; padding:12px 18px; background:#e58aaa; color:#25141c; font-size:12px; font-weight:800; cursor:pointer; }
+.sociality-session-card a { color:#f0a4bf; font-size:11px; text-decoration:underline; }
+.sociality-session-logout { position:fixed; right:14px; top:14px; z-index:200; border:1px solid rgba(229,138,170,.4); border-radius:999px; padding:9px 13px; background:rgba(7,48,57,.88); color:white; font-size:10px; font-weight:800; backdrop-filter:blur(18px); }
+@media(max-width:520px) { .sociality-session-logout { right:10px; top:10px; } .algo-expression-option { min-height:44px; gap:6px; padding:7px; } }
