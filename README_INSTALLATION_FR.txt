@@ -1,27 +1,22 @@
-SOCIALITY — PATCH VERCEL + DESIGN FORLAN
-========================================
+SOCIALITY V21 — DESIGN OG, GLASS & PERSONNALISATION
 
-CONTENU
-- src/app/page.js : conserve l'application complète du snapshot source, ajoute le contrôle de session corrigé (l'ancien composant utilisait une variable `children` inexistante après authentification), un timeout de session, un bouton de déconnexion, la mémorisation de la palette expressive d'ALGO, et les nouveaux thèmes Blush Atelier / Teal Glass.
-- src/app/auth-ui.jsx : restaure le véritable logo-couronne SOCIALITY et conserve le choix Homme / Femme / Non précisé; ajoute des cibles réelles pour About / Services / Contact.
-- src/app/auth.css : styles du logo et des sections d'information.
-- src/app/layout.js : métadonnées SOCIALITY et chargement des feuilles de styles.
-- src/app/sociality-design-refresh.css : retouches uniquement visuelles (surface rose/blanc, dock glass teal, palette ALGO, écran de contrôle de session).
-- public/sociality-mark.png et public/auth/* : logo + fonds d'authentification fournis.
+Fichiers du patch :
+- src/app/page.js : intégration du fond couronne, contrôles de personnalisation (thème, palette, transparence/flou de navigation, typographie, densité, arrondi), sauvegarde locale de ces préférences et compétences supplémentaires d’ALGO. Le bouton central garde sa fonction de création mais son style rose est remplacé par un verre neutre. ALGO est masqué dans Réels.
+- src/app/sociality-redesign.css : contrastes clair/sombre, accents OG, dock verre transparent, responsive mobile, apparence des icônes en lignes.
+- public/sociality-crown-wallpaper.jpg : fond fourni, installé comme fond initial et modifiable depuis Personnalisation > Fond d’écran.
 
 INSTALLATION GITHUB
-1. Extraire l'archive.
-2. Dans le dépôt SOCIALITY, branche main, choisir Add file > Upload files.
-3. Glisser les fichiers extraits en conservant l'arborescence des dossiers.
-4. Commit changes sur main.
+1. Extraire le ZIP.
+2. Dans le dépôt SOCIALITY, branche main, cliquer Add file > Upload files.
+3. Téléverser les 3 fichiers en conservant leur arborescence exacte, puis Commit changes.
 
-VERCEL
-- Conserver le domaine de production sociality-drab.vercel.app relié au dernier déploiement Production dans Project > Settings > Domains.
-- Les URL de Preview qui redirigent vers /sso-api sont protégées par Deployment Protection. C'est un réglage de Vercel (Settings > Deployment Protection), pas une panne de code et pas quelque chose qu'un ZIP peut modifier.
-- DATABASE_URL doit être renseignée dans Vercel > Settings > Environment Variables pour Production et Preview. Ne pas copier sa valeur dans un dépôt public.
+PRÉSERVATION
+Aucune migration SQL, aucun changement Neon, aucune suppression de compte ou de publication. Les préférences visuelles se sauvegardent dans la sauvegarde locale actuelle du navigateur. Les comptes/posts de démonstration ne sont pas touchés par ce patch.
 
-DONNÉES
-Aucune migration SQL, suppression de table, réinitialisation de base, modification de compte ni suppression du Worker Cloudflare n'est incluse. Neon reste la base de données. Garder Cloudflare en secours jusqu'à la validation complète sur Vercel.
+ALGO
+ALGO reste le moteur local existant, sans fournisseur IA externe. Ce patch ajoute des commandes de personnalisation et des réponses ciblées. Il ne remplace pas le moteur existant par un faux chatbot et ne prétend pas être un LLM généraliste comparable à ChatGPT.
 
-VALIDATION
-Le contrôle statique par TypeScript est exécuté sur les fichiers JSX/JSX et la structure de l'archive. Un build Next.js complet et les tests de session réels doivent être confirmés par Vercel après le commit; ils ne peuvent pas être exécutés ici faute de dépendances Next.js installées et d'accès réseau au dépôt distant.
+TESTS EFFECTUÉS
+- Parse JSX/JavaScript via TypeScript transpileModule : aucun diagnostic de syntaxe.
+- Analyse syntaxique CSS via PostCSS : réussie.
+- Le build Next.js complet n’a pas pu être exécuté : l’installation npm hors-ligne n’avait pas les dépendances disponibles et la tentative en ligne a expiré.

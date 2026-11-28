@@ -1,297 +1,231 @@
-/* SOCIALITY V19 — Forlan design direction.
-   Presentation-only layer: keeps all existing interactions, routes, content,
-   theme preferences, wallpapers, ALGO actions and navigation functionality. */
-
+/* SOCIALITY V21 — OG monochrome/violet identity, transparent glass navigation and adaptive contrast. */
 :root {
-  --sociality-blush: #ed91b1;
-  --sociality-blush-deep: #d86f98;
-  --sociality-teal: #0d6470;
-  --sociality-teal-bright: #4bb8bb;
+  --sociality-accent: #a78bfa;
+  --sociality-accent-soft: rgba(167,139,250,.16);
+  --sociality-ink-light: #111111;
+  --sociality-ink-dark: #f7f7f7;
 }
 
 .sociality-shell {
-  --sociality-accent: var(--sociality-blush);
-  --sociality-accent-strong: var(--sociality-blush-deep);
-  --sociality-secondary: var(--sociality-teal);
+  --sociality-accent-strong: color-mix(in srgb, var(--sociality-accent) 82%, #111 18%);
+  isolation: isolate;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
-/* Overall canvas follows the current wallpaper and light/dark preference. */
-.sociality-shell:not([data-page="Réels"]) main { isolation: isolate; }
-.sociality-shell:not([data-page="Réels"]) main > section,
-.sociality-shell:not([data-page="Réels"]) main article:not(.reel-canvas-card),
-.sociality-shell:not([data-page="Réels"]) main aside > section {
-  border-radius: 23px;
-  transition: border-color .22s ease, box-shadow .22s ease, background-color .22s ease;
+/* Contrast contracts: white cards use near-black text; dark cards use white text. */
+.sociality-shell[data-visual-tone="light"] {
+  --adaptive-surface: #ffffff;
+  --adaptive-raised: #f6f7f9;
+  --adaptive-ink: #111111;
+  --adaptive-muted: #626976;
+  --adaptive-border: #e3e6eb;
+  color: #111111 !important;
 }
-.sociality-shell[data-visual-tone="dark"] main > section:not(.sociality-following-panel):not(.sociality-premium-hero),
-.sociality-shell[data-visual-tone="dark"] main article:not(.reel-canvas-card),
-.sociality-shell[data-visual-tone="dark"] main aside > section {
-  border-color: rgba(237,145,177,.15) !important;
-  box-shadow: 0 12px 35px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025);
+.sociality-shell[data-visual-tone="dark"] {
+  --adaptive-surface: #0b0b0d;
+  --adaptive-raised: #151518;
+  --adaptive-ink: #ffffff;
+  --adaptive-muted: #a6acb7;
+  --adaptive-border: #2b2d33;
+  color: #ffffff !important;
 }
 .sociality-shell[data-visual-tone="light"] main > section:not(.sociality-following-panel):not(.sociality-premium-hero),
 .sociality-shell[data-visual-tone="light"] main article:not(.reel-canvas-card),
 .sociality-shell[data-visual-tone="light"] main aside > section {
-  border-color: rgba(202,119,153,.17) !important;
-  box-shadow: 0 10px 28px rgba(61,50,67,.055), inset 0 1px 0 rgba(255,255,255,.86);
+  color: #111111 !important;
+  background: rgba(255,255,255,.96) !important;
+  border-color: #e3e6eb !important;
+  box-shadow: 0 10px 30px rgba(17,24,39,.055), inset 0 1px 0 rgba(255,255,255,.95) !important;
+}
+.sociality-shell[data-visual-tone="dark"] main > section:not(.sociality-following-panel):not(.sociality-premium-hero),
+.sociality-shell[data-visual-tone="dark"] main article:not(.reel-canvas-card),
+.sociality-shell[data-visual-tone="dark"] main aside > section {
+  color: #ffffff !important;
+  background: rgba(12,12,14,.91) !important;
+  border-color: rgba(255,255,255,.12) !important;
+  box-shadow: 0 12px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.035) !important;
 }
 
-/* The design's blush accent for social actions, teal for structure and navigation. */
+/* Re-map legacy hard-coded text utilities to the selected surface contrast. */
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#e8ecf4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#f0f2f7]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#e7eaf2]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#e8ebf3]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#c5cbd7]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#c0c7d4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#aab5c5]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#aab4c4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#a8b3c4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-white"]:not(.keep-white-ink) { color: #111111 !important; }
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#9daabc]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#9ba8ba]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#9eabbd]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#8f9bad]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#8290a4]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#98a5b8]"],
+.sociality-shell[data-visual-tone="light"] main [class*="text-[#aeb8c8]"] { color: #626976 !important; }
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#252833]"],
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#292d38]"],
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#303441]"],
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#343845]"],
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#4d5260]"],
+.sociality-shell[data-visual-tone="dark"] main [class*="text-[#727988]"] { color: #ffffff !important; }
+.sociality-shell[data-visual-tone="dark"] main [class*="bg-white"],
+.sociality-shell[data-visual-tone="dark"] main [class*="bg-[#f5"],
+.sociality-shell[data-visual-tone="dark"] main [class*="bg-[#faf"] { background: #151518 !important; color: #ffffff !important; border-color: #2b2d33 !important; }
+.sociality-shell[data-visual-tone="light"] main input:not([type="range"]),
+.sociality-shell[data-visual-tone="light"] main textarea,
+.sociality-shell[data-visual-tone="light"] main select { background: #ffffff !important; color: #111111 !important; border-color: #dfe3e9 !important; caret-color: var(--sociality-accent) !important; }
+.sociality-shell[data-visual-tone="dark"] main input:not([type="range"]),
+.sociality-shell[data-visual-tone="dark"] main textarea,
+.sociality-shell[data-visual-tone="dark"] main select { background: #151518 !important; color: #ffffff !important; border-color: #30333a !important; caret-color: var(--sociality-accent) !important; }
+.sociality-shell input::placeholder,
+.sociality-shell textarea::placeholder { color: var(--adaptive-muted, #8b929f) !important; opacity: 1; }
+
+/* Keep deliberately cinematic cards and media overlays readable in both themes. */
+.sociality-shell .sociality-following-panel,
+.sociality-shell .sociality-premium-hero,
+.sociality-shell .reel-canvas-card,
+.sociality-shell [data-keep-dark="true"] { color: #ffffff !important; }
+.sociality-shell .sociality-following-panel [class*="text-white"],
+.sociality-shell .sociality-premium-hero [class*="text-white"],
+.sociality-shell .reel-canvas-card [class*="text-white"] { color: #ffffff !important; }
+
+/* OG accent colours: violet is the default; user-selected blue, teal, green and silver are supported. */
 .sociality-shell [class*="bg-[#a78bfa]"],
-.sociality-shell [class*="hover:bg-[#8f6cf0]"] {
-  background: linear-gradient(135deg,#ef9bb9 0%,#d879a0 100%) !important;
-  color: #fff !important;
-}
+.sociality-shell [class*="hover:bg-[#8f6cf0]"] { background: var(--sociality-accent, #a78bfa) !important; }
 .sociality-shell [class*="text-[#a78bfa]"],
 .sociality-shell [class*="text-[#cbbaff]"],
 .sociality-shell [class*="text-[#d6caff]"],
-.sociality-shell [class*="text-[#c9b7ff]"] { color: var(--sociality-blush) !important; }
+.sociality-shell [class*="text-[#c9b7ff]"] { color: var(--sociality-accent, #a78bfa) !important; }
 .sociality-shell [class*="border-[#a78bfa]"],
-.sociality-shell [class*="border-[#8274b0]"] { border-color: rgba(237,145,177,.52) !important; }
-.sociality-shell [class*="focus:ring-violet"],
+.sociality-shell [class*="border-[#8274b0]"] { border-color: color-mix(in srgb, var(--sociality-accent, #a78bfa) 64%, transparent) !important; }
 .sociality-shell input:focus-visible,
 .sociality-shell textarea:focus-visible,
-.sociality-shell select:focus-visible {
-  --tw-ring-color: rgba(237,145,177,.6) !important;
-  outline-color: rgba(237,145,177,.72) !important;
-}
+.sociality-shell select:focus-visible { outline-color: var(--sociality-accent, #a78bfa) !important; }
 
-/* The stories keep their circular interaction but use the warmer expression palette. */
-.sociality-shell [class*="from-violet-500"][class*="via-fuchsia-500"] {
-  background: linear-gradient(135deg,#f5a9c0 0%,#dc79a5 48%,#f2d8b0 100%) !important;
-}
-.sociality-shell main article:not(.reel-canvas-card) { overflow: hidden; }
-.sociality-shell[data-visual-tone="light"] main article:not(.reel-canvas-card) { background: rgba(255,255,255,.94) !important; }
-.sociality-shell[data-visual-tone="dark"] main article:not(.reel-canvas-card) { background: rgba(20,20,23,.94) !important; }
+/* Original crown wallpaper is the default canvas; user can switch/upload another image or video. */
+.sociality-shell[data-wallpaper-style="crown"] { background-position: center 42% !important; background-size: cover !important; background-attachment: fixed !important; }
+.sociality-shell[data-wallpaper-style="crown"]::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.28)); }
+.sociality-shell[data-wallpaper-style="design"],
+.sociality-shell[data-wallpaper-style="custom"] { background-image: none !important; }
 
-/* Refined glass header without changing its search, theme, profile or settings actions. */
-.sociality-shell > header {
-  border-bottom-color: rgba(87,152,160,.18) !important;
-  backdrop-filter: blur(24px) saturate(155%);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
-}
-.sociality-shell header button,
-.sociality-shell main button { -webkit-tap-highlight-color: transparent; }
-
-/* Floating teal navigation inspired by the horizontal bar in the design board.
-   All four destinations and the centre crown create action remain unchanged. */
+/* Transparent smoked-glass dock. The centre action is a neutral crown control, never a pink pill. */
 .sociality-shell .sociality-dock.sociality-dock-v17 {
-  width: min(560px,calc(100vw - 26px)) !important;
-  min-height: 72px !important;
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom,0px)) !important;
-  border: 1px solid rgba(175,235,236,.34) !important;
-  border-radius: 23px !important;
-  background: linear-gradient(112deg,rgba(7,51,62,.96) 0%,rgba(10,91,103,.94) 52%,rgba(8,58,70,.96) 100%) !important;
-  color: #f4ffff !important;
-  box-shadow: 0 18px 48px rgba(5,39,48,.34), inset 0 1px 0 rgba(255,255,255,.19), 0 0 26px rgba(49,164,173,.12) !important;
-  backdrop-filter: blur(26px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(165%) !important;
+  isolation: isolate;
+  width: min(600px, calc(100vw - 28px)) !important;
+  min-height: 70px !important;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  border: 1px solid rgba(255,255,255,.24) !important;
+  border-radius: 25px !important;
+  background: rgb(20 22 28 / var(--nav-glass-opacity, .64)) !important;
+  color: #ffffff !important;
+  box-shadow: 0 18px 52px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.24), inset 0 -1px 0 rgba(255,255,255,.06) !important;
+  backdrop-filter: blur(var(--nav-glass-blur, 28px)) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(var(--nav-glass-blur, 28px)) saturate(175%) !important;
+  transform: translateX(-50%);
 }
-.sociality-shell .sociality-dock.sociality-dock-v17::before { border: 1px solid rgba(207,250,250,.13) !important; }
+.sociality-shell[data-visual-tone="light"] .sociality-dock.sociality-dock-v17 {
+  border-color: rgba(20,24,32,.12) !important;
+  background: rgb(250 251 253 / var(--nav-glass-opacity, .64)) !important;
+  color: #111111 !important;
+  box-shadow: 0 16px 42px rgba(17,24,39,.13), inset 0 1px 0 rgba(255,255,255,.86) !important;
+}
 .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) {
-  color: rgba(235,252,252,.72) !important;
+  min-width: 0;
   border-radius: 16px !important;
+  color: rgba(255,255,255,.72) !important;
+  transition: color .18s ease, background .18s ease, transform .18s ease;
 }
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 button:not(.sociality-create-button) { color: rgba(17,17,17,.68) !important; }
 .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button):hover,
 .sociality-shell .sociality-dock-v17 button[aria-current="page"] {
-  color: #fff !important;
-  background: rgba(221,250,249,.16) !important;
+  color: #ffffff !important;
+  background: rgba(255,255,255,.13) !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 button:not(.sociality-create-button):hover,
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 button[aria-current="page"] {
+  color: #111111 !important;
+  background: rgba(15,23,42,.075) !important;
 }
 .sociality-shell .sociality-dock-v17 button[aria-current="page"]::after {
-  width: 20px !important;
-  height: 3px !important;
-  border-radius: 99px !important;
-  background: #f4b2cb !important;
-  box-shadow: 0 0 12px rgba(244,178,203,.6) !important;
+  content: "";
+  display: block;
+  width: 16px;
+  height: 2px;
+  margin: 1px auto 0;
+  border-radius: 99px;
+  background: var(--sociality-accent, #a78bfa);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sociality-accent, #a78bfa) 55%, transparent);
 }
 .sociality-shell .sociality-dock-v17 .sociality-create-button {
-  background: radial-gradient(circle at 30% 20%,#efffff 0%,#76d0d0 28%,#16828c 62%,#073e4b 100%) !important;
-  border: 1px solid rgba(220,255,255,.92) !important;
-  box-shadow: 0 9px 26px rgba(0,25,34,.42), inset 0 1px 0 rgba(255,255,255,.66), 0 0 0 5px rgba(108,210,213,.075) !important;
+  width: 62px !important;
+  height: 62px !important;
+  border: 1px solid rgba(255,255,255,.58) !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.22), rgba(70,76,88,.44) 58%, rgba(10,12,16,.64)) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.55), 0 0 0 4px rgba(255,255,255,.045) !important;
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
 }
-.sociality-shell .sociality-dock-v17 .sociality-create-button svg { filter: drop-shadow(0 1px 4px rgba(0,35,45,.25)); }
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 .sociality-create-button {
+  border-color: rgba(20,24,32,.18) !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(215,220,229,.82)) !important;
+  color: #111111 !important;
+  box-shadow: 0 8px 22px rgba(17,24,39,.18), inset 0 1px 0 #ffffff !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button svg { filter: drop-shadow(0 1px 3px rgba(0,0,0,.22)); }
 
-/* ALGO remains draggable and reactive; the panel adopts the new blush/teal identity. */
-.sociality-algo-panel {
-  border-color: rgba(237,145,177,.26) !important;
-  box-shadow: 0 28px 90px rgba(14,10,24,.36), 0 0 0 1px rgba(237,145,177,.07) !important;
-}
-.sociality-algo-topbar { background: linear-gradient(125deg,#153f4b 0%,#266a72 42%,#bd6f91 100%) !important; }
-.sociality-algo-expression-palette {
-  background: color-mix(in srgb,var(--ft-card,#171717) 90%,#d879a0 10%) !important;
-  border-color: color-mix(in srgb,var(--ft-border,#262626) 75%,#ed91b1 25%) !important;
-}
-.sociality-algo-expression-choice { min-width: 0; line-height: 1.05; }
-.sociality-algo-expression-choice.is-active {
-  border-color: rgba(239,155,185,.78) !important;
-  background: linear-gradient(140deg,rgba(239,155,185,.23),rgba(14,100,112,.22)) !important;
-  box-shadow: inset 0 0 0 1px rgba(239,155,185,.13),0 5px 16px rgba(0,0,0,.08);
-}
-.sociality-shell[data-visual-tone="light"] .sociality-algo-expression-choice:not(.is-active) {
-  color: #555c68 !important;
-  background: rgba(255,255,255,.78) !important;
-  border-color: rgba(30,80,85,.13) !important;
-}
-.sociality-algo-float {
-  border-color: color-mix(in srgb,var(--led-color,#ed91b1) 60%,white 25%) !important;
-  box-shadow: 0 12px 34px rgba(0,0,0,.30),0 0 0 5px rgba(237,145,177,.055) !important;
-}
-
-/* Existing personalization controls stay functional and keep their selected state. */
-.sociality-shell [role="dialog"] { border-color: color-mix(in srgb,var(--ft-border,#262626) 72%,#ed91b1 28%) !important; }
-.sociality-shell [role="dialog"] button[aria-pressed="true"],
-.sociality-shell [role="dialog"] button[aria-checked="true"] { border-color: rgba(237,145,177,.7) !important; }
-
-/* The three gender-based authentication backgrounds are retained. */
-.sa-theme-choice-card {
-  border-radius: 20px !important;
-  border-color: rgba(255,255,255,.24) !important;
-  box-shadow: 0 18px 48px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.08) !important;
-}
-.sa-theme-choice-card:hover {
-  border-color: rgba(239,170,198,.82) !important;
-  box-shadow: 0 22px 52px rgba(0,0,0,.34),0 0 0 3px rgba(239,170,198,.11) !important;
-}
-.sa-theme-choice-action { color: #f2b8ce !important; }
-.sa-auth-nav-cta, .sa-auth-theme-button { border-radius: 9px !important; }
-
-@media (max-width: 640px) {
-  .sociality-shell .sociality-dock.sociality-dock-v17 {
-    width: calc(100vw - 20px) !important;
-    min-height: 66px !important;
-    border-radius: 20px !important;
-    bottom: calc(9px + env(safe-area-inset-bottom,0px)) !important;
-    padding: 4px 7px calc(4px + env(safe-area-inset-bottom,0px)) !important;
-  }
-  .sociality-shell .sociality-dock-v17 .grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 60px minmax(0,1fr) minmax(0,1fr) !important; gap: 2px !important; }
-  .sociality-shell .sociality-dock-v17 .sociality-create-button { width: 56px !important; height: 56px !important; }
-  .sociality-shell main > section,
-  .sociality-shell main article:not(.reel-canvas-card) { border-radius: 20px !important; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sociality-shell *, .sa-theme-choice-screen * {
-    scroll-behavior: auto !important;
-    transition-duration: .01ms !important;
-    animation-duration: .01ms !important;
-  }
-}
+/* ALGO's existing local skill engine keeps its face, actions and expression presets. */
+.sociality-algo-panel { border-color: color-mix(in srgb, var(--sociality-accent, #a78bfa) 32%, transparent) !important; }
+.sociality-algo-topbar { background: linear-gradient(125deg, #111827 0%, #263b61 58%, #46528a 100%) !important; }
+.sociality-algo-expression-choice.is-active { border-color: var(--sociality-accent, #a78bfa) !important; background: color-mix(in srgb, var(--sociality-accent, #a78bfa) 17%, transparent) !important; }
+.sociality-algo-expression-palette { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.sociality-algo-expression-choice { min-height: 52px; min-width: 0; border-radius: 14px; padding: 8px 6px; line-height: 1.05; }
+.sociality-algo-expression-choice .algo-expression-face { overflow-wrap: anywhere; }
 
 
-/* SOCIALITY V20 — responsive finish inspired by Forlan's design board.
-   Keeps the existing navigation, create actions, social tools and theme controls intact. */
-.sociality-shell,
-.sociality-shell main,
+/* Additional user controls: font, density and corner radius are stored per device and in saved themes. */
+.sociality-shell[data-font-style="system"] { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important; }
+.sociality-shell[data-font-style="rounded"] { font-family: "Trebuchet MS", ui-sans-serif, system-ui, sans-serif !important; }
+.sociality-shell[data-font-style="editorial"] { font-family: Georgia, "Times New Roman", serif !important; }
 .sociality-shell main > section,
-.sociality-shell main article,
-.sociality-shell main aside,
-.sociality-shell [role="dialog"] { min-width: 0; }
-.sociality-shell { width: 100%; max-width: 100%; overflow-x: clip; }
-.sociality-shell img,
-.sociality-shell video,
-.sociality-shell canvas,
-.sociality-shell svg { max-width: 100%; }
-.sociality-shell main { width: 100%; }
-.sociality-shell main > section,
-.sociality-shell main > article { scroll-margin-top: 88px; }
-.sociality-shell [data-page="Réels"] .sociality-algo-float,
-.sociality-shell[data-page="Réels"] .sociality-algo-float,
-.sociality-shell[data-page="Réels"] .sociality-algo-panel { display: none !important; }
-.sociality-shell[data-page="Réels"] .reels-page-layout { touch-action: pan-y; }
-.sociality-shell[data-page="Réels"] .reels-snap-feed { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
-.sociality-shell [role="dialog"] { max-width: calc(100vw - 20px); max-height: calc(100svh - 24px); overflow-y: auto; overscroll-behavior: contain; }
-.sociality-shell input,
-.sociality-shell textarea,
-.sociality-shell select { min-width: 0; }
-.sociality-shell button,
-.sociality-shell a,
-.sociality-shell [role="button"] { touch-action: manipulation; }
+.sociality-shell main article:not(.reel-canvas-card),
+.sociality-shell main aside > section { border-radius: var(--sociality-card-radius, 22px) !important; }
+.sociality-shell[data-ui-density="compact"] main .grid,
+.sociality-shell[data-ui-density="compact"] main .flex-col { row-gap: 10px; }
+.sociality-shell[data-ui-density="spacious"] main .grid,
+.sociality-shell[data-ui-density="spacious"] main .flex-col { row-gap: 22px; }
+.sociality-shell[data-ui-density="comfortable"] main .grid,
+.sociality-shell[data-ui-density="comfortable"] main .flex-col { row-gap: 16px; }
+
+/* Slicons-inspired line icon treatment and accessibility. */
+.sociality-shell svg { shape-rendering: geometricPrecision; }
+.sociality-shell button, .sociality-shell a, .sociality-shell [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.sociality-shell button:focus-visible, .sociality-shell a:focus-visible, .sociality-shell input:focus-visible, .sociality-shell textarea:focus-visible, .sociality-shell select:focus-visible { outline: 2px solid var(--sociality-accent, #a78bfa); outline-offset: 3px; }
+.sociality-shell [role="dialog"] { max-width: calc(100vw - 18px); max-height: calc(100svh - 18px); overflow-y: auto; overscroll-behavior: contain; }
+.sociality-shell img, .sociality-shell video { max-width: 100%; }
 .sociality-shell .sociality-chat-history { overflow-wrap: anywhere; }
 
 @media (max-width: 767px) {
-  .sociality-shell { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)) !important; }
+  .sociality-shell { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important; }
   .sociality-shell > header { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
   .sociality-shell main { padding-left: 10px; padding-right: 10px; }
-  .sociality-shell main > section,
-  .sociality-shell main article:not(.reel-canvas-card),
-  .sociality-shell main aside > section { border-radius: 19px !important; }
-  .sociality-shell .sociality-dock.sociality-dock-v17 { width: calc(100vw - 16px) !important; max-width: 560px !important; left: 50% !important; transform: translateX(-50%) !important; bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important; min-height: 64px !important; padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px)) !important; }
-  .sociality-shell .sociality-dock-v17 .grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 56px minmax(0,1fr) minmax(0,1fr) !important; gap: 1px !important; }
-  .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) { min-width: 0 !important; min-height: 48px !important; padding-left: 2px !important; padding-right: 2px !important; }
+  .sociality-shell .sociality-dock.sociality-dock-v17 { width: calc(100vw - 16px) !important; max-width: 560px !important; min-height: 64px !important; bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important; padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px)) !important; }
+  .sociality-shell .sociality-dock-v17 .grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 54px minmax(0,1fr) minmax(0,1fr) !important; gap: 1px !important; }
+  .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) { min-height: 48px !important; padding-left: 2px !important; padding-right: 2px !important; }
   .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) svg { width: 19px; height: 19px; }
   .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) span:last-child { font-size: 8px !important; }
-  .sociality-shell .sociality-dock-v17 .sociality-create-button { width: 52px !important; height: 52px !important; }
-  .sociality-shell .sociality-dock-v17 .sociality-create-button svg { width: 34px !important; height: 34px !important; }
-  .sociality-shell [data-page="Messages"] section.grid { grid-template-columns: minmax(0,1fr); }
-  .sociality-shell[data-page="Messages"] main > section.grid { min-height: min(70svh, 720px) !important; }
-  .sociality-shell[data-page="Messages"] main > section.grid aside { min-width: 0; border-right: 0; }
-  .sociality-shell[data-page="Messages"] main > section.grid > div { min-height: min(70svh, 720px) !important; width: 100%; }
-  .sociality-shell .reels-topbar { padding-top: max(10px, env(safe-area-inset-top, 0px)) !important; }
-  .sociality-shell .reel-media-frame { object-position: center center; }
-  .sociality-shell .sociality-following-panel .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sociality-shell .sociality-dock-v17 .sociality-create-button { width: 50px !important; height: 50px !important; }
+  .sociality-shell .sociality-dock-v17 .sociality-create-button svg { width: 31px !important; height: 31px !important; }
+  .sociality-shell main > section, .sociality-shell main article:not(.reel-canvas-card) { border-radius: 19px !important; }
+  .sociality-shell [data-page="Messages"] main > section.grid { grid-template-columns: minmax(0,1fr); }
+  .sociality-shell [data-page="Messages"] main > section.grid aside { min-width: 0; border-right: 0; }
   .sociality-shell [role="dialog"] { width: calc(100vw - 16px) !important; max-height: calc(100svh - 16px) !important; margin: auto; }
 }
 
-@media (min-width: 768px) and (max-width: 1023px) {
-  .sociality-shell main { padding-left: 18px; padding-right: 18px; }
-}
-
-/* SOCIALITY V20.1 — moodboard finishing: blush interface + teal glass dock. */
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) {
-  background-color: #faf8fb !important;
-  color: #292630 !important;
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main > section:not(.sociality-following-panel),
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main article:not(.reel-canvas-card),
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main aside > section {
-  border-color: rgba(224, 157, 183, .25) !important;
-  box-shadow: 0 12px 30px rgba(110, 76, 96, .055), inset 0 1px 0 rgba(255,255,255,.92) !important;
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main > section:not(.sociality-following-panel) {
-  background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(255,247,250,.95)) !important;
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main article:not(.reel-canvas-card) {
-  background: rgba(255,255,255,.97) !important;
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main button[class*="rounded-full"][class*="bg-[#a78bfa]"],
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main button[class*="bg-[#a78bfa]"] {
-  background: linear-gradient(135deg,#efabc4,#d9789d) !important;
-  color: #fff !important;
-  box-shadow: 0 6px 18px rgba(216,111,152,.16);
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input,
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea,
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main select {
-  border-color: rgba(207,155,177,.26);
-  caret-color: #c65f88;
-}
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main input:focus,
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main textarea:focus,
-.sociality-shell[data-visual-tone="light"]:not([data-page="Réels"]) main select:focus {
-  border-color: rgba(216,111,152,.65) !important;
-  box-shadow: 0 0 0 3px rgba(237,145,177,.12) !important;
-}
-.sociality-shell .sociality-dock.sociality-dock-v17 { isolation: isolate; }
-.sociality-shell .sociality-dock.sociality-dock-v17 button { white-space: nowrap; }
-.sociality-shell .sociality-dock-v17 button[aria-current="page"] { font-weight: 800; }
-.sociality-shell .sociality-dock-v17 .sociality-create-button { color: #fff !important; }
-.sociality-shell .sociality-algo-expression-palette { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
-.sociality-shell .sociality-algo-expression-choice { min-height: 52px; border-radius: 14px; padding: 8px 6px; }
-.sociality-shell .sociality-algo-expression-choice .algo-expression-face { overflow-wrap: anywhere; }
-
-@media (max-width: 639px) {
-  .sociality-shell > header > div { gap: 7px !important; padding-left: 9px !important; padding-right: 9px !important; }
-  .sociality-shell > header [aria-label="SOCIALITY · YOUR UNIVERSE : ouvrir le menu"] { min-width: 0; gap: 5px !important; }
-  .sociality-shell > header [aria-label="SOCIALITY · YOUR UNIVERSE : ouvrir le menu"] > div span:first-child { width: 32px !important; height: 32px !important; border-radius: 10px !important; }
-  .sociality-shell > header [aria-label="SOCIALITY · YOUR UNIVERSE : ouvrir le menu"] > div span:nth-child(2) { font-size: 17px !important; letter-spacing: -.9px !important; }
-  .sociality-shell > header > div > div:last-child { gap: 1px !important; }
-  .sociality-shell > header > div > div:last-child > button,
-  .sociality-shell > header > div > div:last-child > div > button { width: 35px !important; height: 38px !important; }
-  .sociality-shell > header > div > div:last-child > button:last-child { width: 34px !important; }
-  .sociality-shell .sociality-dock.sociality-dock-v17 { max-width: 520px !important; }
-  .sociality-shell .sociality-dock-v17 .grid { grid-template-columns: repeat(2,minmax(0,1fr)) 54px repeat(2,minmax(0,1fr)) !important; }
-  .sociality-shell main { padding-top: 13px; }
-  .sociality-shell main > section { scroll-margin-top: 70px; }
-  .sociality-shell .sociality-following-panel .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .sociality-shell [role="dialog"] { border-radius: 20px !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell *, .sociality-shell *::before, .sociality-shell *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
