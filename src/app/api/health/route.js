@@ -1,22 +1,41 @@
 import { Client } from "pg";
-import { env } from "cloudflare:workers";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function getDatabaseConnectionString() {
+  const candidates = [
+    process.env.DATABASE_URL,
+    process.env.NEON_DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.HYPERDRIVE_CONNECTION_STRING,
+  ];
+
+  const connectionString = candidates.find(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+
+  if (!connectionString) {
+    const error = new Error("Database connection is not configured.");
+    error.code = "DATABASE_URL_NOT_CONFIGURED";
+    throw error;
+  }
+
+  return connectionString.trim();
+}
 
 export async function GET() {
   let client;
 
   try {
-    if (!env.HYPERDRIVE?.connectionString) {
-      throw new Error("Database binding unavailable");
-    }
-
     client = new Client({
-      connectionString: env.HYPERDRIVE.connectionString,
+      connectionString: getDatabaseConnectionString(),
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 10_000,
+      keepAlive: true,
     });
 
     await client.connect();
-
     const result = await client.query(`
       SELECT
         current_database() AS database,
@@ -28,16 +47,23 @@ export async function GET() {
       ok: true,
       database: "connected",
       tables: {
-        users: !!result.rows[0].users_table,
-        posts: !!result.rows[0].posts_table
-      }
+        users: Boolean(result.rows[0]?.users_table),
+        posts: Boolean(result.rows[0]?.posts_table),
+      },
     });
-  } catch {
-    return Response.json({
-      ok: false,
-      database: "unavailable"
-    }, { status: 503 });
+  } catch (error) {
+    console.error("SOCIALITY_HEALTH_FAILED", {
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      name: typeof error?.name === "string" ? error.name : "Error",
+    });
+
+    return Response.json(
+      { ok: false, database: "unavailable" },
+      { status: 503 },
+    );
   } finally {
-    if (client) await client.end().catch(() => {});
+    if (client) {
+      await client.end().catch(() => {});
+    }
   }
 }
