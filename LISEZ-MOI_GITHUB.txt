@@ -1,0 +1,37 @@
+SOCIALITY — INSTALLATION DU DÉPLOIEMENT PAR ZIP VIA GITHUB
+
+OBJECTIF
+Après cette première installation, tu pourras publier les prochains correctifs en déposant directement un ZIP dans le dossier incoming/ du dépôt GitHub. GitHub Actions extraira les fichiers autorisés, créera un commit et Cloudflare pourra ensuite déployer depuis main.
+
+IMPORTANT : GitHub ne décompresse pas un ZIP quand on le téléverse. Ce petit mécanisme doit donc être installé UNE SEULE FOIS. Il ne lance que les trois fichiers explicitement autorisés du correctif SOCIALITY AUTH REPAIR V6.
+
+INSTALLATION INITIALE (SANS POWERSHELL)
+1. Extrais ce paquet ZIP avec l'Explorateur Windows : clic droit > Extraire tout.
+2. Ouvre https://github.com/henrystar120-commits/SOCIALITY
+3. Vérifie que la branche sélectionnée est main.
+4. Clique Add file > Upload files.
+5. Depuis le dossier extrait, glisse les dossiers .github et incoming (et le fichier LISEZ-MOI_GITHUB.txt si tu veux le garder) dans la zone d'envoi GitHub.
+6. En bas, mets comme message : "Install GitHub ZIP patch uploader" puis clique Commit changes.
+7. Ouvre l'onglet Actions et vérifie le workflow "Apply SOCIALITY repair ZIP". Il doit démarrer automatiquement.
+8. Le workflow extrait le ZIP, ne copie que ces fichiers autorisés :
+   - src/app/api/auth/register/route.js
+   - src/lib/server/auth-crypto.js
+   - src/lib/server/sociality.js
+   Il supprime ensuite le ZIP importé et crée un commit automatique sur main.
+9. Cloudflare doit ensuite recevoir le commit du bot depuis GitHub et lancer son build. Vérifie le build dans Cloudflare avant de tester l'inscription.
+
+SI LE WORKFLOW ÉCHOUE AVEC UNE ERREUR DE PERMISSION
+Dans GitHub : Settings > Actions > General > Workflow permissions. Active "Read and write permissions", puis relance le workflow échoué depuis Actions.
+
+POUR LES PROCHAINS CORRECTIFS
+1. Ouvre le dépôt GitHub, puis le dossier incoming/.
+2. Clique Add file > Upload files.
+3. Dépose directement le nouveau ZIP dans incoming/ et valide le commit sur main.
+4. Le workflow l'extrait automatiquement et crée un commit des fichiers source.
+
+SÉCURITÉ ET LIMITES
+- Ce workflow ne traite que les ZIP déposés directement dans incoming/.
+- Il n'accepte que les trois chemins source listés ci-dessus. Il refuse les chemins dangereux, les liens symboliques et les fichiers inattendus.
+- Publie uniquement des ZIP provenant de correctifs SOCIALITY que tu as vérifiés.
+- Le correctif V6 n'est pas considéré comme validé en production avant un déploiement Cloudflare réussi et un vrai test d'inscription/connexion.
+- Ne mets jamais de jeton Cloudflare, mot de passe, clé API ou secret dans le ZIP ou dans GitHub.
