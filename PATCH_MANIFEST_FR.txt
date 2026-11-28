@@ -1,0 +1,38 @@
+SOCIALITY — PACK VERCEL / RÉPARATION GÉNÉRALE
+Date : 28 novembre 2026
+
+Fichiers inclus : 18
+1. .env.example
+2. .vercelignore
+3. vercel.json
+4. next.config.mjs
+5. package.json
+6. VERCEL_MIGRATION_README_FR.txt
+7. scripts/check-vercel-runtime.mjs
+8. .github/workflows/vercel-build-check.yml
+9. src/lib/server/sociality.js
+10. src/app/api/health/route.js
+11. src/app/api/auth/login/route.js
+12. src/app/api/auth/register/route.js
+13. src/app/api/auth/me/route.js
+14. src/app/api/auth/logout/route.js
+15. src/app/api/auth/username/route.js
+16. src/app/api/posts/route.js
+17. src/app/api/stories/route.js
+18. src/app/api/conversations/route.js
+
+Vérifications effectuées sur le contenu du pack :
+- Syntaxe Node.js contrôlée pour les fichiers JavaScript/MJS modifiés.
+- JSON de package.json et vercel.json validés.
+- Contrôle statique : aucune importation cloudflare:workers dans les sources du pack.
+- Routes PostgreSQL déclarées en runtime nodejs.
+- Test simulé du pool : connexion DATABASE_URL, libération du client,
+  cookies Secure en production et réponse JSON no-store.
+
+Limite de validation : le build complet Next.js n'a pas été exécuté ici sur
+le dépôt complet à jour. Le ZIP est un patch ciblé des fichiers runtime/API
+identifiés, pas une preuve que tous les modules externes (médias, stockage,
+notifications, etc.) sont déjà migrés vers Vercel.
+
+Aucune donnée Neon, table, migration SQL, compte utilisateur ou contenu
+existant n'est modifié par ce pack.

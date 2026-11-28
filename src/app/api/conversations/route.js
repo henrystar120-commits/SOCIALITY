@@ -1,61 +1,119 @@
-import {db,json,currentUser} from "../../../lib/server/sociality.js";
+import { randomUUID } from "node:crypto";
+import { db, json, currentUser } from "../../../lib/server/sociality.js";
+
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
-    return await db(async c=>{
-      const u=await currentUser(request,c);
-      if(!u) return json({ok:false,error:"Connexion requise."},401);
-      const r=await c.query(
-        `SELECT co.id,co.conversation_type,co.created_at,
-          (SELECT json_agg(json_build_object(
-            'id',x.id,'username',x.username,'displayName',x.display_name,'avatarUrl',x.avatar_url))
-           FROM sociality_conversation_members cm
-           JOIN sociality_users x ON x.id=cm.user_id
-           WHERE cm.conversation_id=co.id AND cm.user_id<>$1) AS participants,
-          (SELECT json_build_object('id',m.id,'content',m.content,'senderId',m.sender_id,'createdAt',m.created_at)
-           FROM sociality_messages m WHERE m.conversation_id=co.id
-           ORDER BY m.created_at DESC LIMIT 1) AS last_message
-         FROM sociality_conversations co
-         JOIN sociality_conversation_members mine ON mine.conversation_id=co.id
-         WHERE mine.user_id=$1 ORDER BY co.created_at DESC LIMIT 100`,
-        [u.id]);
-      return json({ok:true,conversations:r.rows});
+    return await db(async (client) => {
+      const user = await currentUser(request, client);
+      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
+      const result = await client.query(
+        `SELECT co.id, co.conversation_type, co.created_at,
+                (SELECT json_agg(json_build_object(
+                  'id', other_user.id,
+                  'username', other_user.username,
+                  'displayName', other_user.display_name,
+                  'avatarUrl', other_user.avatar_url
+                ))
+                 FROM sociality_conversation_members member
+                 JOIN sociality_users other_user ON other_user.id = member.user_id
+                WHERE member.conversation_id = co.id
+                  AND member.user_id <> $1) AS participants,
+                (SELECT json_build_object(
+                  'id', message.id,
+                  'content', message.content,
+                  'senderId', message.sender_id,
+                  'createdAt', message.created_at
+                )
+                 FROM sociality_messages message
+                WHERE message.conversation_id = co.id
+                ORDER BY message.created_at DESC
+                LIMIT 1) AS last_message
+           FROM sociality_conversations co
+           JOIN sociality_conversation_members mine
+             ON mine.conversation_id = co.id
+          WHERE mine.user_id = $1
+          ORDER BY co.created_at DESC
+          LIMIT 100`,
+        [user.id],
+      );
+      return json({ ok: true, conversations: result.rows });
     });
-  } catch(e) { console.error("CONVERSATIONS",e?.message); return json({ok:false,error:"Conversations indisponibles."},503); }
+  } catch (error) {
+    console.error("SOCIALITY_CONVERSATIONS_GET_FAILED", {
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+    });
+    return json({ ok: false, error: "Conversations indisponibles." }, 503);
+  }
 }
 
 export async function POST(request) {
+  let body;
   try {
-    const b=await request.json();
-    const username=String(b.username||"").trim().toLowerCase();
-    if(!username) return json({ok:false,error:"Pseudo requis."},400);
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "Demande de conversation invalide." }, 400);
+  }
+  const username = String(body?.username || "").trim().toLowerCase();
+  if (!username) return json({ ok: false, error: "Pseudo requis." }, 400);
 
-    return await db(async c=>{
-      const u=await currentUser(request,c);
-      if(!u) return json({ok:false,error:"Connexion requise."},401);
-      const t=await c.query("SELECT id FROM sociality_users WHERE LOWER(username)=$1 AND status='active'",[username]);
-      if(!t.rows.length) return json({ok:false,error:"Utilisateur introuvable."},404);
-      const other=t.rows[0].id;
-      if(other===u.id) return json({ok:false,error:"Conversation impossible."},400);
-
-      const existing=await c.query(
+  try {
+    return await db(async (client) => {
+      const user = await currentUser(request, client);
+      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
+      const targetResult = await client.query(
+        "SELECT id FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active'",
+        [username],
+      );
+      if (!targetResult.rows.length) {
+        return json({ ok: false, error: "Utilisateur introuvable." }, 404);
+      }
+      const otherUserId = targetResult.rows[0].id;
+      if (otherUserId === user.id) {
+        return json({ ok: false, error: "Conversation impossible." }, 400);
+      }
+      const existing = await client.query(
         `SELECT a.conversation_id AS id
-         FROM sociality_conversation_members a
-         JOIN sociality_conversation_members b ON b.conversation_id=a.conversation_id
-         JOIN sociality_conversations co ON co.id=a.conversation_id
-         WHERE a.user_id=$1 AND b.user_id=$2 AND co.conversation_type='direct'
-         LIMIT 1`,[u.id,other]);
-      if(existing.rows.length) return json({ok:true,conversationId:existing.rows[0].id,existing:true});
+           FROM sociality_conversation_members a
+           JOIN sociality_conversation_members b
+             ON b.conversation_id = a.conversation_id
+           JOIN sociality_conversations co
+             ON co.id = a.conversation_id
+          WHERE a.user_id = $1
+            AND b.user_id = $2
+            AND co.conversation_type = 'direct'
+          LIMIT 1`,
+        [user.id, otherUserId],
+      );
+      if (existing.rows.length) {
+        return json({ ok: true, conversationId: existing.rows[0].id, existing: true });
+      }
 
-      await c.query("BEGIN");
+      await client.query("BEGIN");
       try {
-        const id=crypto.randomUUID();
-        await c.query("INSERT INTO sociality_conversations(id,conversation_type) VALUES($1,'direct')",[id]);
-        await c.query("INSERT INTO sociality_conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)",[id,u.id,other]);
-        await c.query("COMMIT");
-        return json({ok:true,conversationId:id,existing:false},201);
-      } catch(e) { await c.query("ROLLBACK"); throw e; }
+        const conversationId = randomUUID();
+        await client.query(
+          "INSERT INTO sociality_conversations (id, conversation_type) VALUES ($1, 'direct')",
+          [conversationId],
+        );
+        await client.query(
+          `INSERT INTO sociality_conversation_members (conversation_id, user_id)
+           VALUES ($1, $2), ($1, $3)`,
+          [conversationId, user.id, otherUserId],
+        );
+        await client.query("COMMIT");
+        return json({ ok: true, conversationId, existing: false }, 201);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
     });
-  } catch(e) { console.error("CONVERSATION_CREATE",e?.message); return json({ok:false,error:"Création de conversation impossible."},503); }
+  } catch (error) {
+    console.error("SOCIALITY_CONVERSATION_CREATE_FAILED", {
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+    });
+    return json({ ok: false, error: "Création de conversation impossible." }, 503);
+  }
 }

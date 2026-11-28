@@ -7,6 +7,7 @@ import {
   safeUser,
 } from "../../../../lib/server/sociality.js";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request) {
@@ -20,7 +21,6 @@ export async function POST(request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({ ok: false, error: "Données de connexion invalides." }, 400);
   }
-
   const identifier = String(
     body.identifier ?? body.login ?? body.username ?? body.pseudo ?? body.email ?? "",
   ).trim().toLowerCase();
@@ -43,7 +43,6 @@ export async function POST(request) {
         [identifier],
       );
       const user = result.rows[0];
-
       stage = "verify-password";
       if (
         !user ||
@@ -53,7 +52,6 @@ export async function POST(request) {
       ) {
         return json({ ok: false, error: "Pseudo ou mot de passe incorrect." }, 401);
       }
-
       stage = "create-session";
       const token = await createSession(client, user.id);
       return json(
@@ -73,10 +71,13 @@ export async function POST(request) {
       column: error?.column || null,
       message: String(error?.message || error).slice(0, 350),
     });
-    return json({
-      ok: false,
-      error: "Connexion momentanément indisponible. Réessaie dans quelques instants.",
-      diagnostic: { stage, code, name, column: error?.column || null },
-    }, 503);
+    return json(
+      {
+        ok: false,
+        error: "Connexion momentanément indisponible. Réessaie dans quelques instants.",
+        diagnostic: { stage, code, name, column: error?.column || null },
+      },
+      503,
+    );
   }
 }

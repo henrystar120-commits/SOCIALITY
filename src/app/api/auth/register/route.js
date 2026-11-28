@@ -8,6 +8,7 @@ import {
   createRecordId,
 } from "../../../../lib/server/sociality.js";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,7 +68,6 @@ export async function POST(request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({ ok: false, error: "Données d'inscription invalides." }, 400);
   }
-
   const rawEmail = body.email ?? body.emailAddress ?? body.mail ?? "";
   if (rawEmail !== "" && rawEmail !== null && typeof rawEmail !== "string") {
     return json({ ok: false, error: "Adresse e-mail invalide." }, 400);
@@ -120,7 +120,6 @@ export async function POST(request) {
              END AS email_taken`,
           [username, email],
         );
-
         if (duplicates.rows[0]?.username_taken || duplicates.rows[0]?.email_taken) {
           await client.query("ROLLBACK");
           transactionOpen = false;
@@ -141,7 +140,6 @@ export async function POST(request) {
                      role, status, created_at`,
           [createRecordId(), email, username, displayName, passwordHash],
         );
-
         if (!inserted.rows[0]) throw new Error("User insert returned no row");
 
         stage = "create-session";
@@ -149,7 +147,6 @@ export async function POST(request) {
         stage = "transaction-commit";
         await client.query("COMMIT");
         transactionOpen = false;
-
         return json(
           { ok: true, user: safeUser(inserted.rows[0]) },
           201,
@@ -179,7 +176,6 @@ export async function POST(request) {
           : "Ce pseudo est déjà utilisé.",
       }, 409);
     }
-
     const diagnostic = logRegistrationFailure(error, stage);
     const failure = registrationError(error);
     return json({ ok: false, error: failure.error, diagnostic }, failure.status);

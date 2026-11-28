@@ -1,5 +1,6 @@
 import { db, json, currentUser, safeUser } from "../../../../lib/server/sociality.js";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
@@ -15,11 +16,11 @@ export async function GET(request) {
   } catch (error) {
     const code = typeof error?.code === "string" && /^[A-Z0-9]{5}$/.test(error.code)
       ? error.code
-      : "UNKNOWN";
+      : (typeof error?.code === "string" ? error.code : "UNKNOWN");
     console.error("SOCIALITY_AUTH_ME_FAILED", {
       stage,
       code,
-      message: String(error?.message || error).slice(0, 400),
+      message: String(error?.message || error).slice(0, 350),
     });
     return json({
       ok: false,
