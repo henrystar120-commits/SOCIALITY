@@ -1,5 +1,4 @@
 import pg from "pg";
-import { env } from "cloudflare:workers";
 import {
   createRecordId,
   createSessionToken,
@@ -19,18 +18,38 @@ export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: responseHeaders });
 }
 
-export async function db(callback) {
-  const connectionString = env.HYPERDRIVE?.connectionString;
+function getDatabaseConnectionString() {
+  // Vercel / Node.js: prefer the pooled Neon URL supplied as DATABASE_URL.
+  // Aliases are supported so the same code works with common hosting setups.
+  const candidates = [
+    process.env.DATABASE_URL,
+    process.env.NEON_DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.HYPERDRIVE_CONNECTION_STRING,
+  ];
+
+  const connectionString = candidates.find(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+
   if (!connectionString) {
-    const error = new Error("Hyperdrive binding HYPERDRIVE is not configured");
-    error.code = "HYPERDRIVE_NOT_CONFIGURED";
+    const error = new Error(
+      "Database connection is not configured. Set DATABASE_URL to the Neon PostgreSQL connection string.",
+    );
+    error.code = "DATABASE_URL_NOT_CONFIGURED";
     throw error;
   }
 
+  return connectionString.trim();
+}
+
+export async function db(callback) {
+  const connectionString = getDatabaseConnectionString();
   const client = new pg.Client({
     connectionString,
     connectionTimeoutMillis: 10_000,
     query_timeout: 20_000,
+    keepAlive: true,
   });
 
   try {
@@ -65,7 +84,7 @@ export async function createSession(client, userId) {
   await client.query(
     `INSERT INTO sociality_sessions (id, user_id, token_hash, expires_at)
      VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')`,
-    [createRecordId(), userId, hashSessionToken(token)],
+    [createRecordId(), userId, await hashSessionToken(token)],
   );
   return token;
 }
@@ -73,7 +92,7 @@ export async function createSession(client, userId) {
 export async function currentUser(request, client) {
   const token = readToken(request);
   if (!token || token.length > 200) return null;
-
+  const tokenHash = await hashSessionToken(token);
   const result = await client.query(
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
             u.bio, u.role, u.status, u.created_at
@@ -83,7 +102,7 @@ export async function currentUser(request, client) {
         AND s.expires_at > NOW()
         AND u.status = 'active'
       LIMIT 1`,
-    [hashSessionToken(token)],
+    [tokenHash],
   );
   return result.rows[0] || null;
 }
@@ -107,7 +126,7 @@ export async function logoutSession(request, client) {
   if (token) {
     await client.query(
       "DELETE FROM sociality_sessions WHERE token_hash = $1",
-      [hashSessionToken(token)],
+      [await hashSessionToken(token)],
     );
   }
 }

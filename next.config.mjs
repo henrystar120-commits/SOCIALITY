@@ -1,7 +1,7 @@
-﻿/** @type {import('next').NextConfig} */
+/** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'export',
-  /* config options here */
+  // SOCIALITY uses server-side Route Handlers and PostgreSQL. Do not use
+  // static export: Next.js must keep its Node.js server runtime on Vercel.
   cacheComponents: false,
   partialPrefetching: false,
   turbopack: {
@@ -15,5 +15,3 @@ const nextConfig = {
 };
 
 export default nextConfig;
-
-
