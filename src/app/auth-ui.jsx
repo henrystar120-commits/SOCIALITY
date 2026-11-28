@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 
 function BrandMark() {
@@ -79,13 +82,128 @@ function ExperiencePreview() {
   );
 }
 
+const AUTH_THEME_STORAGE_KEY = "sociality-auth-visual-theme";
+const AUTH_THEMES = [
+  {
+    id: "masculin",
+    label: "Homme",
+    description: "Un univers sombre et futuriste",
+    symbol: "✦",
+  },
+  {
+    id: "feminin",
+    label: "Femme",
+    description: "Une lumière dorée et chaleureuse",
+    symbol: "☼",
+  },
+  {
+    id: "non-precise",
+    label: "Non précisé",
+    description: "Une ambiance forêt bleue et apaisante",
+    symbol: "⌁",
+  },
+];
+
+function ThemeChoiceScreen({ onSelect }) {
+  return (
+    <main className="sa-theme-choice-screen">
+      <div className="sa-theme-choice-wrap">
+        <div className="sa-theme-choice-brand"><BrandMark /></div>
+        <header className="sa-theme-choice-heading">
+          <span className="sa-theme-choice-kicker">PERSONNALISATION · SOCIALITY</span>
+          <h1>Quel est votre genre ?</h1>
+          <p>Choisissez l'univers visuel qui accompagnera votre expérience.</p>
+        </header>
+        <div className="sa-theme-choice-grid">
+          {AUTH_THEMES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className={`sa-theme-choice-card sa-theme-choice-card-${option.id}`}
+              onClick={() => onSelect(option.id)}
+            >
+              <span className="sa-theme-choice-art" aria-hidden="true">
+                <span className="sa-theme-art-orb" />
+                <span className="sa-theme-art-rings" />
+                <span className="sa-theme-art-symbol">{option.symbol}</span>
+              </span>
+              <span className="sa-theme-choice-copy">
+                <span className="sa-theme-choice-title">{option.label}</span>
+                <span className="sa-theme-choice-description">{option.description}</span>
+                <span className="sa-theme-choice-action">Choisir cet univers <PreviewIcon name="arrow" size={14} /></span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="sa-theme-choice-privacy">
+          Ce choix personnalise uniquement l'apparence de vos écrans de connexion et d'inscription.
+          Il reste sur cet appareil : il n'est ni envoyé au serveur ni ajouté à votre profil.
+          Vous pourrez le modifier à tout moment.
+        </p>
+      </div>
+    </main>
+  );
+}
+
 export function AuthShell({ children, mode = "signup" }) {
   const isSignup = mode === "signup";
+  const [theme, setTheme] = useState("non-precise");
+  const [themeReady, setThemeReady] = useState(false);
+  const [showThemeChoice, setShowThemeChoice] = useState(true);
+
+  useEffect(() => {
+    let savedTheme = null;
+    try {
+      savedTheme = window.localStorage.getItem(AUTH_THEME_STORAGE_KEY);
+    } catch {
+      // The selection still works for this session when storage is unavailable.
+    }
+    const validTheme = AUTH_THEMES.some((option) => option.id === savedTheme);
+    if (validTheme) {
+      setTheme(savedTheme);
+      setShowThemeChoice(false);
+    } else {
+      setShowThemeChoice(true);
+    }
+    setThemeReady(true);
+  }, []);
+
+  const chooseTheme = (nextTheme) => {
+    if (!AUTH_THEMES.some((option) => option.id === nextTheme)) return;
+    setTheme(nextTheme);
+    setShowThemeChoice(false);
+    try {
+      window.localStorage.setItem(AUTH_THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // Keep the chosen look for the current page even if local storage is blocked.
+    }
+  };
+
+  if (!themeReady) {
+    return (
+      <main className="sa-auth-boot" aria-label="Préparation de SOCIALITY">
+        <BrandMark />
+        <span>Préparation de votre espace…</span>
+      </main>
+    );
+  }
+
+  if (showThemeChoice) return <ThemeChoiceScreen onSelect={chooseTheme} />;
+
+  const selectedTheme = AUTH_THEMES.find((option) => option.id === theme) || AUTH_THEMES[2];
   return (
-    <div className={`sa-page ${isSignup ? "sa-page-signup" : "sa-page-login"}`}>
+    <div className={`sa-page ${isSignup ? "sa-page-signup" : "sa-page-login"} sa-theme-${theme}`} data-auth-theme={theme}>
       <aside className="sa-aside">
         <div className="sa-aside-inner">
-          <div className="sa-aside-top"><BrandMark /><span className="sa-mobile-pill">UN MONDE PLUS PROCHE</span></div>
+          <div className="sa-aside-top">
+            <BrandMark />
+            <div className="sa-aside-top-actions">
+              <span className="sa-mobile-pill">UN MONDE PLUS PROCHE</span>
+              <button type="button" className="sa-theme-change sa-theme-change-mobile" onClick={() => setShowThemeChoice(true)}>
+                Changer l'ambiance
+              </button>
+            </div>
+          </div>
           <div className="sa-hero-copy">
             <span className="sa-eyebrow"><span /> LE LIEN EN VERSION PLUS HUMAINE</span>
             <h1>{isSignup ? <>Le monde est plus proche <em>quand on le partage.</em></> : <>Heureux de vous <em>retrouver.</em></>}</h1>
@@ -95,9 +213,15 @@ export function AuthShell({ children, mode = "signup" }) {
           <div className="sa-aside-foot"><span>01</span><p>VOS MOMENTS. VOS CONNEXIONS. VOTRE SOCIALITY.</p><span className="sa-foot-line" /></div>
         </div>
       </aside>
-
       <main className="sa-main">
-        <div className="sa-main-top"><span> {isSignup ? "NOUVEAU DÉPART" : "VOTRE ESPACE PERSONNEL"}</span><span className="sa-secure"><PreviewIcon name="shield" size={14} /> Espace sécurisé</span></div>
+        <div className="sa-main-top">
+          <span>{isSignup ? "NOUVEAU DÉPART" : "VOTRE ESPACE PERSONNEL"}</span>
+          <div className="sa-main-top-actions">
+            <span className="sa-theme-current">Ambiance : {selectedTheme.label}</span>
+            <button type="button" className="sa-theme-change" onClick={() => setShowThemeChoice(true)}>Modifier</button>
+            <span className="sa-secure"><PreviewIcon name="shield" size={14} /> Espace sécurisé</span>
+          </div>
+        </div>
         <div className="sa-auth-content">{children}</div>
         <footer className="sa-main-footer"><span>© {new Date().getFullYear()} SOCIALITY</span><span>FAIT POUR RAPPROCHER.</span></footer>
       </main>
