@@ -9,19 +9,19 @@ const AUTH_THEMES = [
     id: "masculin",
     label: "Homme",
     description: "L'univers cyberpunk sombre de ton modèle.",
-    preview: "/auth/preview-homme.jpg",
+    background: "/auth/choice-homme.jpg",
   },
   {
     id: "feminin",
     label: "Femme",
     description: "La silhouette dorée et l'ambiance chaude de ton modèle.",
-    preview: "/auth/preview-femme.jpg",
+    background: "/auth/choice-femme.jpg",
   },
   {
     id: "non-precise",
     label: "Non précisé",
     description: "La forêt bleue et la fenêtre en verre dépoli de ton modèle.",
-    preview: "/auth/preview-neutre.jpg",
+    background: "/auth/choice-neutre.jpg",
   },
 ];
 
@@ -53,11 +53,12 @@ function ThemeChoiceScreen({ onSelect }) {
               key={theme.id}
               type="button"
               className={`sa-theme-choice-card sa-theme-choice-card-${theme.id}`}
+              style={{
+                backgroundImage: `linear-gradient(180deg, rgba(4, 8, 16, .02) 0%, rgba(4, 8, 16, .12) 42%, rgba(4, 8, 16, .94) 100%), url("${theme.background}")`,
+              }}
+              aria-label={`Choisir le thème ${theme.label}`}
               onClick={() => onSelect(theme.id)}
             >
-              <span className="sa-theme-choice-preview">
-                <img src={theme.preview} alt={`Aperçu du thème ${theme.label}`} />
-              </span>
               <span className="sa-theme-choice-info">
                 <strong>{theme.label}</strong>
                 <small>{theme.description}</small>

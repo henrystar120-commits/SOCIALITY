@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // SOCIALITY is a full-stack Next.js application on Vercel.
-  // Static export disables Route Handlers and server-side authentication.
+  // SOCIALITY uses dynamic Route Handlers for auth and Neon PostgreSQL.
+  // Do not enable output: "export": it removes the server runtime these routes need.
   cacheComponents: false,
   partialPrefetching: false,
   poweredByHeader: false,
