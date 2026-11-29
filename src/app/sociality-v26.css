@@ -1,0 +1,29 @@
+/* SOCIALITY V26 — supplemental design-token layer. The last component-level rules live in page.js. */
+.sociality-shell[data-sociality-v26="true"] {
+  --ui-page: #08090b;
+  --ui-surface: #15191f;
+  --ui-raised: #1c2128;
+  --ui-text: #f8f9fa;
+  --ui-muted: #a3a9b2;
+  --ui-border: #292f38;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.sociality-shell[data-sociality-v26="true"][data-visual-tone="light"] {
+  --ui-page: #f3f4f5;
+  --ui-surface: #ffffff;
+  --ui-raised: #f7f8fa;
+  --ui-text: #17191d;
+  --ui-muted: #646b75;
+  --ui-border: #dfe2e7;
+}
+.sociality-shell[data-sociality-v26="true"] svg {
+  shape-rendering: geometricPrecision;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sociality-shell[data-sociality-v26="true"] :is(button,a,input,textarea,select):focus-visible {
+  outline: 2px solid var(--sociality-accent, #8f8f8f);
+  outline-offset: 3px;
+}
