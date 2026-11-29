@@ -7,13 +7,12 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 3 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-function matchesSignature(type, bytes) {
-  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (type === "image/png") return bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((value, index) => bytes[index] === value);
-  if (type === "image/webp") return bytes.length >= 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-  return false;
+function detectImageType(bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value)) return "image/png";
+  if (bytes.length >= 12 && Buffer.from(bytes.subarray(0, 4)).toString("ascii") === "RIFF" &&
+      Buffer.from(bytes.subarray(8, 12)).toString("ascii") === "WEBP") return "image/webp";
+  return "";
 }
 
 export async function POST(request) {
@@ -28,12 +27,10 @@ export async function POST(request) {
   } catch {
     return json({ ok: false, error: "Formulaire d'importation invalide." }, 400);
   }
+
   const file = form.get("file");
   if (!file || typeof file.arrayBuffer !== "function") {
     return json({ ok: false, error: "Sélectionne une image à importer." }, 400);
-  }
-  if (!ALLOWED_TYPES.has(file.type)) {
-    return json({ ok: false, error: "Formats acceptés : JPG, PNG et WebP." }, 415);
   }
   if (!Number.isFinite(file.size) || file.size < 16 || file.size > MAX_BYTES) {
     return json({ ok: false, error: "L'image doit peser entre 16 octets et 3 Mo." }, 413);
@@ -45,8 +42,9 @@ export async function POST(request) {
   } catch {
     return json({ ok: false, error: "Lecture de l'image impossible." }, 400);
   }
-  if (bytes.byteLength !== file.size || !matchesSignature(file.type, bytes)) {
-    return json({ ok: false, error: "Le contenu du fichier ne correspond pas à une image valide." }, 415);
+  const detectedMime = detectImageType(bytes);
+  if (bytes.byteLength !== file.size || !ALLOWED_TYPES.has(detectedMime)) {
+    return json({ ok: false, error: "Le contenu du fichier ne correspond pas à une image JPG, PNG ou WebP valide." }, 415);
   }
 
   try {
@@ -56,7 +54,6 @@ export async function POST(request) {
 
       await client.query("BEGIN");
       try {
-        // Serialize uploads for this account so concurrent requests cannot bypass the quota.
         const account = await client.query(
           `SELECT id FROM sociality_users WHERE id = $1 FOR UPDATE`,
           [user.id],
@@ -65,6 +62,7 @@ export async function POST(request) {
           await client.query("ROLLBACK");
           return json({ ok: false, error: "Compte introuvable." }, 404);
         }
+
         const usage = await client.query(
           `SELECT COUNT(*)::int AS total FROM sociality_user_media WHERE owner_id = $1`,
           [String(user.id)],
@@ -78,10 +76,10 @@ export async function POST(request) {
         await client.query(
           `INSERT INTO sociality_user_media (id, owner_id, mime_type, media_data, size_bytes)
            VALUES ($1, $2, $3, $4, $5)`,
-          [mediaId, String(user.id), file.type, Buffer.from(bytes), bytes.byteLength],
+          [mediaId, String(user.id), detectedMime, Buffer.from(bytes), bytes.byteLength],
         );
         await client.query("COMMIT");
-        return json({ ok: true, mediaId, mimeType: file.type, sizeBytes: bytes.byteLength });
+        return json({ ok: true, mediaId, mimeType: detectedMime, sizeBytes: bytes.byteLength });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
@@ -89,8 +87,9 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_WALLPAPER_UPLOAD_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01"
-      ? "Le stockage privé des fonds doit être initialisé avec la migration V29."
+    const missingSchema = error?.code === "42P01" || error?.code === "42703";
+    return json({ ok: false, error: missingSchema
+      ? "Le stockage des fonds n'est pas initialisé. Exécute la migration consolidée V35 dans Neon."
       : "Enregistrement du fond impossible pour le moment." }, 503);
   }
 }

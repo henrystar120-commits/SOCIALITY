@@ -114,8 +114,8 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_DISCOVER_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01"
-      ? "Les tables nécessaires à Discover ne sont pas disponibles. Applique la migration V33."
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703"
+      ? "Le schéma de Discover est incomplet. Exécute la migration consolidée V35 dans Neon, puis vérifie les tables de base Posts/Réactions/Commentaires/Abonnements."
       : "Discover est momentanément indisponible." }, 503);
   }
 }

@@ -1755,6 +1755,7 @@ export default function Home() {
   const chooseWallpaper = (style) => {
     if (!["crown", "city", "minimal", "night"].includes(style)) return;
     setWallpaperStyle(style);
+    setWallpaperScope("global");
     setWallpaperMediaKey("");
     setWallpaperServerMediaId("");
     setWallpaperMediaType("");
@@ -1875,6 +1876,7 @@ export default function Home() {
 
   const applyThemePreset = (preset) => {
     setWallpaperStyle("design");
+    setWallpaperScope("global");
     setWallpaperMediaKey(""); setWallpaperServerMediaId(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
     setWallpaperTone(preset.tone);
     setThemePreference(preset.tone);
@@ -3401,7 +3403,7 @@ export default function Home() {
   }
 
   return (
-    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-sociality-v31="true" data-sociality-v32="true" data-sociality-phase="3" data-page-surface={pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default") || "default"} data-profile-layout={profileAppearance.layout} data-server-auth={serverAuthStatus} data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-wallpaper-scope={wallpaperScope} data-wallpaper-target={wallpaperTargetPage} data-wallpaper-active={wallpaperStyle === "custom" && Boolean(wallpaperMediaUrl) && (wallpaperScope === "global" || wallpaperTargetPage === page) ? "true" : "false"} data-custom-palette={appearancePaletteEnabled ? "true" : "false"} data-custom-design={fontFamily !== "manrope" || fontScale !== 100 || buttonRadius !== 14 ? "true" : "false"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
+    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-sociality-v31="true" data-sociality-v32="true" data-sociality-v35="true" data-sociality-phase="3" data-page-surface={pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default") || "default"} data-profile-layout={profileAppearance.layout} data-server-auth={serverAuthStatus} data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-wallpaper-scope={wallpaperScope} data-wallpaper-priority={wallpaperScope === "global" ? "global" : "section"} data-wallpaper-target={wallpaperTargetPage} data-wallpaper-active={wallpaperStyle === "custom" && Boolean(wallpaperMediaUrl) && (wallpaperScope === "global" || wallpaperTargetPage === page) ? "true" : "false"} data-custom-palette={appearancePaletteEnabled ? "true" : "false"} data-custom-design={fontFamily !== "manrope" || fontScale !== 100 || buttonRadius !== 14 ? "true" : "false"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
       "--led-color": ledColor,
       "--sociality-accent": accentColor,
       "--sociality-font-family": APPEARANCE_FONT_FAMILIES[fontFamily] || APPEARANCE_FONT_FAMILIES.manrope,
@@ -3425,17 +3427,25 @@ export default function Home() {
       "--profile-accent": profileAppearance.accent,
       "--profile-card-radius": `${profileAppearance.layout === "spotlight" ? 30 : profileAppearance.layout === "minimal" ? 16 : 24}px`,
       "--sociality-density-gap": uiDensity === "compact" ? "10px" : uiDensity === "spacious" ? "22px" : "16px",
-      "--adaptive-surface": resolvedTheme === "dark" ? "#111111" : "#ffffff",
-      "--adaptive-raised": resolvedTheme === "dark" ? "#171717" : "#ffffff",
-      "--adaptive-ink": resolvedTheme === "dark" ? "#ffffff" : "#171717",
-      "--adaptive-muted": resolvedTheme === "dark" ? "#a1a1aa" : "#737373",
-      "--adaptive-border": resolvedTheme === "dark" ? "#262626" : "#e5e5e5",
+      "--adaptive-surface": resolvedTheme === "dark" ? "#15191F" : "#FFFFFF",
+      "--adaptive-raised": resolvedTheme === "dark" ? "#1C2128" : "#F7F8FA",
+      "--adaptive-ink": resolvedTheme === "dark" ? "#F8F9FA" : "#17191D",
+      "--adaptive-muted": resolvedTheme === "dark" ? "#A3A9B2" : "#646B75",
+      "--adaptive-border": resolvedTheme === "dark" ? "#292F38" : "#DFE2E7",
+      "--ui-page": resolvedTheme === "dark" ? "#08090B" : "#F3F4F5",
+      "--ui-surface": resolvedTheme === "dark" ? "#101216" : "#FFFFFF",
+      "--ui-raised": resolvedTheme === "dark" ? "#15191F" : "#F7F8FA",
+      "--ui-text": resolvedTheme === "dark" ? "#F8F9FA" : "#17191D",
+      "--ui-muted": resolvedTheme === "dark" ? "#A3A9B2" : "#646B75",
+      "--ui-border": resolvedTheme === "dark" ? "#292F38" : "#DFE2E7",
       "--led-strength": ledIntensity === "soft" ? "0.32" : ledIntensity === "strong" ? "0.9" : "0.62",
       "--led-opacity": ledEnabled ? "1" : "0",
       "--sociality-wallpaper": wallpaperStyle === "crown"
         ? 'linear-gradient(180deg,rgba(0,0,0,.10),rgba(0,0,0,.34)),url("/sociality-crown-wallpaper.jpg")'
         : wallpaperStyle === "city"
         ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(8,8,8,.28),rgba(8,8,8,.56)),url("/sociality-city-wallpaper.png")' : 'linear-gradient(180deg,rgba(250,250,250,.42),rgba(250,250,250,.68)),url("/sociality-city-wallpaper.png")')
+        : wallpaperStyle === "minimal"
+          ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(8,9,11,.58),rgba(8,9,11,.76)),url("/sociality-city-wallpaper.png")' : 'linear-gradient(180deg,rgba(250,250,250,.20),rgba(243,244,245,.42)),url("/sociality-city-wallpaper.png")')
         : wallpaperStyle === "night"
           ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(8,8,8,.46),rgba(8,8,8,.78)),url("/sociality-city-wallpaper.png")' : 'linear-gradient(180deg,rgba(250,250,250,.38),rgba(250,250,250,.66)),url("/sociality-city-wallpaper.png")')
           : wallpaperStyle === "design"
@@ -4927,6 +4937,72 @@ export default function Home() {
         .sociality-shell[data-custom-palette="true"] .sociality-dock-v17 { background:color-mix(in srgb,var(--personal-surface) var(--nav-glass-strength,64%),transparent)!important; border-color:var(--personal-border)!important; color:var(--personal-text)!important; }
         .sociality-shell[data-custom-palette="true"] .sociality-dock-v17 button:not(.sociality-create-button), .sociality-shell[data-custom-palette="true"] .sociality-dock-v17 button[aria-current="page"] { color:var(--personal-text)!important; }
         .sociality-shell[data-custom-palette="true"] .sociality-dock-v17 button[aria-current="page"]::after { background:var(--personal-active)!important; }
+      `}</style>
+      <style jsx global>{`
+        /* V35 — one coherent surface system, applied after legacy styling layers. */
+        .sociality-shell[data-visual-tone="light"] {
+          --ui-page:#F3F4F5 !important;
+          --ui-surface:#FFFFFF !important;
+          --ui-raised:#F7F8FA !important;
+          --ui-text:#17191D !important;
+          --ui-muted:#646B75 !important;
+          --ui-border:#DFE2E7 !important;
+          --adaptive-surface:#FFFFFF !important;
+          --adaptive-raised:#F7F8FA !important;
+          --adaptive-ink:#17191D !important;
+          --adaptive-muted:#646B75 !important;
+          --adaptive-border:#DFE2E7 !important;
+          background-color:#F3F4F5 !important;
+          color:#17191D !important;
+        }
+        .sociality-shell[data-visual-tone="dark"] {
+          --ui-page:#08090B !important;
+          --ui-surface:#101216 !important;
+          --ui-raised:#15191F !important;
+          --ui-text:#F8F9FA !important;
+          --ui-muted:#A3A9B2 !important;
+          --ui-border:#292F38 !important;
+          --adaptive-surface:#15191F !important;
+          --adaptive-raised:#1C2128 !important;
+          --adaptive-ink:#F8F9FA !important;
+          --adaptive-muted:#A3A9B2 !important;
+          --adaptive-border:#292F38 !important;
+          background-color:#08090B !important;
+          color:#F8F9FA !important;
+        }
+        .sociality-shell[data-sociality-v26="true"][data-sociality-v31="true"][data-wallpaper-scope="global"][data-visual-tone="light"]:not([data-page="Réels"]) {
+          background-image:var(--sociality-wallpaper) !important;
+          background-size:cover !important;
+          background-position:center top !important;
+          background-repeat:no-repeat !important;
+          background-attachment:scroll !important;
+        }
+        .sociality-shell[data-sociality-v26="true"][data-sociality-v31="true"][data-wallpaper-scope="global"][data-visual-tone="dark"]:not([data-page="Réels"]) {
+          background-image:var(--sociality-wallpaper) !important;
+          background-size:cover !important;
+          background-position:center top !important;
+          background-repeat:no-repeat !important;
+          background-attachment:scroll !important;
+        }
+        .sociality-shell[data-wallpaper-scope="global"][data-wallpaper-style="design"] .sociality-wallpaper-layer,
+        .sociality-shell[data-wallpaper-scope="global"][data-wallpaper-active="true"] .sociality-wallpaper-layer {
+          display:block !important;
+          visibility:visible !important;
+        }
+        .sociality-shell[data-wallpaper-scope="global"][data-wallpaper-style="design"] .sociality-wallpaper-layer > :is(div,svg,img,video) {
+          visibility:visible !important;
+        }
+        .sociality-shell :is(h1,h2,h3,h4,p,span,label,button,input,textarea,select) {
+          text-decoration-color:var(--ui-border);
+        }
+        .sociality-shell[data-visual-tone="light"] :is(input,textarea,select) {
+          color:var(--ui-text);
+          border-color:var(--ui-border);
+        }
+        .sociality-shell[data-visual-tone="dark"] :is(input,textarea,select) {
+          color:var(--ui-text);
+          border-color:var(--ui-border);
+        }
       `}</style>
       {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
     </div>

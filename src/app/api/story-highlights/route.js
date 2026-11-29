@@ -66,7 +66,7 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_STORY_HIGHLIGHTS_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01" ? "Applique la migration Stories V33 dans Neon." : "Stories à la une indisponibles." }, 503);
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703" ? "Exécute la migration consolidée V35 dans Neon." : "Stories à la une indisponibles." }, 503);
   }
 }
 
@@ -97,6 +97,6 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_STORY_HIGHLIGHTS_POST_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01" ? "Applique la migration Stories V33 dans Neon." : "Ajout à la une impossible." }, 503);
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703" ? "Exécute la migration consolidée V35 dans Neon." : "Ajout à la une impossible." }, 503);
   }
 }

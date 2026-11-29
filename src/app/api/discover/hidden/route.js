@@ -30,7 +30,7 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_DISCOVER_HIDE_POST_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01" ? "Applique la migration Discover V33 dans Neon." : "Masquage impossible." }, 503);
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703" ? "Exécute la migration consolidée V35 dans Neon." : "Masquage impossible." }, 503);
   }
 }
 

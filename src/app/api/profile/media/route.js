@@ -91,12 +91,12 @@ export async function POST(request) {
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_PROFILE_MEDIA_UPLOAD_FAILED", { code });
     if (code === "42P01" || code === "42703") {
-      return json({ ok: false, error: "Le stockage des photos de profil n'est pas initialisé. Exécute la migration 20261129_sociality_phase4_media_repair_v34.sql dans Neon." }, 503);
+      return json({ ok: false, error: "Le stockage des photos de profil n'est pas initialisé. Exécute la migration consolidée V35 dans Neon." }, 503);
     }
     if (code === "23514" || code === "22001" || code === "22003") {
       return json({ ok: false, error: "Cette image dépasse une contrainte du stockage. Essaie un JPG ou WebP plus léger." }, 413);
     }
-    return json({ ok: false, error: "Le serveur n'a pas pu enregistrer cette image. Vérifie la migration V34 et réessaie." }, 503);
+    return json({ ok: false, error: "Le serveur n'a pas pu enregistrer cette image. Vérifie la migration consolidée V35 et réessaie." }, 503);
   }
 }
 
@@ -124,7 +124,7 @@ export async function DELETE(request) {
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_PROFILE_MEDIA_DELETE_FAILED", { code });
     return json({ ok: false, error: code === "42P01" || code === "42703"
-      ? "Le stockage de profil doit être initialisé avec la migration V34."
+      ? "Le stockage de profil doit être initialisé avec la migration consolidée V35."
       : "Suppression du média de profil impossible." }, 503);
   }
 }

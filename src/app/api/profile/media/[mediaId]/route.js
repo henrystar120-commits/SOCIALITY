@@ -39,8 +39,8 @@ export async function GET(request, context) {
     });
   } catch (error) {
     console.error("SOCIALITY_PROFILE_MEDIA_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01"
-      ? "Le stockage des médias de profil doit être initialisé avec la migration V31."
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703"
+      ? "Le stockage des médias de profil doit être initialisé avec la migration consolidée V35."
       : "Média momentanément indisponible." }, 503);
   }
 }

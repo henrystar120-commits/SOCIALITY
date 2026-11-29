@@ -126,7 +126,7 @@ export async function GET(request) {
   } catch (error) {
     console.error("SOCIALITY_STORIES_GET_FAILED", { code: error?.code || "UNKNOWN" });
     return json({ ok: false, error: error?.code === "42703" || error?.code === "42P01"
-      ? "La migration SOCIALITY Phase 3 doit être appliquée dans Neon."
+      ? "Le schéma Stories est incomplet. Exécute la migration consolidée V35 dans Neon."
       : "Stories indisponibles." }, 503);
   }
 }
@@ -226,7 +226,7 @@ export async function POST(request) {
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_STORIES_POST_FAILED", { code });
     if (code === "42703" || code === "42P01") {
-      return json({ ok: false, error: "Le schéma Stories est incomplet dans Neon. Exécute migrations/20261129_sociality_phase4_media_repair_v34.sql, puis réessaie." }, 503);
+      return json({ ok: false, error: "Le schéma Stories est incomplet dans Neon. Exécute la migration consolidée V35, puis réessaie." }, 503);
     }
     if (code === "23514" || code === "22001" || code === "22003") {
       return json({ ok: false, error: "Le média ou ses données dépassent une limite de la base. Réessaie avec un fichier plus léger." }, 413);

@@ -177,8 +177,8 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_PREFERENCES_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42703"
-      ? "La migration des préférences synchronisées doit être appliquée dans Neon."
+    return json({ ok: false, error: error?.code === "42703" || error?.code === "42P01"
+      ? "La migration consolidée V35 des préférences synchronisées doit être appliquée dans Neon."
       : "Préférences momentanément indisponibles." }, 503);
   }
 }
@@ -279,8 +279,8 @@ export async function PUT(request) {
     });
   } catch (error) {
     console.error("SOCIALITY_PREFERENCES_PUT_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42703"
-      ? "La migration des préférences synchronisées doit être appliquée dans Neon."
+    return json({ ok: false, error: error?.code === "42703" || error?.code === "42P01"
+      ? "La migration consolidée V35 des préférences synchronisées doit être appliquée dans Neon."
       : "Synchronisation impossible pour le moment." }, 503);
   }
 }

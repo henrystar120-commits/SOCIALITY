@@ -11,6 +11,15 @@ const safeHeaders = {
   "Content-Disposition": "inline",
 };
 
+function matchesSignature(type, bytes) {
+  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (type === "image/png") return bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value);
+  if (type === "image/webp") return bytes.length >= 12 &&
+    Buffer.from(bytes.subarray(0, 4)).toString("ascii") === "RIFF" &&
+    Buffer.from(bytes.subarray(8, 12)).toString("ascii") === "WEBP";
+  return false;
+}
+
 export async function GET(request, context) {
   const { mediaId: rawId } = await context.params;
   const mediaId = String(rawId || "");
@@ -21,16 +30,21 @@ export async function GET(request, context) {
       const user = await currentUser(request, client);
       if (!user) return new Response("Unauthorized", { status: 401, headers: safeHeaders });
       const result = await client.query(
-        `SELECT mime_type, media_data FROM sociality_user_media
+        `SELECT mime_type, media_data, size_bytes
+           FROM sociality_user_media
           WHERE id = $1 AND owner_id = $2 LIMIT 1`,
         [mediaId, String(user.id)],
       );
       const row = result.rows[0];
       if (!row) return new Response("Not found", { status: 404, headers: safeHeaders });
-      const mime = ["image/jpeg", "image/png", "image/webp"].includes(row.mime_type) ? row.mime_type : "application/octet-stream";
-      return new Response(Buffer.from(row.media_data), {
+      const mime = ["image/jpeg", "image/png", "image/webp"].includes(row.mime_type) ? row.mime_type : "";
+      const bytes = Buffer.from(row.media_data || []);
+      if (!mime || bytes.byteLength !== Number(row.size_bytes) || !matchesSignature(mime, bytes)) {
+        return new Response("Invalid media", { status: 415, headers: safeHeaders });
+      }
+      return new Response(bytes, {
         status: 200,
-        headers: { ...safeHeaders, "Content-Type": mime },
+        headers: { ...safeHeaders, "Content-Type": mime, "Content-Length": String(bytes.byteLength) },
       });
     });
   } catch (error) {

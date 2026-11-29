@@ -97,7 +97,7 @@ export async function GET(request) {
   } catch (error) {
     console.error("SOCIALITY_PROFILE_GET_FAILED", { code: error?.code || "UNKNOWN" });
     return json({ ok: false, error: error?.code === "42703"
-      ? "La migration V31 des profils doit être appliquée dans Neon."
+      ? "La migration consolidée V35 des profils doit être appliquée dans Neon."
       : "Profil indisponible." }, 503);
   }
 }
@@ -161,7 +161,7 @@ export async function PATCH(request) {
     if (error?.code === "23505") return json({ ok: false, error: "Pseudo déjà utilisé." }, 409);
     console.error("SOCIALITY_PROFILE_PATCH_FAILED", { code: error?.code || "UNKNOWN" });
     return json({ ok: false, error: error?.code === "42703"
-      ? "La migration V31 des profils doit être appliquée dans Neon."
+      ? "La migration consolidée V35 des profils doit être appliquée dans Neon."
       : "Modification impossible." }, 503);
   }
 }
