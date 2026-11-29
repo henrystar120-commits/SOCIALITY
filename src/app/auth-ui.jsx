@@ -8,20 +8,20 @@ const THEME_STORAGE_KEY = "sociality-auth-visual-theme";
 const AUTH_THEMES = [
   {
     id: "masculin",
-    label: "Homme",
-    description: "L'univers cyberpunk sombre de ton modèle.",
+    label: "Cyberpunk",
+    description: "Une atmosphère sombre et technologique.",
     background: "/auth/choice-homme.jpg",
   },
   {
     id: "feminin",
-    label: "Femme",
-    description: "La silhouette dorée et l'ambiance chaude de ton modèle.",
+    label: "Lumière dorée",
+    description: "Une ambiance naturelle, chaleureuse et cinématographique.",
     background: "/auth/choice-femme.jpg",
   },
   {
     id: "non-precise",
-    label: "Non précisé",
-    description: "La forêt bleue et la fenêtre en verre dépoli de ton modèle.",
+    label: "Forêt bleue",
+    description: "Un univers artistique, calme et immersif.",
     background: "/auth/choice-neutre.jpg",
   },
 ];
@@ -44,9 +44,9 @@ function ThemeChoiceScreen({ onSelect }) {
       </header>
       <section className="sa-theme-choice-content">
         <p className="sa-theme-choice-kicker">VOTRE ESPACE, VOTRE STYLE</p>
-        <h1>Quel est votre genre&nbsp;?</h1>
+        <h1>Choisis ton ambiance visuelle</h1>
         <p className="sa-theme-choice-intro">
-          Choisis l'interface que tu as créée. Elle personnalisera uniquement les écrans de connexion et d'inscription.
+          Sélectionne l'univers visuel de tes écrans de connexion et d'inscription. Ce choix ne dépend pas de ton genre et peut être modifié plus tard.
         </p>
         <div className="sa-theme-choice-grid">
           {AUTH_THEMES.map((theme) => (
