@@ -3533,6 +3533,7 @@ export default function Home() {
                 {[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Automatique",icon:"monitor"}].map((option) => <button key={option.id} role="menuitemradio" aria-checked={themePreference === option.id} onClick={() => selectThemePreference(option.id)} className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${themePreference === option.id ? "sociality-theme-choice-active" : "sociality-theme-choice"}`}><Icon name={option.icon} size={16}/><span className="flex-1">{option.label}</span>{themePreference === option.id && <Icon name="check" size={14}/>}</button>)}
               </div>}
             </div>
+            <button onClick={() => goTo("Paramètres")} className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-raised)] hover:text-[var(--ui-text)]" aria-label="Paramètres" title="Paramètres"><Icon name="settings" size={19}/></button>
             <button onClick={() => goTo("Personnalisation")} className="hidden h-10 w-10 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white sm:flex" aria-label="Personnalisation" title="Personnalisation"><Icon name="sliders" size={19}/></button>
             <button onClick={() => goTo("Profil")} className="ml-1 rounded-full ring-2 ring-transparent transition hover:ring-violet-200"><Avatar person={profile} size="h-9 w-9"/></button>
           </div>
