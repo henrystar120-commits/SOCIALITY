@@ -35,7 +35,7 @@ const AUTH_THEMES = [
 function BrandMark() {
   return (
     <Link href="/connexion" className="sa-brand" aria-label="SOCIALITY, accueil connexion">
-      <span className="sa-brand-mark" aria-hidden="true"><span>S</span><i /><img src="/sociality-mark.png" alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} /></span>
+      <span className="sa-brand-mark" aria-hidden="true"><img src="/sociality-mark.png" alt="" width="54" height="29" decoding="async" /></span>
       <span className="sa-brand-word">SOCIALITY<span>.</span></span>
     </Link>
   );
@@ -150,7 +150,7 @@ export function AuthShell({ children, mode = "login" }) {
   if (!ready) {
     return (
       <main className="sa-auth-loading" aria-label="Chargement de SOCIALITY">
-        <span className="sa-auth-loading-mark">S</span>
+        <span className="sa-auth-loading-mark"><img src="/sociality-mark.png" alt="" width="44" height="25" /></span>
         <strong>SOCIALITY</strong>
       </main>
     );
@@ -188,7 +188,7 @@ export function AuthShell({ children, mode = "login" }) {
               </div>
             </div>
             <ThemeArtwork theme={theme} />
-            <div className="sa-auth-showcase-footer"><span className="sa-auth-footer-mark">S</span><span><strong>YOUR SPACE. YOUR PEOPLE.</strong><small>Un univers social, mille façons de le vivre.</small></span><span className="sa-auth-footer-index">0{AUTH_THEMES.findIndex((item) => item.id === theme) + 1} / 03</span></div>
+            <div className="sa-auth-showcase-footer"><span className="sa-auth-footer-mark"><img src="/sociality-mark.png" alt="" width="30" height="18" /></span><span><strong>YOUR SPACE. YOUR PEOPLE.</strong><small>Un univers social, mille façons de le vivre.</small></span><span className="sa-auth-footer-index">0{AUTH_THEMES.findIndex((item) => item.id === theme) + 1} / 03</span></div>
           </section>
           <div className="sa-auth-card-wrap">
             <div className="sa-auth-card">

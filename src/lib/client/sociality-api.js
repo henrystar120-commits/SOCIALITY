@@ -99,6 +99,8 @@ export function mapServerStory(row) {
   const createdAt = row.created_at || row.createdAt || new Date().toISOString();
   const username = row.username || "membre";
   const name = row.display_name || row.displayName || username;
+  const rawAudience = String(row.audience || "public").toLowerCase();
+  const audience = ({ public: "Public", followers: "Abonnés", close_friends: "Amis proches", private: "Privé" })[rawAudience] || "Public";
   return {
     id: String(row.id),
     personId: String(row.author_id || row.authorId || ""),
@@ -108,11 +110,15 @@ export function mapServerStory(row) {
     handle: `@${String(username).replace(/^@/, "")}`,
     avatar: row.avatar_url || row.avatarUrl || "",
     text: String(row.content || ""),
-    media: "",
-    mediaType: "text",
+    media: row.media_url || row.mediaUrl || "",
+    mediaType: row.media_type || row.mediaType || (row.media_url ? "image" : "text"),
+    audience,
+    appearance: row.appearance && typeof row.appearance === "object" ? row.appearance : {},
     createdAt: new Date(createdAt).getTime(),
     time: relativeTime(createdAt),
-    seen: false,
+    seen: row.seen_by_me === true || row.seenByMe === true,
+    isArchived: row.is_archived === true || row.isArchived === true,
+    viewsCount: Number(row.views_count || row.viewsCount || 0),
     viewers: [],
     serverBacked: true,
   };

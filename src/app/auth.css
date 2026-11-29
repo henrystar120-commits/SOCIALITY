@@ -565,3 +565,51 @@
 .sa-theme-choice-card .sa-artwork-photo { object-position:center 48%; }
 .sa-theme-choice-card .sa-artwork-photo-shade { background:linear-gradient(180deg,rgba(2,5,10,.02),rgba(2,5,10,.08) 36%,rgba(2,5,10,.84) 100%); }
 @media (prefers-reduced-motion:reduce) { .sa-artwork-photo { transition:none !important; } }
+
+
+/* SOCIALITY V32 — utilise le véritable emblème de marque fourni par le projet. */
+.sa-brand-mark {
+  width: 54px !important;
+  height: 30px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+.sa-brand-mark > img {
+  position: static !important;
+  display: block !important;
+  width: 54px !important;
+  height: 29px !important;
+  max-width: none !important;
+  object-fit: contain !important;
+  filter: none !important;
+}
+.sa-brand-mark > span, .sa-brand-mark > i { display: none !important; }
+.sa-auth-loading-mark {
+  width: 58px !important;
+  height: 42px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.sa-auth-loading-mark img { display:block; width:58px; height:35px; object-fit:contain; }
+.sa-auth-footer-mark {
+  width: 38px !important;
+  height: 28px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+.sa-auth-footer-mark img { display:block; width:38px; height:24px; object-fit:contain; }
+
+@media (max-width: 520px) {
+  .sa-brand-mark { width: 42px !important; height: 26px !important; }
+  .sa-brand-mark > img { width: 42px !important; height: 24px !important; }
+}
+@media (max-width: 400px) {
+  .sa-brand-mark { width: 38px !important; height: 24px !important; }
+  .sa-brand-mark > img { width: 38px !important; height: 22px !important; }
+}
