@@ -41,6 +41,10 @@ export function mapServerUser(user) {
     username: user.username || "",
     email: user.email || "",
     avatar: user.avatarUrl || user.avatar_url || "",
+    bannerUrl: user.bannerUrl || user.banner_url || "",
+    profileLinks: Array.isArray(user.profileLinks) ? user.profileLinks : [],
+    profileSections: Array.isArray(user.profileSections) ? user.profileSections : [],
+    profileCustomization: user.profileCustomization || user.profile_customization || null,
     bio: user.bio || "",
     role: user.role || "user",
     status: user.status || "active",
@@ -116,16 +120,33 @@ export function mapServerStory(row) {
 
 export function mapServerConversation(row) {
   const person = Array.isArray(row.participants) ? row.participants[0] : null;
+  const rawMembers = Array.isArray(row.members) ? row.members : [];
+  const memberProfiles = rawMembers.map((member) => ({
+    id: String(member.id),
+    userId: String(member.id),
+    username: member.username || "",
+    name: member.displayName || member.display_name || member.username || "Membre",
+    handle: member.username ? `@${member.username}` : "",
+    avatar: member.avatarUrl || member.avatar_url || "",
+    serverBacked: true,
+  }));
+  const isGroup = row.conversation_type === "group";
   const last = row.last_message || row.lastMessage || null;
   return {
     id: String(row.id),
     conversationId: String(row.id),
     userId: person?.id ? String(person.id) : "",
     username: person?.username || "",
-    name: person?.displayName || person?.username || "Conversation",
-    handle: person?.username ? `@${person.username}` : "",
-    avatar: person?.avatarUrl || "",
-    group: row.conversation_type === "group",
+    name: isGroup ? (row.name || "Groupe") : (person?.displayName || person?.username || "Conversation"),
+    description: row.description || "",
+    visibility: row.visibility === "invite" ? "Sur invitation" : "Privé",
+    createdBy: row.created_by ? String(row.created_by) : "",
+    memberIds: memberProfiles.map((member) => member.id),
+    memberProfiles,
+    members: memberProfiles.length || (isGroup ? 1 : 2),
+    handle: isGroup ? `${memberProfiles.length} membres` : (person?.username ? `@${person.username}` : ""),
+    avatar: isGroup ? "" : (person?.avatarUrl || ""),
+    group: isGroup,
     online: false,
     lastMessage: last?.content || "",
     lastMessageAt: last?.createdAt || null,
@@ -141,6 +162,9 @@ export function mapServerMessage(row, currentUserId) {
     from: senderId === String(currentUserId) ? "me" : "them",
     senderId,
     text: String(row.content || ""),
+    sender: row.sender_display_name || row.sender_username || "",
+    senderName: row.sender_display_name || row.sender_username || "",
+    senderAvatar: row.sender_avatar_url || "",
     time: new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date(createdAt)),
     sentAt: new Date(createdAt).getTime(),
     status: "sent",

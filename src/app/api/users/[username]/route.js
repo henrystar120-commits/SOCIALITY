@@ -3,7 +3,52 @@ import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function isObject(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
+function clamp(value, min, max, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+}
+function cleanCustomization(value) {
+  const source = isObject(value) ? value : {};
+  const crop = (input) => ({
+    x: clamp(input?.x, 0, 100, 50),
+    y: clamp(input?.y, 0, 100, 50),
+    scale: clamp(input?.scale, 100, 160, 100),
+  });
+  return {
+    layout: ["classic", "spotlight", "minimal"].includes(source.layout) ? source.layout : "classic",
+    surface: ["soft", "glass", "graphite"].includes(source.surface) ? source.surface : "soft",
+    accent: typeof source.accent === "string" && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent.toLowerCase() : "#8f8f8f",
+    showBio: source.showBio !== false,
+    showStats: source.showStats !== false,
+    avatarCrop: crop(source.avatarCrop),
+    bannerCrop: crop(source.bannerCrop),
+  };
+}
+function cleanPublicLinks(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 5).flatMap((entry) => {
+    if (!isObject(entry)) return [];
+    try {
+      const url = new URL(String(entry.url || ""));
+      if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return [];
+      const label = String(entry.label || "Lien").replace(/[<>]/g, "").trim().slice(0, 28) || url.hostname;
+      return [{ label, url: url.toString() }];
+    } catch { return []; }
+  });
+}
+function cleanPublicSections(value) {
+  const allowed = new Set(["posts", "highlights", "about", "collections"]);
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value.slice(0, 4).flatMap((entry, index) => {
+    if (!isObject(entry) || !allowed.has(entry.key) || seen.has(entry.key)) return [];
+    seen.add(entry.key);
+    return [{ key: entry.key, visible: entry.visible !== false, order: index }];
+  });
+}
 function mapPerson(row) {
+  const bannerId = String(row.profile_banner_media_id || "");
   return {
     id: String(row.id),
     username: row.username,
@@ -12,8 +57,11 @@ function mapPerson(row) {
     handle: `@${row.username}`,
     avatar: row.avatar_url || "",
     avatarUrl: row.avatar_url || "",
+    bannerUrl: bannerId ? `/api/profile/media/${encodeURIComponent(bannerId)}` : "",
     bio: row.bio || "",
-    profileCustomization: row.profile_customization || { layout: "classic", surface: "soft", accent: "#8f8f8f", showBio: true, showStats: true },
+    profileCustomization: cleanCustomization(row.profile_customization),
+    profileLinks: cleanPublicLinks(row.profile_links),
+    profileSections: cleanPublicSections(row.profile_sections),
     role: row.role || "user",
     serverBacked: true,
   };
@@ -32,7 +80,8 @@ export async function GET(request, context) {
       let accountResult;
       try {
         accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization, u.role,
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization,
+                  u.profile_banner_media_id, u.profile_links, u.profile_sections, u.role,
                   (SELECT COUNT(*)::int FROM sociality_posts p
                     WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
@@ -49,7 +98,9 @@ export async function GET(request, context) {
         // Preserve public profile availability during a rolling deployment before V27 migration.
         if (error?.code !== "42703") throw error;
         accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization, u.role,
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization,
+                  NULL::text AS profile_banner_media_id, '[]'::jsonb AS profile_links,
+                  '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
                   (SELECT COUNT(*)::int FROM sociality_posts p
                     WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
