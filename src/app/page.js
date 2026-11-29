@@ -64,8 +64,9 @@ const currentUser = {
 const categories = ["Tout", "Lifestyle", "Créativité", "Technologie", "Gaming", "Sport", "Musique", "Voyage"];
 
 const APPEARANCE_PAGE_OPTIONS = [
-  "Accueil", "Profil", "Messages", "Découvrir", "Réels", "Paramètres",
-  "Personnalisation", "Video Studio", "Creator Center", "Sociality Premium",
+  "Accueil", "Découvrir", "Profil", "Messages", "Réels", "Paramètres",
+  "Personnalisation", "Studio vidéo", "Creator Space", "Centre", "Brouillons",
+  "Enregistrés", "Sociality Premium",
 ];
 const PAGE_BACKGROUND_PRESETS = [
   { id: "default", label: "Hérité du thème", light: "#F3F4F5", dark: "#08090B", hint: "Utilise le fond global" },
@@ -665,6 +666,7 @@ export default function Home() {
   const [communities, setCommunities] = useState([]);
   const [communityPosts, setCommunityPosts] = useState([]);
   const [events, setEvents] = useState([]);
+  const [creatorStats, setCreatorStats] = useState(null);
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [restrictedUsers, setRestrictedUsers] = useState([]);
   const [reports, setReports] = useState([]);
@@ -697,12 +699,15 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const [serverAuthStatus, setServerAuthStatus] = useState("checking");
   const [serverUserId, setServerUserId] = useState("");
+  const [appearanceSyncStatus, setAppearanceSyncStatus] = useState("local");
+  const [appearanceSyncTick, setAppearanceSyncTick] = useState(0);
   const [serverDataStatus, setServerDataStatus] = useState("loading");
   const [serverRefreshing, setServerRefreshing] = useState(false);
   const messageEndRef = useRef(null);
   const algoEndRef = useRef(null);
   const scheduledProcessingRef = useRef(new Set());
   const toastTimer = useRef(null);
+  const appearanceSyncRef = useRef({ revision: 1, ready: false, lastSynced: "", timer: null });
 
   // L'horloge est initialisée après l'hydratation pour rester compatible avec l'export Android.
   useEffect(() => {
@@ -829,8 +834,8 @@ export default function Home() {
         if (data.ledIntensity) setLedIntensity(data.ledIntensity);
         if (data.ledEnabled !== undefined) setLedEnabled(data.ledEnabled);
         if (["crown", "city", "minimal", "night", "design", "custom"].includes(data.wallpaperStyle)) setWallpaperStyle(data.wallpaperStyle === "minimal" ? "crown" : data.wallpaperStyle);
-        // Keep the new monochrome identity; ignore legacy bright accent choices.
-        setAccentColor("#8f8f8f");
+        // Retain the neutral monochrome default, but restore an explicitly saved accent.
+        setAccentColor(/^#[0-9a-f]{6}$/i.test(data.accentColor || "") ? data.accentColor : "#8f8f8f");
         if (Number.isFinite(data.navGlassOpacity)) setNavGlassOpacity(Math.min(88, Math.max(38, data.navGlassOpacity)));
         if (Number.isFinite(data.navGlassBlur)) setNavGlassBlur(Math.min(40, Math.max(12, data.navGlassBlur)));
         if (["compact", "comfortable", "spacious"].includes(data.uiDensity)) setUiDensity(data.uiDensity);
@@ -953,6 +958,38 @@ export default function Home() {
           setProfileDraft({ name: authenticatedUser.name, handle: authenticatedUser.handle, nickname: "", bio: authenticatedUser.bio || "" });
           setServerAuthStatus("authenticated");
           try {
+            const [preferencesResult, profileResult] = await Promise.allSettled([
+              socialityRequest("/api/preferences", { method: "GET" }),
+              socialityRequest("/api/profile", { method: "GET" }),
+            ]);
+            if (!cancelled) {
+              if (profileResult.status === "fulfilled" && profileResult.value.profileCustomizationConfigured === true) {
+                setProfileAppearance(profileResult.value.user?.profileCustomization || DEFAULT_PROFILE_APPEARANCE);
+              }
+              if (preferencesResult.status === "fulfilled") {
+                const remotePreferences = preferencesResult.value;
+                const remoteAppearance = remotePreferences.preferences || {};
+                appearanceSyncRef.current.revision = Number(remotePreferences.revision || 1);
+                appearanceSyncRef.current.lastSynced = remotePreferences.initialized === true ? JSON.stringify(remoteAppearance) : "";
+                appearanceSyncRef.current.ready = true;
+                if (remotePreferences.initialized === true) applyAppearancePreferences(remoteAppearance);
+                setAppearanceSyncStatus(remotePreferences.initialized === true ? "synced" : "syncing");
+                setAppearanceSyncTick((value) => value + 1);
+              } else {
+                appearanceSyncRef.current.ready = false;
+                setAppearanceSyncStatus("unavailable");
+                const preferenceError = preferencesResult.reason;
+                console.warn("SOCIALITY_APPEARANCE_SYNC_UNAVAILABLE", preferenceError?.status || "network");
+              }
+            }
+          } catch (preferenceError) {
+            if (!cancelled) {
+              appearanceSyncRef.current.ready = false;
+              setAppearanceSyncStatus("unavailable");
+              console.warn("SOCIALITY_APPEARANCE_SYNC_UNAVAILABLE", preferenceError?.status || "network");
+            }
+          }
+          try {
             const relationshipData = await socialityRequest("/api/follows", { method: "GET" });
             if (!cancelled) {
               const toAccount = (row) => ({
@@ -1045,6 +1082,23 @@ export default function Home() {
     loadServerState();
     return () => { cancelled = true; };
   }, [hydrated]);
+
+  useEffect(() => {
+    if (serverAuthStatus !== "authenticated" || !serverUserId) {
+      setCreatorStats(null);
+      return undefined;
+    }
+    let cancelled = false;
+    socialityRequest("/api/creator/overview", { method: "GET" })
+      .then((result) => { if (!cancelled) setCreatorStats(result); })
+      .catch((error) => {
+        if (!cancelled) {
+          setCreatorStats(null);
+          console.warn("SOCIALITY_CREATOR_STATS_UNAVAILABLE", error?.status || "network");
+        }
+      });
+    return () => { cancelled = true; };
+  }, [serverAuthStatus, serverUserId]);
 
   useEffect(() => {
     if (serverAuthStatus !== "authenticated" || !activeChat) return;
@@ -1178,6 +1232,9 @@ export default function Home() {
       profileViewRequestRef.current += 1;
       setProfileViewUser(null); setProfileViewPosts([]); setProfileViewLoading(false);
       setServerUserId("");
+      appearanceSyncRef.current.ready = false;
+      appearanceSyncRef.current.lastSynced = "";
+      setAppearanceSyncStatus("local");
       setServerAuthStatus("guest");
       try { window.localStorage.removeItem(ACTIVE_ACCOUNT_KEY); } catch {}
       setLiked({}); setSaved({}); setFollowing({}); setFollowingAccounts([]); setFollowersAccounts([]); setComments({}); setCommentsLoaded({}); setCommentsLoading({}); setUnread({});
@@ -1187,6 +1244,67 @@ export default function Home() {
       notify("Tu es déconnecté de SOCIALITY.");
       window.setTimeout(() => { window.location.assign("/connexion"); }, 300);
     }
+  };
+
+  const buildAppearancePreferences = () => ({
+    schemaVersion: 1,
+    themePreference,
+    wallpaperTone,
+    wallpaperStyle: wallpaperStyle === "custom" ? "crown" : wallpaperStyle,
+    wallpaperPattern,
+    wallpaperColorA,
+    wallpaperColorB,
+    wallpaperDetectedTone,
+    ledColor,
+    ledIntensity,
+    ledEnabled,
+    accentColor,
+    navGlassOpacity,
+    navGlassBlur,
+    uiDensity,
+    fontStyle,
+    cardRadius,
+    pageBackgrounds,
+    profileAppearance,
+    savedThemes: savedThemes.slice(0, 30).map((theme) => {
+      const { wallpaperMediaKey, wallpaperMediaType, ...portableTheme } = theme || {};
+      return { ...portableTheme, wallpaperStyle: portableTheme.wallpaperStyle === "custom" ? "crown" : portableTheme.wallpaperStyle };
+    }),
+  });
+
+  const applyAppearancePreferences = (data) => {
+    if (!data || typeof data !== "object") return;
+    if (["auto", "light", "dark"].includes(data.themePreference)) setThemePreference(data.themePreference);
+    if (["auto", "light", "dark"].includes(data.wallpaperTone)) setWallpaperTone(data.wallpaperTone);
+    if (["crown", "city", "minimal", "night", "design"].includes(data.wallpaperStyle)) setWallpaperStyle(data.wallpaperStyle);
+    if (typeof data.wallpaperPattern === "string") setWallpaperPattern(data.wallpaperPattern.slice(0, 32));
+    if (/^#[0-9a-f]{6}$/i.test(data.wallpaperColorA || "")) setWallpaperColorA(data.wallpaperColorA);
+    if (/^#[0-9a-f]{6}$/i.test(data.wallpaperColorB || "")) setWallpaperColorB(data.wallpaperColorB);
+    if (["light", "dark"].includes(data.wallpaperDetectedTone)) setWallpaperDetectedTone(data.wallpaperDetectedTone);
+    if (/^#[0-9a-f]{6}$/i.test(data.ledColor || "")) setLedColor(data.ledColor);
+    if (["low", "medium", "high"].includes(data.ledIntensity)) setLedIntensity(data.ledIntensity);
+    if (typeof data.ledEnabled === "boolean") setLedEnabled(data.ledEnabled);
+    if (/^#[0-9a-f]{6}$/i.test(data.accentColor || "")) setAccentColor(data.accentColor);
+    if (Number.isFinite(data.navGlassOpacity)) setNavGlassOpacity(Math.min(88, Math.max(38, data.navGlassOpacity)));
+    if (Number.isFinite(data.navGlassBlur)) setNavGlassBlur(Math.min(40, Math.max(12, data.navGlassBlur)));
+    if (["compact", "comfortable", "spacious"].includes(data.uiDensity)) setUiDensity(data.uiDensity);
+    if (["system", "rounded", "editorial"].includes(data.fontStyle)) setFontStyle(data.fontStyle);
+    if (Number.isFinite(data.cardRadius)) setCardRadius(Math.min(30, Math.max(14, data.cardRadius)));
+    if (data.pageBackgrounds && typeof data.pageBackgrounds === "object" && !Array.isArray(data.pageBackgrounds)) {
+      const clean = Object.fromEntries(Object.entries(data.pageBackgrounds).filter(([key, value]) => APPEARANCE_PAGE_OPTIONS.includes(key) && PAGE_BACKGROUND_PRESETS.some((preset) => preset.id === value)));
+      setPageBackgrounds(clean);
+    }
+    if (data.profileAppearance && typeof data.profileAppearance === "object") {
+      const candidate = data.profileAppearance;
+      setProfileAppearance({
+        layout: ["classic", "spotlight", "minimal"].includes(candidate.layout) ? candidate.layout : "classic",
+        surface: ["soft", "glass", "graphite"].includes(candidate.surface) ? candidate.surface : "soft",
+        accent: /^#[0-9a-f]{6}$/i.test(candidate.accent || "") ? candidate.accent : DEFAULT_PROFILE_APPEARANCE.accent,
+        showBio: candidate.showBio !== false,
+        showStats: candidate.showStats !== false,
+      });
+    }
+    if (Array.isArray(data.savedThemes)) setSavedThemes(data.savedThemes.slice(0, 30));
   };
 
   useEffect(() => {
@@ -1211,6 +1329,51 @@ export default function Home() {
       console.warn("SOCIALITY : stockage local saturé ou indisponible.", error);
     }
   }, [hydrated, notes, saved, interestScores, mutedCategories, hiddenPosts, creatorAffinity, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, algoFacePreset, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperMediaType, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, accentColor, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, cardRadius, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, storyArchive, highlights, watchHistory, blockedUsers, restrictedUsers, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus, pageBackgrounds, profileAppearance]);
+
+  useEffect(() => {
+    if (!hydrated || serverAuthStatus !== "authenticated" || !appearanceSyncRef.current.ready) return undefined;
+    const preferences = buildAppearancePreferences();
+    const serialized = JSON.stringify(preferences);
+    if (serialized === appearanceSyncRef.current.lastSynced) return undefined;
+    if (appearanceSyncRef.current.timer) window.clearTimeout(appearanceSyncRef.current.timer);
+    appearanceSyncRef.current.timer = window.setTimeout(async () => {
+      setAppearanceSyncStatus("syncing");
+      try {
+        const result = await socialityRequest("/api/preferences", {
+          method: "PUT",
+          body: { revision: appearanceSyncRef.current.revision, preferences },
+        });
+        appearanceSyncRef.current.revision = Number(result.revision || appearanceSyncRef.current.revision + 1);
+        appearanceSyncRef.current.lastSynced = JSON.stringify(result.preferences || preferences);
+        setAppearanceSyncStatus("synced");
+      } catch (error) {
+        if (error?.status === 409) {
+          try {
+            const latest = error.payload?.preferences ? error.payload : await socialityRequest("/api/preferences", { method: "GET" });
+            appearanceSyncRef.current.revision = Number(latest.revision || 1);
+            appearanceSyncRef.current.lastSynced = JSON.stringify(latest.preferences || {});
+            applyAppearancePreferences(latest.preferences || {});
+            setAppearanceSyncStatus("conflict");
+            notify("Une version plus récente a été trouvée sur un autre appareil. Elle a été rechargée pour éviter d'écraser tes réglages.");
+          } catch {
+            setAppearanceSyncStatus("conflict");
+          }
+        } else {
+          setAppearanceSyncStatus("offline");
+          console.warn("SOCIALITY_APPEARANCE_SYNC_FAILED", error?.status || "network");
+        }
+      }
+    }, 900);
+    return () => {
+      if (appearanceSyncRef.current.timer) window.clearTimeout(appearanceSyncRef.current.timer);
+    };
+  }, [hydrated, serverAuthStatus, appearanceSyncTick, themePreference, wallpaperTone, wallpaperStyle, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperDetectedTone, ledColor, ledIntensity, ledEnabled, accentColor, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, cardRadius, pageBackgrounds, profileAppearance, savedThemes]);
+
+  useEffect(() => {
+    const retryWhenOnline = () => setAppearanceSyncTick((value) => value + 1);
+    window.addEventListener("online", retryWhenOnline);
+    return () => window.removeEventListener("online", retryWhenOnline);
+  }, []);
 
   useEffect(() => {
     const mediaKey = videoStudioMedia?.mediaKey;
@@ -1376,6 +1539,7 @@ export default function Home() {
       fontStyle,
       cardRadius,
       pageBackgrounds: { ...pageBackgrounds },
+      profileAppearance: { ...profileAppearance },
       createdAt: Date.now(),
     };
     setSavedThemes((current) => [theme, ...current].slice(0, 30));
@@ -1402,6 +1566,16 @@ export default function Home() {
     if (theme.pageBackgrounds && typeof theme.pageBackgrounds === "object") {
       const validPageBackgrounds = Object.fromEntries(Object.entries(theme.pageBackgrounds).filter(([key, value]) => APPEARANCE_PAGE_OPTIONS.includes(key) && PAGE_BACKGROUND_PRESETS.some((preset) => preset.id === value)));
       setPageBackgrounds(validPageBackgrounds);
+    }
+    if (theme.profileAppearance && typeof theme.profileAppearance === "object") {
+      const candidate = theme.profileAppearance;
+      setProfileAppearance({
+        layout: ["classic", "spotlight", "minimal"].includes(candidate.layout) ? candidate.layout : "classic",
+        surface: ["soft", "glass", "graphite"].includes(candidate.surface) ? candidate.surface : "soft",
+        accent: /^#[0-9a-f]{6}$/i.test(candidate.accent || "") ? candidate.accent : DEFAULT_PROFILE_APPEARANCE.accent,
+        showBio: candidate.showBio !== false,
+        showStats: candidate.showStats !== false,
+      });
     }
     if (theme.wallpaperMediaKey) {
       try {
@@ -2102,6 +2276,22 @@ export default function Home() {
     setHighlights((current) => current.map((item) => item.story?.handle === profile.handle ? { ...item, story: { ...item.story, ...nextProfile } } : item));
   };
 
+  const saveProfileAppearance = async () => {
+    if (!requireAccount()) return;
+    try {
+      const result = await socialityRequest("/api/profile", {
+        method: "PATCH",
+        body: { profileCustomization: profileAppearance },
+      });
+      const savedAppearance = result.user?.profileCustomization || profileAppearance;
+      setProfileAppearance(savedAppearance);
+      setModal("");
+      notify("Présentation du profil publiée sur ton compte SOCIALITY.");
+    } catch (error) {
+      notify(error?.message || "La présentation du profil n'a pas pu être publiée. Vérifie la migration V27.");
+    }
+  };
+
   const saveProfile = async () => {
     if (!requireAccount()) return;
     const username = String(profileDraft.handle || "").replace(/^@/, "").trim().toLowerCase();
@@ -2644,7 +2834,7 @@ export default function Home() {
   }
 
   return (
-    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-page-surface={pageBackgrounds[page] || "default"} data-profile-layout={profileAppearance.layout} data-server-auth={serverAuthStatus} data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
+    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-page-surface={pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default") || "default"} data-profile-layout={profileAppearance.layout} data-server-auth={serverAuthStatus} data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
       "--led-color": ledColor,
       "--sociality-accent": accentColor,
       "--nav-glass-opacity": String(navGlassOpacity / 100),
@@ -3591,7 +3781,17 @@ export default function Home() {
           {page === "Creator Space" && <>
             <SectionTitle eyebrow="CREATOR SPACE · CREATOR PRO" title="Creator Space" subtitle="Prépare, publie et pilote tes contenus depuis un seul espace." action={<button onClick={openCreateHub} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Créer</button>}/>
             <section className="sociality-creator-premium mb-4 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(110deg,#101012,#25252a_62%,#111113)] p-4 text-white"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[.06]"><Icon name="crown" size={19}/></span><span className="min-w-0 flex-1"><b className="block text-xs">Creator Space · outils Pro</b><small className="mt-1 block text-[9px] text-white/55">Un espace créateur pensé pour évoluer avec Sociality Premium.</small></span><button onClick={()=>goTo("Sociality Premium")} className="rounded-full border border-white/20 bg-white/[.07] px-3 py-2 text-[9px] font-extrabold text-white">Voir Premium</button></section>
-            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[{label:"Publications",value:posts.filter(p=>p.own).length},{label:"J'aime",value:posts.filter(p=>p.own).reduce((n,p)=>n+(p.likes||0),0)},{label:"Commentaires",value:posts.filter(p=>p.own).reduce((n,p)=>n+(p.comments||0),0)},{label:"Programmées",value:scheduledPosts.length}].map(x=><div key={x.label} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-3"><b className="block text-xl">{x.value.toLocaleString("fr-FR")}</b><small className="text-[9px] text-[#9daabc]">{x.label}</small></div>)}</div>
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[
+              {label:"Publications",value:creatorStats?.summary?.posts},
+              {label:"Réactions",value:creatorStats?.summary?.reactions},
+              {label:"Commentaires",value:creatorStats?.summary?.comments},
+              {label:"Abonnés",value:creatorStats?.summary?.followers},
+            ].map(x=><div key={x.label} className="rounded-[18px] border border-[#343b48] bg-[#171c26] p-3"><b className="block text-xl">{Number.isFinite(Number(x.value)) ? Number(x.value).toLocaleString("fr-FR") : "—"}</b><small className="text-[9px] text-[#9daabc]">{x.label} · données serveur</small></div>)}</div>
+            <section className="mb-4 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-black">Activité des 30 derniers jours</h3><p className="mt-1 text-[10px] text-[#9daabc]">Publications, réactions et commentaires réellement enregistrés.</p></div><span className="rounded-full border border-[#343b48] px-2.5 py-1 text-[9px] font-bold text-[#9daabc]">{creatorStats?.daily?.length || 0}/30 jours</span></div>
+              {creatorStats?.daily?.length ? <div className="mt-4 space-y-2">{creatorStats.daily.slice(-14).map((day)=>{const total=Number(day.posts||0)+Number(day.reactions||0)+Number(day.comments||0);const maximum=Math.max(1,...creatorStats.daily.slice(-14).map((item)=>Number(item.posts||0)+Number(item.reactions||0)+Number(item.comments||0)));return <div key={day.day} className="grid grid-cols-[48px_minmax(0,1fr)_32px] items-center gap-2"><span className="text-[9px] text-[#8f9bad]">{new Intl.DateTimeFormat("fr-FR",{day:"2-digit",month:"2-digit"}).format(new Date(`${day.day}T12:00:00`))}</span><div className="h-2 overflow-hidden rounded-full bg-[#252c37]"><div className="h-full rounded-full bg-[#bdbdbd]" style={{width:`${total ? Math.max(2,total/maximum*100) : 0}%`}}/></div><b className="text-right text-[9px] text-[#c4cbd6]">{total}</b></div>;})}</div> : <p className="mt-4 rounded-xl border border-dashed border-[#343b48] p-5 text-center text-[10px] text-[#9daabc]">Les activités apparaîtront ici après les premières interactions serveur.</p>}
+              <p className="mt-3 text-[9px] leading-4 text-[#77859a]">{creatorStats?.availability?.note || "Les vues, la portée, le temps de visionnage et le taux de complétion ne sont pas encore instrumentés. Aucun chiffre fictif n'est affiché."}</p>
+            </section>
             <section className="mb-4 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-black">Calendrier éditorial</h3><p className="mt-1 text-[10px] text-[#9daabc]">Brouillons et publications planifiées sur cet appareil.</p></div><button onClick={()=>goTo("Brouillons")} className="rounded-full border border-[#4b4268] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Gérer</button></div>{scheduledPosts.length?scheduledPosts.slice(0,4).map(item=><div key={item.id} className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#202631] p-3"><span className="min-w-0"><b className="block truncate text-[10px]">{item.text||"Publication planifiée"}</b><small className="text-[9px] text-[#9daabc]">{new Date(item.scheduledAt).toLocaleString("fr-FR")}</small></span><button onClick={()=>setScheduledPosts(v=>v.filter(x=>x.id!==item.id))} className="text-[9px] font-bold text-[#e4aebe]">Annuler</button></div>):<p className="mt-3 text-[10px] text-[#9daabc]">Aucune publication programmée.</p>}</section><div className="mb-4 grid gap-3 sm:grid-cols-2"><button onClick={openVideoStudio} className="group flex items-center gap-4 rounded-[22px] border border-[#51456f] bg-gradient-to-br from-[#302544] to-[#171c26] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#a78bfa] text-white shadow-[0_8px_24px_rgba(167,139,250,.25)]"><Icon name="videoCamera" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Studio Réel</b><small className="mt-1 block text-[10px] leading-4 text-[#aeb6c6]">Montage, filtres, son, vitesse et aperçu vertical.</small></span><Icon name="arrow" className="text-[#cbbaff]"/></button><button onClick={() => { setStoryText(""); setStoryMedia(null); setModal("story"); }} className="group flex items-center gap-4 rounded-[22px] border border-[#51456f] bg-gradient-to-br from-[#2c2940] to-[#171c26] p-4 text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#44365f] text-[#e3d8ff]"><Icon name="layers" size={22}/></span><span className="min-w-0 flex-1"><b className="block text-sm">Studio Story</b><small className="mt-1 block text-[10px] leading-4 text-[#aeb6c6]">Mise en page 9:16, texte, couleurs et audience.</small></span><Icon name="arrow" className="text-[#cbbaff]"/></button></div>
             <div className="grid gap-3 md:grid-cols-2"><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Publications récentes</h3>{posts.filter((post)=>post.own).slice(0,5).map((post)=><div key={post.id} className="mt-3 flex items-center justify-between gap-2 border-t border-[#303743] pt-3"><span className="min-w-0 truncate text-xs text-[#bdc6d5]">{post.text || "Publication média"}</span><span className="shrink-0 text-[9px] text-[#91a0b3]">♥ {post.likes||0} · ◌ {post.comments||0}</span></div>)}</section><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Programmation</h3>{scheduledPosts.length ? scheduledPosts.map((item)=><div key={item.id} className="mt-3 border-t border-[#303743] pt-3"><p className="text-xs">{item.text}</p><p className="mt-1 text-[9px] text-[#9daabc]">Prévu : {new Date(item.scheduledAt).toLocaleString("fr-FR")}</p><button onClick={()=>publishScheduledNow(item)} className="mt-2 text-[9px] font-bold text-[#a78bfa]">Publier maintenant</button></div>) : <p className="mt-3 text-xs text-[#8f9bad]">Aucune publication programmée.</p>}</section></div>
           </>}
@@ -3821,7 +4021,7 @@ export default function Home() {
         <div className="mt-4 rounded-2xl border border-[#e6e7ed] p-3"><div className="mb-2"><h3 className="text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Adaptation des blocs</h3><p className="mt-1 text-[10px] text-[#858b99]">Auto analyse la luminosité du fond et ajuste les cartes, textes, bordures et champs.</p></div><div className="flex flex-wrap gap-2">{[{id:"auto",label:"Automatique"},{id:"light",label:"Mode clair"},{id:"dark",label:"Mode sombre"}].map((item)=><button key={item.id} onClick={()=>setWallpaperTone(item.id)} className={`rounded-full border px-3 py-2 text-[10px] font-extrabold ${wallpaperTone===item.id?"border-[#8065cc] bg-[#f0ebff] text-[#60489d]":"border-[#e3e5ec] bg-white text-[#687080]"}`}>{item.label}</button>)}</div></div>
       </section></div>}
 
-      {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative max-h-[92dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
+      {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative max-h-[92dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p><p className="mt-1 text-[10px] font-semibold" role="status">{appearanceSyncStatus === "synced" ? "Réglages synchronisés (hors images importées)" : appearanceSyncStatus === "syncing" ? "Synchronisation en cours…" : appearanceSyncStatus === "offline" ? "Hors ligne · copie locale conservée" : appearanceSyncStatus === "conflict" ? "Conflit de version · dernière version serveur chargée" : appearanceSyncStatus === "unavailable" ? "Synchronisation serveur indisponible · migration V27 requise" : "Préférences locales"}</p><p className="mt-1 text-[9px] leading-4 text-[#8290a4]">Les préférences d'apparence sont liées à ton compte. Les images de fond, la photo et la bannière nécessitent encore un stockage média partagé et restent sur cet appareil.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><p className="mb-3 text-sm font-extrabold text-[#e8ecf4]">Thème de SOCIALITY</p><div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-black/10 p-1.5">{[{id:"light",label:"Clair",icon:"sun"},{id:"dark",label:"Sombre",icon:"moon"},{id:"auto",label:"Automatique",icon:"monitor"}].map(option=><button key={option.id} onClick={()=>selectThemePreference(option.id)} aria-pressed={themePreference===option.id} className={`flex flex-col items-center justify-center gap-1.5 rounded-xl px-2 py-3 text-[10px] font-bold transition ${themePreference===option.id?"border border-[#a78bfa]/55 bg-[#a78bfa]/15 text-white":"border border-transparent bg-white/[.03] text-[#9daabc]"}`}><Icon name={option.icon} size={16}/>{option.label}</button>)}</div><p className="mt-2 text-[9px] text-[#8f9bae]">Automatique suit le mode clair ou sombre configuré sur ton appareil.</p></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Fond d'écran</p><p className="mt-1 text-[10px] text-[#8f9bae]">{({crown:"Couronne originale · noir & blanc",city:"City · ville en construction",minimal:"Minimal · blanc architectural",night:"City Night · ambiance nocturne",design:"Motif personnalisé",custom:"Photo / vidéo personnelle"})[wallpaperStyle] || "Fond personnalisé"}</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#2b2442] px-3 py-2 text-[10px] font-bold text-[#c9b7ff]">Changer</button></div><p className="mt-2 text-[9px] text-[#8f9bae]">Le fond Couronne est sélectionné par défaut. Tu peux le remplacer à tout moment.</p></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="mb-3"><p className="text-sm font-extrabold text-[#e8ecf4]">Couleur signature</p><p className="mt-1 text-[10px] text-[#8f9bae]">Palette OG, sans accent rose imposé.</p></div><div className="grid grid-cols-5 gap-2">{[{name:"Violet OG",color:"#a78bfa"},{name:"Bleu glacier",color:"#65a9ff"},{name:"Turquoise",color:"#57c5d8"},{name:"Vert",color:"#75c99a"},{name:"Argent",color:"#aeb8c7"}].map((item)=><button key={item.color} onClick={()=>setAccentColor(item.color)} aria-label={item.name} title={item.name} aria-pressed={accentColor===item.color} className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl border p-2 ${accentColor===item.color?"border-white/70 bg-white/10":"border-white/10 bg-white/[.025]"}`}><span className="h-7 w-7 rounded-full border border-white/20" style={{background:item.color}}/><span className="text-center text-[8px] font-bold text-[#c8d0dc]">{item.name}</span></button>)}</div><label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.03] p-3 text-[10px] font-bold text-[#c8d0dc]">Couleur personnalisée<input type="color" aria-label="Couleur d’accent personnalisée" value={accentColor} onChange={(event)=>setAccentColor(event.target.value)} className="h-9 w-12 cursor-pointer rounded-lg border border-white/20 bg-transparent p-1"/></label><p className="mt-2 text-[9px] leading-4 text-[#8f9bae]">Contraste de l’accent sur la surface principale : {accentContrastRatio.toFixed(2)}:1. {accentContrastRatio < 3 ? "Cette teinte peut être trop discrète pour les petits éléments ; choisis une teinte plus contrastée." : "La lisibilité des éléments d’accent est satisfaisante pour les repères graphiques."}</p></div>
@@ -3852,7 +4052,7 @@ export default function Home() {
       {modal === "event-create" && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal("")}><div onClick={(event)=>event.stopPropagation()} className="w-full max-w-[420px] rounded-[24px] border border-white/10 bg-[#171c26] p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-black">Créer un événement</h3><button onClick={()=>setModal("")}><Icon name="close"/></button></div><input value={eventDraft.title} onChange={(event)=>setEventDraft((current)=>({...current,title:event.target.value}))} placeholder="Titre" className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><input type="datetime-local" value={eventDraft.date} onChange={(event)=>setEventDraft((current)=>({...current,date:event.target.value}))} className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><input value={eventDraft.place} onChange={(event)=>setEventDraft((current)=>({...current,place:event.target.value}))} placeholder="Lieu / lien" className="mb-3 w-full rounded-xl bg-[#222934] p-3 text-xs"/><select value={eventDraft.community} onChange={(event)=>setEventDraft((current)=>({...current,community:event.target.value}))} className="w-full rounded-xl bg-[#222934] p-3 text-xs"><option value="">SOCIALITY</option>{communities.map((item)=><option key={item.id}>{item.name}</option>)}</select><button onClick={createEvent} className="mt-3 w-full rounded-full border border-[var(--adaptive-border)] py-3 text-xs font-extrabold">API serveur requise</button></div></div>}
       {modal === "new-message" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[420px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><div><h2 className="font-black">Nouveau message</h2><p className="mt-1 text-xs text-[#9daabc]">Choisis une personne à contacter.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div>{chatContacts.map((person) => <button key={person.id} onClick={() => startConversation(person)} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-[#29233f]"><Avatar person={person} size="h-10 w-10" online={person.online}/><span className="min-w-0 flex-1"><b className="block text-sm">{person.name}</b><small className="text-[10px] text-[#9daabc]">{person.handle}</small></span><Icon name="arrow" size={16} className="text-[#9ba8ba]"/></button>)}</div></div>}
 
-      {modal === "account-view" && profileViewUser && <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/75 p-2 backdrop-blur-md sm:p-4" onClick={()=>{profileViewRequestRef.current += 1; setProfileViewLoading(false); setModal("");}}><section onClick={(event)=>event.stopPropagation()} className="flex max-h-[94dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border border-white/10 bg-[#111720] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#a78bfa]">SOCIALITY · COMPTE</p><h2 className="text-base font-black">Profil de {contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={18}/></button></header><div className="min-h-0 flex-1 overflow-y-auto"><div className="relative h-28 overflow-hidden bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.55),transparent_38%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]">{profileViewUser.id==="me" && profileBanner && <img src={profileBanner} alt="Bannière" className="h-full w-full object-cover"/>}<div className="absolute inset-0 bg-gradient-to-t from-[#111720] to-transparent"/></div><div className="relative px-4 pb-4 sm:px-6"><div className="-mt-10 flex flex-wrap items-end gap-3"><span className="rounded-full border-[4px] border-[#111720]"><Avatar person={profileViewUser} size="h-20 w-20"/></span><div className="min-w-0 flex-1 pb-1"><h3 className="text-lg font-black">{contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h3><p className="text-[11px] text-[#9daabc]">{profileViewUser.handle || "Compte SOCIALITY"}</p>{(contactNicknames[profileViewUser.id] || profileViewUser.nickname) && profileViewUser.id!=="me" && <p className="mt-0.5 text-[9px] text-[#7f8b9e]">Surnom personnel / nom affiché</p>}</div>{profileViewUser.id==="me" ? <button onClick={()=>{setModal("");goTo("Profil");}} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Mon profil</button> : <div className="flex gap-2"><button onClick={()=>toggleAccountFollow(profileViewUser)} className={`rounded-full px-4 py-2 text-[10px] font-extrabold ${isFollowingAccount(profileViewUser)?"border border-white/15 bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(profileViewUser)?"Abonné":"Suivre"}</button><button onClick={()=>startConversation(profileViewUser)} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Message</button></div>}</div><p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#c1cad8]">{profileViewUser.bio || "Aucune biographie renseignée."}</p>{profileViewUser.id!=="me" && <label className="mt-3 block text-[9px] font-bold text-[#8190a5]">Surnom privé (visible uniquement sur cet appareil)<input value={contactNicknames[profileViewUser.id] || ""} onChange={(event)=>setContactNicknames((current)=>({...current,[profileViewUser.id]:event.target.value.slice(0,32)}))} placeholder={`Ajouter un surnom pour ${profileViewUser.name}`} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-3 py-2.5 text-xs text-white outline-none focus:border-[#a78bfa]"/></label>}<div className="mt-4 grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-center"><b className="text-base font-black">{(profileViewUser.postsCount ?? getAccountPosts(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Posts</p></div><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"followers"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followersCount ?? getAccountFollowers(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnés</p></button><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"following"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followingCount ?? getAccountFollowing(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnements</p></button><div className="text-center"><b className="text-base font-black">{getAccountLikes(profileViewUser)}</b><p className="text-[9px] text-[#8b98ab]">J'aime</p></div></div><div className="mt-5"><div className="mb-3 flex items-center justify-between"><h4 className="flex items-center gap-2 text-xs font-black"><Icon name="grid" size={15} className="text-[#cbbaff]"/> Publications</h4><span className="text-[9px] text-[#78869a]">{getAccountPosts(profileViewUser).length} contenu(s)</span></div>{getAccountPosts(profileViewUser).length ? <div className="grid grid-cols-3 gap-1.5">{getAccountPosts(profileViewUser).map((post)=><button key={post.id} onClick={()=>{setProfilePostDetail(post);setModal("profile-post");}} className="group relative aspect-square overflow-hidden rounded-xl bg-[#222934]">{post.image && post.mediaType!=="video" ? <img src={post.image} alt="Publication" className="h-full w-full object-cover transition group-hover:scale-105"/> : post.mediaType==="video" && post.image ? <video src={post.image} className="h-full w-full object-cover" muted playsInline/> : <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#d4d9e3]">{post.text || "Publication"}</div>}{post.mediaType==="video" && <span className="absolute right-2 top-2 text-white"><Icon name="play" size={14}/></span>}<span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/50 py-1.5 text-[9px] font-bold text-white"><Icon name="heart" size={12}/>{formatCount(post.likes||0)}</span></button>)}</div> : <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-xs text-[#8b98ab]">Aucune publication visible pour le moment.</div>}</div><p className="mt-4 text-center text-[8px] leading-4 text-[#66758b]">{profileViewUser.serverBacked ? "Informations publiques chargées depuis SOCIALITY." : "Aperçu local : les informations de ce profil ne sont pas encore reliées à un compte serveur."}</p></div></div></section></div>}
+      {modal === "account-view" && profileViewUser && <div className="fixed inset-0 z-[86] flex items-center justify-center bg-black/75 p-2 backdrop-blur-md sm:p-4" onClick={()=>{profileViewRequestRef.current += 1; setProfileViewLoading(false); setModal("");}}><section onClick={(event)=>event.stopPropagation()} data-profile-layout={profileViewUser.profileCustomization?.layout || "classic"} data-profile-surface={profileViewUser.profileCustomization?.surface || "soft"} style={{"--profile-accent": profileViewUser.profileCustomization?.accent || "#8f8f8f", background: profileViewUser.profileCustomization?.surface === "graphite" ? "#1c2128" : profileViewUser.profileCustomization?.surface === "glass" ? "rgba(17,23,32,.88)" : "#111720"}} className="flex max-h-[94dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border border-white/10 text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#a78bfa]">SOCIALITY · COMPTE</p><h2 className="text-base font-black">Profil de {contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={18}/></button></header><div className="min-h-0 flex-1 overflow-y-auto"><div className="relative h-28 overflow-hidden bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.55),transparent_38%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]">{profileViewUser.id==="me" && profileBanner && <img src={profileBanner} alt="Bannière" className="h-full w-full object-cover"/>}<div className="absolute inset-0 bg-gradient-to-t from-[#111720] to-transparent"/></div><div className="relative px-4 pb-4 sm:px-6"><div className="-mt-10 flex flex-wrap items-end gap-3"><span className="rounded-full border-[4px] border-[#111720]"><Avatar person={profileViewUser} size="h-20 w-20"/></span><div className="min-w-0 flex-1 pb-1"><h3 className="text-lg font-black">{contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h3><p className="text-[11px] text-[#9daabc]">{profileViewUser.handle || "Compte SOCIALITY"}</p>{(contactNicknames[profileViewUser.id] || profileViewUser.nickname) && profileViewUser.id!=="me" && <p className="mt-0.5 text-[9px] text-[#7f8b9e]">Surnom personnel / nom affiché</p>}</div>{profileViewUser.id==="me" ? <button onClick={()=>{setModal("");goTo("Profil");}} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Mon profil</button> : <div className="flex gap-2"><button onClick={()=>toggleAccountFollow(profileViewUser)} className={`rounded-full px-4 py-2 text-[10px] font-extrabold ${isFollowingAccount(profileViewUser)?"border border-white/15 bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(profileViewUser)?"Abonné":"Suivre"}</button><button onClick={()=>startConversation(profileViewUser)} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Message</button></div>}</div>{profileViewUser.profileCustomization?.showBio !== false && <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#c1cad8]">{profileViewUser.bio || "Aucune biographie renseignée."}</p>}{profileViewUser.id!=="me" && <label className="mt-3 block text-[9px] font-bold text-[#8190a5]">Surnom privé (visible uniquement sur cet appareil)<input value={contactNicknames[profileViewUser.id] || ""} onChange={(event)=>setContactNicknames((current)=>({...current,[profileViewUser.id]:event.target.value.slice(0,32)}))} placeholder={`Ajouter un surnom pour ${profileViewUser.name}`} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-3 py-2.5 text-xs text-white outline-none focus:border-[#a78bfa]"/></label>}{profileViewUser.profileCustomization?.showStats !== false && <div className="mt-4 grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-center"><b className="text-base font-black">{(profileViewUser.postsCount ?? getAccountPosts(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Posts</p></div><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"followers"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followersCount ?? getAccountFollowers(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnés</p></button><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"following"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followingCount ?? getAccountFollowing(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnements</p></button><div className="text-center"><b className="text-base font-black">{getAccountLikes(profileViewUser)}</b><p className="text-[9px] text-[#8b98ab]">J'aime</p></div></div>}<div className="mt-5"><div className="mb-3 flex items-center justify-between"><h4 className="flex items-center gap-2 text-xs font-black"><Icon name="grid" size={15} className="text-[#cbbaff]"/> Publications</h4><span className="text-[9px] text-[#78869a]">{getAccountPosts(profileViewUser).length} contenu(s)</span></div>{getAccountPosts(profileViewUser).length ? <div className="grid grid-cols-3 gap-1.5">{getAccountPosts(profileViewUser).map((post)=><button key={post.id} onClick={()=>{setProfilePostDetail(post);setModal("profile-post");}} className="group relative aspect-square overflow-hidden rounded-xl bg-[#222934]">{post.image && post.mediaType!=="video" ? <img src={post.image} alt="Publication" className="h-full w-full object-cover transition group-hover:scale-105"/> : post.mediaType==="video" && post.image ? <video src={post.image} className="h-full w-full object-cover" muted playsInline/> : <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#d4d9e3]">{post.text || "Publication"}</div>}{post.mediaType==="video" && <span className="absolute right-2 top-2 text-white"><Icon name="play" size={14}/></span>}<span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/50 py-1.5 text-[9px] font-bold text-white"><Icon name="heart" size={12}/>{formatCount(post.likes||0)}</span></button>)}</div> : <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-xs text-[#8b98ab]">Aucune publication visible pour le moment.</div>}</div><p className="mt-4 text-center text-[8px] leading-4 text-[#66758b]">{profileViewUser.serverBacked ? "Informations publiques chargées depuis SOCIALITY." : "Aperçu local : les informations de ce profil ne sont pas encore reliées à un compte serveur."}</p></div></div></section></div>}
 
       {modal === "profile-list" && profileListTarget && <div className="fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[420px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">{profileListTarget.type==="followers"?"RÉSEAU":"ABONNEMENTS"}</p><h3 className="mt-1 text-base font-black">{profileListTarget.type==="followers"?"Abonnés":"Abonnements"} · {profileListTarget.person.nickname || profileListTarget.person.name}</h3></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-3">{(profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).length ? (profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).map((person)=><div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-white/[.04]"><button onClick={()=>openAccount(person)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={person} size="h-10 w-10"/><span className="min-w-0"><b className="block truncate text-xs">{contactNicknames[person.id] || person.nickname || person.name}</b><small className="text-[9px] text-[#8f9bad]">{person.handle}</small></span></button>{person.id!=="me" && <button onClick={()=>toggleAccountFollow(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${isFollowingAccount(person)?"bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(person)?"Abonné":"Suivre"}</button>}</div>) : <p className="py-10 text-center text-xs text-[#8c99ac]">Aucun compte à afficher pour le moment.</p>}</div></section></div>}
 
@@ -3865,7 +4065,7 @@ export default function Home() {
           <div className="rounded-2xl border border-[var(--ui-border)] p-3"><b className="text-[11px]">Style des surfaces</b><div className="mt-2 grid grid-cols-3 gap-1.5">{[{id:"soft",label:"Soft"},{id:"glass",label:"Glass"},{id:"graphite",label:"Graphite"}].map(item=><button key={item.id} onClick={()=>setProfileAppearance(current=>({...current,surface:item.id}))} aria-pressed={profileAppearance.surface===item.id} className={`rounded-xl border px-2 py-2.5 text-[9px] font-bold ${profileAppearance.surface===item.id?"border-[var(--profile-accent)] bg-[var(--ui-raised)]":"border-[var(--ui-border)]"}`}>{item.label}</button>)}</div></div></div>
         <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] p-3 text-[10px] font-bold">Accent du profil<input type="color" value={profileAppearance.accent} onChange={(event)=>setProfileAppearance(current=>({...current,accent:event.target.value}))} className="h-9 w-12 cursor-pointer rounded-lg border border-[var(--ui-border)] bg-transparent p-1"/></label>
         <div className="mt-3 grid gap-2 sm:grid-cols-2"><label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] p-3 text-[10px] font-bold">Afficher la biographie<input type="checkbox" checked={profileAppearance.showBio} onChange={(event)=>setProfileAppearance(current=>({...current,showBio:event.target.checked}))}/></label><label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] p-3 text-[10px] font-bold">Afficher les statistiques<input type="checkbox" checked={profileAppearance.showStats} onChange={(event)=>setProfileAppearance(current=>({...current,showStats:event.target.checked}))}/></label></div>
-        <div className="mt-4 flex flex-wrap justify-between gap-2"><button onClick={()=>setProfileAppearance(DEFAULT_PROFILE_APPEARANCE)} className="rounded-full border border-[var(--ui-border)] px-4 py-2.5 text-[10px] font-bold">Réinitialiser</button><button onClick={()=>{setModal("");notify("L’apparence du profil est enregistrée sur cet appareil.");}} className="rounded-full bg-[var(--ui-text)] px-5 py-2.5 text-[10px] font-extrabold text-[var(--ui-page)]">Terminé</button></div>
+        <div className="mt-4 flex flex-wrap justify-between gap-2"><button onClick={()=>setProfileAppearance(DEFAULT_PROFILE_APPEARANCE)} className="rounded-full border border-[var(--ui-border)] px-4 py-2.5 text-[10px] font-bold">Réinitialiser</button><button onClick={saveProfileAppearance} className="rounded-full bg-[var(--ui-text)] px-5 py-2.5 text-[10px] font-extrabold text-[var(--ui-page)]">Publier les modifications</button></div>
       </section></div>}
 
       {modal === "profile" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[440px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><h2 className="font-black">Modifier ton profil</h2><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Nom<input value={profileDraft.name} onChange={(event) => setProfileDraft((current) => ({ ...current, name: event.target.value }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Identifiant<input value={profileDraft.handle} onChange={(event) => setProfileDraft((current) => ({ ...current, handle: event.target.value.startsWith("@") ? event.target.value : `@${event.target.value}` }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Surnom public (facultatif)<input value={profileDraft.nickname || ""} maxLength={32} onChange={(event) => setProfileDraft((current) => ({ ...current, nickname: event.target.value }))} placeholder="Comment veux-tu être appelé ?" className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-4 block text-xs font-bold text-[#c0c7d4]">Bio<textarea value={profileDraft.bio} onChange={(event) => setProfileDraft((current) => ({ ...current, bio: event.target.value }))} className="mt-1.5 min-h-24 w-full resize-none rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><button onClick={saveProfile} disabled={!profileDraft.name.trim() || !profileDraft.handle.trim()} className="w-full rounded-full bg-[#a78bfa] py-3 text-sm font-extrabold text-white disabled:opacity-40">Enregistrer</button></div></div>}

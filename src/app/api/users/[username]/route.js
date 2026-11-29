@@ -13,6 +13,7 @@ function mapPerson(row) {
     avatar: row.avatar_url || "",
     avatarUrl: row.avatar_url || "",
     bio: row.bio || "",
+    profileCustomization: row.profile_customization || { layout: "classic", surface: "soft", accent: "#8f8f8f", showBio: true, showStats: true },
     role: row.role || "user",
     serverBacked: true,
   };
@@ -28,20 +29,40 @@ export async function GET(request, context) {
   try {
     return await db(async (client) => {
       const viewer = await currentUser(request, client).catch(() => null);
-      const accountResult = await client.query(
-        `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.role,
-                (SELECT COUNT(*)::int FROM sociality_posts p
-                  WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
-                (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
-                (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
-                CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
-                  SELECT 1 FROM sociality_follows f WHERE f.follower_id = $2 AND f.following_id = u.id
-                ) END AS following_by_me
-           FROM sociality_users u
-          WHERE LOWER(u.username) = $1 AND u.status = 'active'
-          LIMIT 1`,
-        [username, viewer?.id || null],
-      );
+      let accountResult;
+      try {
+        accountResult = await client.query(
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization, u.role,
+                  (SELECT COUNT(*)::int FROM sociality_posts p
+                    WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
+                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
+                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
+                  CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
+                    SELECT 1 FROM sociality_follows f WHERE f.follower_id = $2 AND f.following_id = u.id
+                  ) END AS following_by_me
+             FROM sociality_users u
+            WHERE LOWER(u.username) = $1 AND u.status = 'active'
+            LIMIT 1`,
+          [username, viewer?.id || null],
+        );
+      } catch (error) {
+        // Preserve public profile availability during a rolling deployment before V27 migration.
+        if (error?.code !== "42703") throw error;
+        accountResult = await client.query(
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization, u.role,
+                  (SELECT COUNT(*)::int FROM sociality_posts p
+                    WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
+                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
+                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
+                  CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
+                    SELECT 1 FROM sociality_follows f WHERE f.follower_id = $2 AND f.following_id = u.id
+                  ) END AS following_by_me
+             FROM sociality_users u
+            WHERE LOWER(u.username) = $1 AND u.status = 'active'
+            LIMIT 1`,
+          [username, viewer?.id || null],
+        );
+      }
       const row = accountResult.rows[0];
       if (!row) return json({ ok: false, error: "Compte introuvable." }, 404);
 
