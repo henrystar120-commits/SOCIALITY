@@ -19,8 +19,10 @@ export async function DELETE(request, context) {
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       await client.query("BEGIN");
       try {
+        await client.query("DELETE FROM sociality_story_responses WHERE story_id=$1", [String(id)]);
+        await client.query("DELETE FROM sociality_story_highlights WHERE story_id=$1 AND owner_id=$2", [String(id), String(user.id)]);
         const deleted = await client.query(
-          `DELETE FROM sociality_stories WHERE id::text = $1 AND author_id::text = $2 RETURNING media_id`,
+          `DELETE FROM sociality_stories WHERE id::text = $1 AND author_id::text = $2 RETURNING media_id, audio_id`,
           [String(id), String(user.id)],
         );
         if (!deleted.rows.length) {
@@ -28,8 +30,10 @@ export async function DELETE(request, context) {
           return json({ ok: false, error: "Story introuvable ou accès refusé." }, 404);
         }
         const mediaId = deleted.rows[0].media_id;
+        const audioId = deleted.rows[0].audio_id;
         await client.query("DELETE FROM sociality_story_views WHERE story_id = $1", [String(id)]);
         if (mediaId) await client.query("DELETE FROM sociality_story_media WHERE id = $1 AND owner_id = $2", [mediaId, String(user.id)]);
+        if (audioId) await client.query("DELETE FROM sociality_story_audio WHERE id = $1 AND owner_id = $2", [audioId, String(user.id)]);
         await client.query("COMMIT");
         return json({ ok: true, deleted: true });
       } catch (error) {

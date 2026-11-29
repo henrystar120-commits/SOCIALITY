@@ -5,7 +5,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request, context) {
   const { mediaId } = await context.params;
-  const archiveMode = new URL(request.url).searchParams.get("archive") === "1";
+  const mediaUrl = new URL(request.url);
+  const archiveMode = mediaUrl.searchParams.get("archive") === "1";
+  const highlightMode = mediaUrl.searchParams.get("highlight") === "1";
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
@@ -16,14 +18,14 @@ export async function GET(request, context) {
            JOIN sociality_stories s ON s.media_id = m.id
            JOIN sociality_users u ON u.id = s.author_id
           WHERE m.id = $1 AND u.status='active'
-            AND (s.expires_at > NOW() OR ($3::boolean=TRUE AND s.author_id::text=$2))
-            AND (s.author_id::text=$2 OR (NOT $3::boolean AND (
-              s.audience='public'
+            AND (s.expires_at > NOW()
+              OR ($3::boolean=TRUE AND s.author_id::text=$2)
+              OR ($4::boolean=TRUE AND EXISTS (SELECT 1 FROM sociality_story_highlights h WHERE h.story_id=s.id::text)))
+            AND (s.author_id::text=$2 OR s.audience='public'
               OR (s.audience='followers' AND $2 <> '' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=s.author_id::text))
-              OR (s.audience='close_friends' AND $2 <> '' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=s.author_id::text AND cf.friend_id::text=$2))
-            )))
+              OR (s.audience='close_friends' AND $2 <> '' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=s.author_id::text AND cf.friend_id::text=$2)))
           LIMIT 1`,
-        [String(mediaId), viewerId, archiveMode],
+        [String(mediaId), viewerId, archiveMode, highlightMode],
       );
       const row = result.rows[0];
       if (!row) return Response.json({ ok: false, error: "Média introuvable." }, { status: 404 });

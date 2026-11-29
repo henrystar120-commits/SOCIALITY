@@ -6,7 +6,9 @@ export const dynamic = "force-dynamic";
 
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"]);
+const ALLOWED_AUDIO = new Set(["audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav"]);
 const AUDIENCES = new Set(["public", "followers", "close_friends"]);
+const INTERACTIVE_TYPES = new Set(["poll", "quiz", "question", "link"]);
 
 function isSameOrigin(request) {
   const origin = request.headers.get("origin");
@@ -24,6 +26,15 @@ function hasValidSignature(type, bytes) {
   return false;
 }
 
+function hasValidAudioSignature(type, bytes) {
+  if (type === "audio/mpeg") return bytes.length >= 3 && (Buffer.from(bytes.slice(0, 3)).toString("ascii") === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0));
+  if (["audio/mp4", "audio/m4a", "audio/x-m4a"].includes(type)) return bytes.length >= 12 && Buffer.from(bytes.slice(4, 8)).toString("ascii") === "ftyp";
+  if (type === "audio/ogg") return bytes.length >= 4 && Buffer.from(bytes.slice(0, 4)).toString("ascii") === "OggS";
+  if (type === "audio/webm") return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  if (type === "audio/wav" || type === "audio/x-wav") return bytes.length >= 12 && Buffer.from(bytes.slice(0, 4)).toString("ascii") === "RIFF" && Buffer.from(bytes.slice(8, 12)).toString("ascii") === "WAVE";
+  return false;
+}
+
 function cleanAppearance(value) {
   const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const hex = (raw, fallback) => /^#[0-9a-f]{6}$/i.test(String(raw || "")) ? String(raw).toLowerCase() : fallback;
@@ -36,6 +47,39 @@ function cleanAppearance(value) {
   };
 }
 
+function cleanInteractive(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const type = String(value.type || "");
+  if (!INTERACTIVE_TYPES.has(type)) return {};
+  const prompt = String(value.prompt || "").trim().slice(0, 110);
+  if (!prompt) return null;
+  if (type === "question") return { type, prompt };
+  if (type === "link") {
+    let parsed;
+    try { parsed = new URL(String(value.url || "").trim()); } catch { return null; }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+    return { type, prompt, url: parsed.toString().slice(0, 500), label: String(value.label || "Ouvrir le lien").trim().slice(0, 36) || "Ouvrir le lien" };
+  }
+  const labels = Array.isArray(value.options) ? value.options : [];
+  const options = labels.slice(0, 4).map((option, index) => ({
+    id: `option-${index + 1}`,
+    label: String(typeof option === "string" ? option : option?.label || "").trim().slice(0, 48),
+  })).filter((option) => option.label);
+  if (options.length < 2) return null;
+  const correct = type === "quiz" ? String(value.correctOptionId || "") : "";
+  if (type === "quiz" && !options.some((option) => option.id === correct)) return null;
+  return { type, prompt, options, ...(type === "quiz" ? { correctOptionId: correct } : {}) };
+}
+
+function publicInteractive(value, isOwner) {
+  if (!value || typeof value !== "object") return {};
+  const clean = { type: value.type, prompt: value.prompt };
+  if (Array.isArray(value.options)) clean.options = value.options;
+  if (value.type === "link") { clean.url = value.url; clean.label = value.label; }
+  if (isOwner && value.type === "quiz") clean.correctOptionId = value.correctOptionId;
+  return clean;
+}
+
 export async function GET(request) {
   const archiveMode = new URL(request.url).searchParams.get("archive") === "1";
   try {
@@ -45,7 +89,7 @@ export async function GET(request) {
       if (archiveMode && !user) return json({ ok: false, error: "Connexion requise pour consulter ton archive." }, 401);
       const result = archiveMode ? await client.query(
         `SELECT s.id, s.author_id, s.content, s.created_at, s.expires_at,
-                s.media_id, s.media_type, s.audience, s.appearance,
+                s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
                 u.username, u.display_name, u.avatar_url,
                 (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text) AS views_count,
                 TRUE AS seen_by_me
@@ -53,30 +97,28 @@ export async function GET(request) {
           WHERE s.author_id::text=$1 AND u.status='active' AND s.expires_at<=NOW() AND s.created_at>NOW()-INTERVAL '30 days'
           ORDER BY s.created_at DESC LIMIT 100`, [viewerId]) : await client.query(
         `SELECT s.id, s.author_id, s.content, s.created_at, s.expires_at,
-                s.media_id, s.media_type, s.audience, s.appearance,
+                s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
                 u.username, u.display_name, u.avatar_url,
                 CASE WHEN s.author_id::text = $1 THEN
                   (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text)
                 ELSE 0 END AS views_count,
                 EXISTS (SELECT 1 FROM sociality_story_views v WHERE v.story_id = s.id::text AND v.viewer_id = $1) AS seen_by_me
-           FROM sociality_stories s
-           JOIN sociality_users u ON u.id = s.author_id
+           FROM sociality_stories s JOIN sociality_users u ON u.id = s.author_id
           WHERE s.expires_at > NOW() AND u.status = 'active'
-            AND (
-              s.audience = 'public'
-              OR s.author_id::text = $1
+            AND (s.audience = 'public' OR s.author_id::text = $1
               OR (s.audience = 'followers' AND $1 <> '' AND EXISTS (
                 SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $1 AND f.following_id::text = s.author_id::text
               ))
               OR (s.audience = 'close_friends' AND $1 <> '' AND EXISTS (
                 SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text = s.author_id::text AND cf.friend_id::text = $1
-              ))
-            )
+              )))
           ORDER BY s.created_at DESC LIMIT 100`, [viewerId]);
       return json({ ok: true, stories: result.rows.map((row) => ({
         ...row,
+        interactive: publicInteractive(row.interactive, String(row.author_id) === viewerId),
         is_archived: archiveMode,
         media_url: row.media_id ? `/api/stories/media/${encodeURIComponent(row.media_id)}${archiveMode ? "?archive=1" : ""}` : "",
+        audio_url: row.audio_id ? `/api/stories/audio/${encodeURIComponent(row.audio_id)}${archiveMode ? "?archive=1" : ""}` : "",
       })) });
     });
   } catch (error) {
@@ -90,9 +132,9 @@ export async function GET(request) {
 export async function POST(request) {
   if (!isSameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
   const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > MAX_MEDIA_BYTES + 96 * 1024) return json({ ok: false, error: "Média trop volumineux. Limite : 4 Mo." }, 413);
+  if (contentLength > (MAX_MEDIA_BYTES * 2) + 180 * 1024) return json({ ok: false, error: "Médias trop volumineux. Limite : 4 Mo chacun." }, 413);
 
-  let content = "", audience = "followers", appearance = cleanAppearance({}), file = null;
+  let content = "", audience = "followers", appearance = cleanAppearance({}), interactive = {}, file = null, audioFile = null;
   try {
     const contentType = request.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
@@ -103,20 +145,28 @@ export async function POST(request) {
       if (typeof rawAppearance === "string") {
         try { appearance = cleanAppearance(JSON.parse(rawAppearance)); } catch { return json({ ok: false, error: "Réglages de story invalides." }, 400); }
       }
+      const rawInteractive = form.get("interactive");
+      if (typeof rawInteractive === "string" && rawInteractive.trim()) {
+        try { interactive = cleanInteractive(JSON.parse(rawInteractive)); } catch { return json({ ok: false, error: "Sticker interactif invalide." }, 400); }
+      }
       const candidate = form.get("media");
       if (candidate && typeof candidate.arrayBuffer === "function" && candidate.size > 0) file = candidate;
+      const audioCandidate = form.get("audio");
+      if (audioCandidate && typeof audioCandidate.arrayBuffer === "function" && audioCandidate.size > 0) audioFile = audioCandidate;
     } else {
       const body = await request.json();
       content = String(body.content || "").trim();
       audience = String(body.audience || "followers");
       appearance = cleanAppearance(body.appearance);
+      interactive = cleanInteractive(body.interactive);
     }
   } catch {
     return json({ ok: false, error: "Données de story invalides." }, 400);
   }
   if (!AUDIENCES.has(audience)) return json({ ok: false, error: "Audience de story invalide." }, 400);
-  if (!content && !file) return json({ ok: false, error: "Ajoute un texte ou un média avant de publier." }, 400);
+  if (!content && !file && !audioFile && (!interactive || !Object.keys(interactive).length)) return json({ ok: false, error: "Ajoute du texte, un média ou un sticker avant de publier." }, 400);
   if (content.length > 500) return json({ ok: false, error: "Le texte de la story est trop long (500 caractères maximum)." }, 400);
+  if (interactive === null) return json({ ok: false, error: "Le sticker doit comporter une question, des choix valides ou un lien HTTPS." }, 400);
 
   let bytes = null;
   if (file) {
@@ -125,6 +175,13 @@ export async function POST(request) {
     bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.byteLength !== file.size || !hasValidSignature(file.type, bytes)) return json({ ok: false, error: "Le fichier ne correspond pas à un média valide." }, 415);
   }
+  let audioBytes = null;
+  if (audioFile) {
+    if (!ALLOWED_AUDIO.has(audioFile.type)) return json({ ok: false, error: "Audio accepté : MP3, M4A, OGG, WebM ou WAV." }, 415);
+    if (audioFile.size < 16 || audioFile.size > MAX_MEDIA_BYTES) return json({ ok: false, error: "Le fichier audio doit faire 4 Mo maximum." }, 413);
+    audioBytes = new Uint8Array(await audioFile.arrayBuffer());
+    if (audioBytes.byteLength !== audioFile.size || !hasValidAudioSignature(audioFile.type, audioBytes)) return json({ ok: false, error: "Le fichier audio ne correspond pas à un format valide." }, 415);
+  }
 
   try {
     return await db(async (client) => {
@@ -132,31 +189,29 @@ export async function POST(request) {
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const storyId = randomUUID();
       const mediaId = file ? randomUUID() : null;
+      const audioId = audioFile ? randomUUID() : null;
       await client.query("BEGIN");
       try {
         if (file) {
-          await client.query(
-            `INSERT INTO sociality_story_media (id, owner_id, mime_type, media_data, size_bytes)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [mediaId, String(user.id), file.type, Buffer.from(bytes), bytes.byteLength],
-          );
+          await client.query(`INSERT INTO sociality_story_media (id, owner_id, mime_type, media_data, size_bytes) VALUES ($1, $2, $3, $4, $5)`,
+            [mediaId, String(user.id), file.type, Buffer.from(bytes), bytes.byteLength]);
         }
         const inserted = await client.query(
-          `INSERT INTO sociality_stories (id, author_id, content, media_id, media_type, audience, appearance)
-           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
-           RETURNING id, author_id, content, created_at, expires_at, media_id, media_type, audience, appearance`,
-          [storyId, user.id, content, mediaId, file ? (file.type.startsWith("video/") ? "video" : "image") : "text", audience, JSON.stringify(appearance)],
+          `INSERT INTO sociality_stories (id, author_id, content, media_id, media_type, audio_id, audience, appearance, interactive)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+           RETURNING id, author_id, content, created_at, expires_at, media_id, media_type, audio_id, audience, appearance, interactive`,
+          [storyId, user.id, content, mediaId, file ? (file.type.startsWith("video/") ? "video" : "image") : "text", audioId, audience, JSON.stringify(appearance), JSON.stringify(interactive || {})],
         );
+        if (audioFile) {
+          await client.query(`INSERT INTO sociality_story_audio (id,story_id,owner_id,mime_type,audio_data,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)`,
+            [audioId, storyId, String(user.id), audioFile.type, Buffer.from(audioBytes), audioBytes.byteLength]);
+        }
         await client.query("COMMIT");
         const row = inserted.rows[0];
         return json({ ok: true, story: {
-          ...row,
-          username: user.username,
-          display_name: user.display_name,
-          avatar_url: user.avatar_url,
-          views_count: 0,
-          seen_by_me: false,
-          media_url: mediaId ? `/api/stories/media/${encodeURIComponent(mediaId)}` : "",
+          ...row, username: user.username, display_name: user.display_name, avatar_url: user.avatar_url,
+          views_count: 0, seen_by_me: false, media_url: mediaId ? `/api/stories/media/${encodeURIComponent(mediaId)}` : "",
+          audio_url: audioId ? `/api/stories/audio/${encodeURIComponent(audioId)}` : "",
         } }, 201);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
