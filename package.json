@@ -8,11 +8,12 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/check-vercel-runtime.mjs",
+    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:vercel": "node scripts/check-vercel-runtime.mjs"
+    "check:vercel": "node scripts/check-vercel-runtime.mjs",
+    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

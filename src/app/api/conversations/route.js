@@ -16,7 +16,7 @@ export async function GET(request) {
                   'username', other_user.username,
                   'displayName', other_user.display_name,
                   'avatarUrl', other_user.avatar_url
-                ))
+                ) ORDER BY other_user.username)
                  FROM sociality_conversation_members member
                  JOIN sociality_users other_user ON other_user.id = member.user_id
                 WHERE member.conversation_id = co.id
@@ -56,43 +56,51 @@ export async function POST(request) {
   } catch {
     return json({ ok: false, error: "Demande de conversation invalide." }, 400);
   }
-  const username = String(body?.username || "").trim().toLowerCase();
-  if (!username) return json({ ok: false, error: "Pseudo requis." }, 400);
+  const username = String(body?.username || "").trim().toLowerCase().replace(/^@/, "");
+  if (!/^[a-z0-9_.]{3,24}$/.test(username)) {
+    return json({ ok: false, error: "Pseudo invalide." }, 400);
+  }
 
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const targetResult = await client.query(
-        "SELECT id FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active'",
+        "SELECT id FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active' LIMIT 1",
         [username],
       );
-      if (!targetResult.rows.length) {
-        return json({ ok: false, error: "Utilisateur introuvable." }, 404);
-      }
+      if (!targetResult.rows.length) return json({ ok: false, error: "Utilisateur introuvable." }, 404);
       const otherUserId = targetResult.rows[0].id;
-      if (otherUserId === user.id) {
+      if (String(otherUserId) === String(user.id)) {
         return json({ ok: false, error: "Conversation impossible." }, 400);
       }
-      const existing = await client.query(
-        `SELECT a.conversation_id AS id
-           FROM sociality_conversation_members a
-           JOIN sociality_conversation_members b
-             ON b.conversation_id = a.conversation_id
-           JOIN sociality_conversations co
-             ON co.id = a.conversation_id
-          WHERE a.user_id = $1
-            AND b.user_id = $2
-            AND co.conversation_type = 'direct'
-          LIMIT 1`,
-        [user.id, otherUserId],
-      );
-      if (existing.rows.length) {
-        return json({ ok: true, conversationId: existing.rows[0].id, existing: true });
-      }
 
+      const pair = [String(user.id), String(otherUserId)].sort();
       await client.query("BEGIN");
       try {
+        // Make direct-conversation creation idempotent across server instances.
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
+          [`sociality:direct-chat:${pair[0]}`, `sociality:direct-chat:${pair[1]}`],
+        );
+        const existing = await client.query(
+          `SELECT a.conversation_id AS id
+             FROM sociality_conversation_members a
+             JOIN sociality_conversation_members b
+               ON b.conversation_id = a.conversation_id
+             JOIN sociality_conversations co
+               ON co.id = a.conversation_id
+            WHERE a.user_id = $1
+              AND b.user_id = $2
+              AND co.conversation_type = 'direct'
+            LIMIT 1`,
+          [user.id, otherUserId],
+        );
+        if (existing.rows.length) {
+          await client.query("COMMIT");
+          return json({ ok: true, conversationId: existing.rows[0].id, existing: true });
+        }
+
         const conversationId = randomUUID();
         await client.query(
           "INSERT INTO sociality_conversations (id, conversation_type) VALUES ($1, 'direct')",

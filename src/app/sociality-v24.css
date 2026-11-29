@@ -1,0 +1,264 @@
+/* SOCIALITY V24 — finition monochrome, ergonomie mobile et surfaces glass.
+   Le fichier ne remplace aucun composant ni aucune fonctionnalité métier. */
+:root {
+  --sociality-ink: #080808;
+  --sociality-ink-2: #111111;
+  --sociality-ink-3: #1b1b1b;
+  --sociality-gray: #777777;
+  --sociality-gray-light: #e8e8e8;
+  --sociality-white: #fafafa;
+}
+
+.sociality-shell[data-sociality-v24="true"] {
+  --sociality-accent: #bdbdbd;
+  --led-color: #bdbdbd;
+  --adaptive-border: rgba(127,127,127,.24);
+  color: var(--adaptive-ink, #fafafa);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+.sociality-shell[data-sociality-v24="true"][data-visual-tone="dark"] {
+  color-scheme: dark;
+  --adaptive-surface: #111111;
+  --adaptive-raised: #1b1b1b;
+  --adaptive-ink: #fafafa;
+  --adaptive-muted: #a3a3a3;
+  --adaptive-border: rgba(255,255,255,.13);
+  background-color: #080808 !important;
+}
+
+.sociality-shell[data-sociality-v24="true"][data-visual-tone="light"] {
+  color-scheme: light;
+  --adaptive-surface: #ffffff;
+  --adaptive-raised: #f5f5f5;
+  --adaptive-ink: #111111;
+  --adaptive-muted: #666666;
+  --adaptive-border: rgba(0,0,0,.13);
+  background-color: #fafafa !important;
+}
+
+.sociality-shell[data-sociality-v24="true"] :is(button, a, input, textarea, select, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.sociality-shell[data-sociality-v24="true"] :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgba(128,128,128,.16) !important;
+}
+
+.sociality-shell[data-sociality-v24="true"] :is(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 12px;
+  font: inherit;
+}
+
+.sociality-shell[data-sociality-v24="true"] :is(img, video, canvas, iframe) {
+  max-width: 100%;
+}
+
+.sociality-shell[data-sociality-v24="true"] main {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sociality-shell[data-sociality-v24="true"] main :is(section, article, aside) {
+  min-width: 0;
+}
+
+.sociality-shell[data-sociality-v24="true"] [role="dialog"] {
+  max-width: min(100%, 760px);
+  overscroll-behavior: contain;
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-search-results {
+  z-index: 75;
+  border: 1px solid var(--adaptive-border);
+  box-shadow: 0 24px 70px rgba(0,0,0,.20);
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 {
+  isolation: isolate;
+  transform: translate3d(-50%,0,0);
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 button {
+  min-width: 0;
+  touch-action: manipulation;
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-create-button {
+  flex: 0 0 auto;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-create-button:active {
+  transform: scale(.96);
+}
+
+.sociality-shell[data-sociality-v24="true"] .algo-face {
+  --algo-face-color: #bdbdbd;
+}
+
+.sociality-shell[data-sociality-v24="true"] .algo-face-cheeks i {
+  background: #a0a0a0;
+  opacity: .3;
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-wallpaper-layer {
+  contain: paint;
+}
+
+.sociality-shell[data-sociality-v24="true"][data-wallpaper-style="design"] .sociality-wallpaper-layer > div:first-child,
+.sociality-shell[data-sociality-v24="true"][data-wallpaper-style="design"] .sociality-wallpaper-layer > svg {
+  filter: grayscale(1);
+}
+
+.sociality-shell[data-sociality-v24="true"] .sociality-crown-watermark {
+  color: currentColor;
+  opacity: .035;
+  pointer-events: none;
+}
+
+.sociality-shell[data-sociality-v24="true"][data-page="Réels"] {
+  background: #000 !important;
+  color: #fff !important;
+  overscroll-behavior: none;
+}
+
+.sociality-shell[data-sociality-v24="true"][data-page="Réels"] .sociality-algo-float {
+  display: none !important;
+}
+
+@media (max-width: 767px) {
+  .sociality-shell[data-sociality-v24="true"] {
+    min-height: 100dvh;
+    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] header {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .sociality-shell[data-sociality-v24="true"] header > div {
+    min-height: 58px;
+    height: auto !important;
+    gap: 8px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  .sociality-shell[data-sociality-v24="true"] main {
+    padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(8px, env(safe-area-inset-right, 0px)) !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] main article {
+    border-radius: 17px !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock.sociality-dock-v17 {
+    left: 50% !important;
+    right: auto !important;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 520px !important;
+    min-height: 62px !important;
+    padding: 4px 5px !important;
+    border-radius: 21px !important;
+    transform: translate3d(-50%,0,0) !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 > div {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) 56px minmax(0,1fr) minmax(0,1fr) !important;
+    gap: 2px !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 button:not(.sociality-create-button) {
+    min-height: 48px !important;
+    padding: 4px 1px !important;
+    border-radius: 15px !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 button:not(.sociality-create-button) span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 8px !important;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 .sociality-create-button {
+    width: 50px !important;
+    height: 50px !important;
+    min-width: 50px !important;
+    margin-top: 0 !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .fixed.inset-0[class*="z-"] {
+    padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
+    padding-right: max(8px, env(safe-area-inset-right, 0px)) !important;
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+    padding-left: max(8px, env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] .fixed.inset-0[class*="z-"] > :is(section, article, div) {
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px) !important;
+    overscroll-behavior: contain;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+    font-size: 16px !important;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] [class*="grid-cols-"] {
+    min-width: 0;
+  }
+
+  .sociality-shell[data-sociality-v24="true"][data-page="Messages"] main > section {
+    min-height: min(72dvh, 720px);
+  }
+
+  .sociality-shell[data-sociality-v24="true"][data-page="Réels"] {
+    min-height: 100dvh !important;
+    height: 100dvh !important;
+    padding: 0 !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .sociality-shell[data-sociality-v24="true"] .sociality-dock-v17 button:not(.sociality-create-button) span:last-child {
+    font-size: 7px !important;
+    letter-spacing: -.01em;
+  }
+
+  .sociality-shell[data-sociality-v24="true"] main {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+}
+
+@media (hover: none) {
+  .sociality-shell[data-sociality-v24="true"] :is(button, a):hover {
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell[data-sociality-v24="true"] *,
+  .sociality-shell[data-sociality-v24="true"] *::before,
+  .sociality-shell[data-sociality-v24="true"] *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -1,0 +1,106 @@
+SOCIALITY — PATCH V24 / FORLAN
+================================
+
+OBJECTIF
+--------
+Consolider l'application Vercel/Neon, supprimer les données de démonstration du flux,
+renforcer quelques écritures concurrentes PostgreSQL, et appliquer une direction
+artistique monochrome avec une adaptation mobile plus propre, sans supprimer les
+modules existants.
+
+CE QUI EST INCLUS
+-----------------
+1. Direction artistique noir/blanc
+   - Noir #080808 / #111111 / #1B1B1B, gris #777777 / #E8E8E8, blanc #FAFAFA.
+   - Contrastes adaptatifs clair/sombre.
+   - Couleurs d'accent historiques neutralisées dans les composants SOCIALITY.
+   - Barre de navigation flottante glass, transparente et responsive.
+   - Contrôles tactiles, focus clavier, safe-area mobile et réduction des animations.
+   - Le lecteur Réels conserve ses superpositions vidéo blanches et n'affiche pas ALGO.
+
+2. Données et flux
+   - Les tableaux initiaux posts/stories restent vides.
+   - Le fil public et les stories sont chargés depuis les API PostgreSQL.
+   - Les anciens snapshots de démo ne sont pas réutilisés dans le flux serveur.
+   - Les comptes réels ne sont pas supprimés à cause d'un nom similaire à un ancien échantillon.
+
+3. Durcissement PostgreSQL
+   - Réactions : transaction + verrou consultatif pour éviter les doubles écritures,
+     correction du delta de compteur et regroupement des anciennes réactions doublonnées.
+   - Abonnements : opération idempotente sans CREATE INDEX à chaque requête.
+   - Conversations directes : verrou de paire dans une transaction pour éviter les
+     conversations dupliquées lors de requêtes simultanées.
+   - Profils : compteurs d'abonnés/abonnements distincts et listes non doublonnées.
+   - Publications : compteur de réactions calculé par utilisateur distinct.
+   - Contrôle des commentaires publics conservé.
+
+4. Contrôles pré-build
+   - Vérification des routes API Node.js pour Vercel.
+   - Vérification des imports Cloudflare incompatibles dans les points d'entrée actifs.
+   - Vérification de l'absence de données seedées dans le flux.
+   - Vérification de la déconnexion, des permissions de messagerie et de l'absence de DDL
+     exécuté à chaud dans les routes d'engagement.
+
+INSTALLATION GITHUB
+-------------------
+1. Extraire l'archive.
+2. Ouvrir le dépôt SOCIALITY, branche main.
+3. Add file → Upload files.
+4. Déposer tous les fichiers extraits en conservant les dossiers.
+5. Commit changes.
+
+AUCUNE ACTION NE DOIT ÊTRE FAITE SUR NEON :
+- pas de suppression de table ;
+- pas de réinitialisation de compte ;
+- pas de migration SQL incluse ;
+- DATABASE_URL doit rester configurée dans Vercel.
+
+ÉTAT DES FONCTIONNALITÉS — TRANSPARENCE
+--------------------------------------
+Les fonctions déjà connectées à Neon dans cette version :
+- inscription et connexion par pseudo/e-mail facultatif + mot de passe ;
+- sessions serveur et déconnexion ;
+- fil des publications textuelles publiques ;
+- modification/suppression de ses publications ;
+- commentaires ;
+- réactions ;
+- abonnements ;
+- profils publics et recherche de membres ;
+- stories textuelles avec expiration gérée côté serveur ;
+- conversations directes et messages textuels avec contrôle d'appartenance.
+
+Fonctions qui ne sont PAS encore entièrement partagées entre utilisateurs dans cette version :
+- stockage/téléversement commun des photos et vidéos ;
+- Reels vidéo publiés côté serveur ;
+- pièces jointes de messagerie ;
+- avatar et bannière synchronisés ;
+- notifications persistantes ;
+- favoris/enregistrés synchronisés ;
+- groupes, communautés, événements, appels temps réel ;
+- signalements et sondages persistés.
+
+Les brouillons, certaines préférences et certains outils de personnalisation restent locaux.
+Ils ne sont pas présentés comme des données partagées serveur. Le stockage multimédia
+nécessite encore un fournisseur d'objets configuré séparément ; aucun fournisseur ni
+secret n'a été inventé dans ce patch.
+
+TESTS EFFECTUÉS DANS L'ENVIRONNEMENT DE PRÉPARATION
+--------------------------------------------------
+- scripts/check-vercel-runtime.mjs : OK (18 routes API en Node.js, aucun import Cloudflare
+  dans les points d'entrée serveur contrôlés).
+- scripts/check-sociality-integrity.mjs : OK.
+- Analyse syntaxique JavaScript/JSX : 26 fichiers, 0 erreur de parsing.
+- Analyse CSS PostCSS : globals.css, sociality-v23.css, sociality-v24.css et auth.css, OK.
+- JSON : package.json, package-lock.json, vercel.json, capacitor.config.json et jsconfig.json, OK.
+- Recherche de DDL destructif / DDL à chaud dans les handlers actifs : aucun trouvé.
+
+LIMITES DE VALIDATION
+---------------------
+La compilation Next.js complète n'a pas été exécutée : l'installation npm ci a dépassé
+le délai disponible dans l'environnement de préparation. Aucun test direct sur la base
+Neon ni déploiement Vercel n'a été effectué depuis cet environnement.
+Les avertissements npm "cache-dir" et ESLint déprécié ne sont pas des erreurs de syntaxe ;
+ils ne sont pas présentés comme corrigés par ce patch.
+
+Ne désactiver l'ancien Worker Cloudflare qu'après validation de l'application Vercel,
+de l'authentification et des API sur le domaine de production.

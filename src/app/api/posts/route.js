@@ -4,14 +4,22 @@ import { db, json, currentUser } from "../../../lib/server/sociality.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
   try {
     return await db(async (client) => {
+      const viewer = await currentUser(request, client).catch(() => null);
       const result = await client.query(
         `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
                 u.username, u.display_name, u.avatar_url,
-                (SELECT COUNT(*) FROM sociality_reactions x WHERE x.post_id = p.id)::int AS reactions_count,
-                (SELECT COUNT(*) FROM sociality_comments x WHERE x.post_id = p.id)::int AS comments_count
+                (SELECT COUNT(DISTINCT x.user_id) FROM sociality_reactions x WHERE x.post_id = p.id)::int AS reactions_count,
+                (SELECT COUNT(*) FROM sociality_comments x WHERE x.post_id = p.id)::int AS comments_count,
+                (SELECT mine.reaction FROM sociality_reactions mine
+                  WHERE mine.post_id = p.id AND mine.user_id = $1
+                  ORDER BY mine.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
+                CASE WHEN $1 IS NULL THEN FALSE ELSE EXISTS (
+                  SELECT 1 FROM sociality_reactions mine
+                   WHERE mine.post_id = p.id AND mine.user_id = $1
+                ) END AS liked_by_me
            FROM sociality_posts p
            JOIN sociality_users u ON u.id = p.author_id
           WHERE p.status = 'published'
@@ -19,6 +27,7 @@ export async function GET() {
             AND u.status = 'active'
           ORDER BY p.created_at DESC
           LIMIT 50`,
+        [viewer?.id || null],
       );
       return json({ ok: true, posts: result.rows });
     });

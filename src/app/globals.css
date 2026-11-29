@@ -1,10 +1,13 @@
 @import "tailwindcss";
 @import "./sociality-redesign.css";
+@import "./sociality-v22.css";
+@import "./sociality-v23.css";
+@import "./sociality-v24.css";
 
 :root {
-  --background: #090909;
-  --foreground: #f5f5f5;
-  --accent: #a78bfa;
+  --background: #080808;
+  --foreground: #fafafa;
+  --accent: #bdbdbd;
   --gold: #d4af37;
 }
 

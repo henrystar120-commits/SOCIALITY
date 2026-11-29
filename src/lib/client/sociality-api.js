@@ -1,0 +1,151 @@
+const DEFAULT_HEADERS = { Accept: "application/json" };
+
+export async function socialityRequest(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  for (const [key, value] of Object.entries(DEFAULT_HEADERS)) {
+    if (!headers.has(key)) headers.set(key, value);
+  }
+  let body = options.body;
+  if (body !== undefined && !(body instanceof FormData) && typeof body !== "string") {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(body);
+  }
+  const response = await fetch(path, {
+    ...options,
+    body,
+    headers,
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "follow",
+  });
+  const contentType = response.headers.get("content-type") || "";
+  const payload = contentType.includes("application/json")
+    ? await response.json().catch(() => ({}))
+    : { error: await response.text().catch(() => "Réponse serveur illisible.") };
+  if (!response.ok || payload?.ok === false) {
+    const error = new Error(payload?.error || `La requête a échoué (${response.status}).`);
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
+  return payload;
+}
+
+export function mapServerUser(user) {
+  if (!user) return null;
+  return {
+    id: String(user.id),
+    name: user.displayName || user.display_name || user.username || "Membre SOCIALITY",
+    nickname: "",
+    handle: user.username ? `@${String(user.username).replace(/^@/, "")}` : "",
+    username: user.username || "",
+    email: user.email || "",
+    avatar: user.avatarUrl || user.avatar_url || "",
+    bio: user.bio || "",
+    role: user.role || "user",
+    status: user.status || "active",
+    createdAt: user.createdAt || user.created_at || null,
+  };
+}
+
+function relativeTime(value) {
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  const delta = Math.max(0, Date.now() - date.getTime());
+  const minutes = Math.floor(delta / 60000);
+  if (minutes < 1) return "À l'instant";
+  if (minutes < 60) return `Il y a ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Il y a ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `Il y a ${days} j`;
+  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(date);
+}
+
+export function mapServerPost(row, currentUserId) {
+  const createdAt = row.created_at || row.createdAt || new Date().toISOString();
+  const authorId = String(row.author_id || row.authorId || "");
+  const username = row.username || row.author_username || "membre";
+  const name = row.display_name || row.displayName || username;
+  const content = String(row.content || "");
+  return {
+    id: String(row.id),
+    author: { id: authorId, username: String(username).replace(/^@/, ""), name, handle: `@${String(username).replace(/^@/, "")}`, avatar: row.avatar_url || row.avatarUrl || "" },
+    authorId,
+    text: content,
+    title: content.slice(0, 80) || "Publication",
+    category: "Tout",
+    time: relativeTime(createdAt),
+    createdAt: new Date(createdAt).getTime(),
+    likes: Number(row.reactions_count || row.likes || 0),
+    likedByMe: row.liked_by_me === true || row.likedByMe === true || Boolean(row.my_reaction),
+    myReaction: row.my_reaction || row.myReaction || null,
+    comments: Number(row.comments_count || row.comments || 0),
+    own: Boolean(currentUserId && authorId === String(currentUserId)),
+    audience: row.visibility || "Public",
+    mediaType: "text",
+    image: "",
+    mediaItems: [],
+    tags: [],
+    serverBacked: true,
+  };
+}
+
+export function mapServerStory(row) {
+  const createdAt = row.created_at || row.createdAt || new Date().toISOString();
+  const username = row.username || "membre";
+  const name = row.display_name || row.displayName || username;
+  return {
+    id: String(row.id),
+    personId: String(row.author_id || row.authorId || ""),
+    authorId: String(row.author_id || row.authorId || ""),
+    name,
+    displayName: name,
+    handle: `@${String(username).replace(/^@/, "")}`,
+    avatar: row.avatar_url || row.avatarUrl || "",
+    text: String(row.content || ""),
+    media: "",
+    mediaType: "text",
+    createdAt: new Date(createdAt).getTime(),
+    time: relativeTime(createdAt),
+    seen: false,
+    viewers: [],
+    serverBacked: true,
+  };
+}
+
+export function mapServerConversation(row) {
+  const person = Array.isArray(row.participants) ? row.participants[0] : null;
+  const last = row.last_message || row.lastMessage || null;
+  return {
+    id: String(row.id),
+    conversationId: String(row.id),
+    userId: person?.id ? String(person.id) : "",
+    username: person?.username || "",
+    name: person?.displayName || person?.username || "Conversation",
+    handle: person?.username ? `@${person.username}` : "",
+    avatar: person?.avatarUrl || "",
+    group: row.conversation_type === "group",
+    online: false,
+    lastMessage: last?.content || "",
+    lastMessageAt: last?.createdAt || null,
+    serverBacked: true,
+  };
+}
+
+export function mapServerMessage(row, currentUserId) {
+  const createdAt = row.created_at || row.createdAt || new Date().toISOString();
+  const senderId = String(row.sender_id || row.senderId || "");
+  return {
+    id: String(row.id),
+    from: senderId === String(currentUserId) ? "me" : "them",
+    senderId,
+    text: String(row.content || ""),
+    time: new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date(createdAt)),
+    sentAt: new Date(createdAt).getTime(),
+    status: "sent",
+    read: false,
+    attachment: null,
+    serverBacked: true,
+  };
+}

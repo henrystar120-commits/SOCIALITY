@@ -1,34 +1,100 @@
-import {db,json,currentUser} from "../../../../../lib/server/sociality.js";
+import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
+
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function POST(request,context) {
+const ALLOWED_REACTIONS = new Set(["like", "love", "haha", "wow", "sad", "angry"]);
+
+export async function POST(request, context) {
+  const { id } = await context.params;
+  if (!id || String(id).length > 128) {
+    return json({ ok: false, error: "Publication invalide." }, 400);
+  }
+
+  let body;
   try {
-    const {id}=await context.params;
-    const b=await request.json();
-    const reaction=String(b.reaction||"like");
-    if(!["like","love","haha","wow","sad","angry"].includes(reaction))
-      return json({ok:false,error:"Réaction invalide."},400);
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "Réaction invalide." }, 400);
+  }
+  const reaction = String(body?.reaction || "like");
+  if (!ALLOWED_REACTIONS.has(reaction)) {
+    return json({ ok: false, error: "Réaction invalide." }, 400);
+  }
 
-    return await db(async c=>{
-      const u=await currentUser(request,c);
-      if(!u) return json({ok:false,error:"Connexion requise."},401);
-      const p=await c.query("SELECT id FROM sociality_posts WHERE id=$1 AND status='published'",[id]);
-      if(!p.rows.length) return json({ok:false,error:"Publication introuvable."},404);
+  try {
+    return await db(async (client) => {
+      const user = await currentUser(request, client);
+      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
-      await c.query(`CREATE UNIQUE INDEX IF NOT EXISTS sociality_reactions_post_user_uq
-        ON sociality_reactions(post_id,user_id)`);
-
-      const old=await c.query("SELECT reaction FROM sociality_reactions WHERE post_id=$1 AND user_id=$2",[id,u.id]);
-      if(old.rows[0]?.reaction===reaction) {
-        await c.query("DELETE FROM sociality_reactions WHERE post_id=$1 AND user_id=$2",[id,u.id]);
-        return json({ok:true,active:false});
+      const post = await client.query(
+        `SELECT id FROM sociality_posts
+          WHERE id = $1 AND status = 'published' AND visibility = 'public'
+          LIMIT 1`,
+        [id],
+      );
+      if (!post.rows.length) {
+        return json({ ok: false, error: "Publication introuvable." }, 404);
       }
-      await c.query(
-        `INSERT INTO sociality_reactions(post_id,user_id,reaction)
-         VALUES($1,$2,$3) ON CONFLICT(post_id,user_id)
-         DO UPDATE SET reaction=EXCLUDED.reaction,created_at=NOW()`,
-        [id,u.id,reaction]);
-      return json({ok:true,active:true,reaction});
+
+      // Serialize one user's reaction on one post. This avoids request-time DDL
+      // and remains safe across separate Vercel instances.
+      await client.query("BEGIN");
+      try {
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
+          [`sociality:reaction:${id}`, `sociality:user:${user.id}`],
+        );
+        const existing = await client.query(
+          `SELECT reaction FROM sociality_reactions
+            WHERE post_id = $1 AND user_id = $2
+            ORDER BY created_at DESC NULLS LAST`,
+          [id, user.id],
+        );
+        const allSame = existing.rows.length > 0 && existing.rows.every((row) => row.reaction === reaction);
+
+        if (existing.rows.length) {
+          // Collapse any legacy duplicate rows while applying the requested
+          // state. Count delta also repairs the visible count when duplicates existed.
+          await client.query(
+            "DELETE FROM sociality_reactions WHERE post_id = $1 AND user_id = $2",
+            [id, user.id],
+          );
+        }
+
+        if (allSame) {
+          await client.query("COMMIT");
+          return json({
+            ok: true,
+            active: false,
+            reaction: null,
+            countDelta: -existing.rows.length,
+            countChanged: true,
+          });
+        }
+
+        await client.query(
+          `INSERT INTO sociality_reactions (post_id, user_id, reaction)
+           VALUES ($1, $2, $3)`,
+          [id, user.id, reaction],
+        );
+        await client.query("COMMIT");
+        return json({
+          ok: true,
+          active: true,
+          reaction,
+          countDelta: 1 - existing.rows.length,
+          countChanged: existing.rows.length !== 1,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
     });
-  } catch(e) { return json({ok:false,error:"Réaction impossible."},503); }
+  } catch (error) {
+    console.error("SOCIALITY_REACTION_FAILED", {
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+    });
+    return json({ ok: false, error: "Réaction impossible." }, 503);
+  }
 }
