@@ -19,12 +19,13 @@ export async function GET(request, context) {
         [mediaId],
       );
       const row = result.rows[0];
-      if (!row || !Buffer.isBuffer(row.media_data) || row.media_data.byteLength !== Number(row.size_bytes)) {
+      if (!row || !(row.media_data instanceof Uint8Array) || row.media_data.byteLength !== Number(row.size_bytes)) {
         return json({ ok: false, error: "Média introuvable." }, 404);
       }
       const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
       if (!allowed.has(row.mime_type)) return json({ ok: false, error: "Type de média invalide." }, 415);
-      return new Response(row.media_data, {
+      const payload = new Uint8Array(row.media_data);
+      return new Response(payload, {
         status: 200,
         headers: {
           "Content-Type": row.mime_type,

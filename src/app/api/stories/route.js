@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
-const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"]);
+const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
 const ALLOWED_AUDIO = new Set(["audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav"]);
 const AUDIENCES = new Set(["public", "followers", "close_friends"]);
 const INTERACTIVE_TYPES = new Set(["poll", "quiz", "question", "link"]);
@@ -17,13 +17,15 @@ function isSameOrigin(request) {
   catch { return false; }
 }
 
-function hasValidSignature(type, bytes) {
-  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (type === "image/png") return bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((v,i) => bytes[i] === v);
-  if (type === "image/webp") return bytes.length >= 12 && Buffer.from(bytes.slice(0,4)).toString("ascii") === "RIFF" && Buffer.from(bytes.slice(8,12)).toString("ascii") === "WEBP";
-  if (type === "video/mp4") return bytes.length >= 12 && Buffer.from(bytes.slice(4,8)).toString("ascii") === "ftyp";
-  if (type === "video/webm") return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
-  return false;
+function detectStoryMediaType(declaredType, filename, bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((v,i) => bytes[i] === v)) return "image/png";
+  if (bytes.length >= 12 && Buffer.from(bytes.slice(0,4)).toString("ascii") === "RIFF" && Buffer.from(bytes.slice(8,12)).toString("ascii") === "WEBP") return "image/webp";
+  if (bytes.length >= 12 && Buffer.from(bytes.slice(4,8)).toString("ascii") === "ftyp") {
+    return /\.mov$/i.test(String(filename || "")) || declaredType === "video/quicktime" ? "video/quicktime" : "video/mp4";
+  }
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return "video/webm";
+  return "";
 }
 
 function hasValidAudioSignature(type, bytes) {
@@ -169,11 +171,13 @@ export async function POST(request) {
   if (interactive === null) return json({ ok: false, error: "Le sticker doit comporter une question, des choix valides ou un lien HTTPS." }, 400);
 
   let bytes = null;
+  let mediaMimeType = "";
   if (file) {
-    if (!ALLOWED_MEDIA.has(file.type)) return json({ ok: false, error: "Formats acceptés : JPG, PNG, WebP, MP4 et WebM." }, 415);
     if (file.size < 16 || file.size > MAX_MEDIA_BYTES) return json({ ok: false, error: "Le média de story doit faire 4 Mo maximum." }, 413);
-    bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.byteLength !== file.size || !hasValidSignature(file.type, bytes)) return json({ ok: false, error: "Le fichier ne correspond pas à un média valide." }, 415);
+    try { bytes = new Uint8Array(await file.arrayBuffer()); }
+    catch { return json({ ok: false, error: "Lecture du média impossible. Réimporte le fichier." }, 400); }
+    mediaMimeType = detectStoryMediaType(file.type, file.name, bytes);
+    if (bytes.byteLength !== file.size || !ALLOWED_MEDIA.has(mediaMimeType)) return json({ ok: false, error: "Le fichier ne correspond pas à un JPG, PNG, WebP, MP4, MOV ou WebM valide." }, 415);
   }
   let audioBytes = null;
   if (audioFile) {
@@ -194,13 +198,13 @@ export async function POST(request) {
       try {
         if (file) {
           await client.query(`INSERT INTO sociality_story_media (id, owner_id, mime_type, media_data, size_bytes) VALUES ($1, $2, $3, $4, $5)`,
-            [mediaId, String(user.id), file.type, Buffer.from(bytes), bytes.byteLength]);
+            [mediaId, String(user.id), mediaMimeType, Buffer.from(bytes), bytes.byteLength]);
         }
         const inserted = await client.query(
           `INSERT INTO sociality_stories (id, author_id, content, media_id, media_type, audio_id, audience, appearance, interactive)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
            RETURNING id, author_id, content, created_at, expires_at, media_id, media_type, audio_id, audience, appearance, interactive`,
-          [storyId, user.id, content, mediaId, file ? (file.type.startsWith("video/") ? "video" : "image") : "text", audioId, audience, JSON.stringify(appearance), JSON.stringify(interactive || {})],
+          [storyId, user.id, content, mediaId, file ? (mediaMimeType.startsWith("video/") ? "video" : "image") : "text", audioId, audience, JSON.stringify(appearance), JSON.stringify(interactive || {})],
         );
         if (audioFile) {
           await client.query(`INSERT INTO sociality_story_audio (id,story_id,owner_id,mime_type,audio_data,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -219,9 +223,15 @@ export async function POST(request) {
       }
     });
   } catch (error) {
-    console.error("SOCIALITY_STORIES_POST_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42703" || error?.code === "42P01"
-      ? "La migration SOCIALITY Phase 3 doit être appliquée dans Neon."
-      : "Publication de la story impossible." }, 503);
+    const code = error?.code || "UNKNOWN";
+    console.error("SOCIALITY_STORIES_POST_FAILED", { code });
+    if (code === "42703" || code === "42P01") {
+      return json({ ok: false, error: "Le schéma Stories est incomplet dans Neon. Exécute migrations/20261129_sociality_phase4_media_repair_v34.sql, puis réessaie." }, 503);
+    }
+    if (code === "23514" || code === "22001" || code === "22003") {
+      return json({ ok: false, error: "Le média ou ses données dépassent une limite de la base. Réessaie avec un fichier plus léger." }, 413);
+    }
+    if (code === "23503") return json({ ok: false, error: "La story référence un compte ou un média manquant. Actualise ta session puis réessaie." }, 409);
+    return json({ ok: false, error: "La base SOCIALITY n'a pas confirmé la publication. Vérifie le diagnostic /api/health/social-features et réessaie." }, 503);
   }
 }
