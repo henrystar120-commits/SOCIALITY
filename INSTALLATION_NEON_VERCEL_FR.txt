@@ -1,0 +1,43 @@
+SOCIALITY — CORRECTIF DU PREBUILD VERCEL + CONNEXION NEON
+
+CAUSE EXACTE DU DERNIER ÉCHEC
+Le script prebuild scripts/check-vercel-runtime.mjs arrête la compilation avant `next build` parce que next.config.mjs n'externalise pas le pilote PostgreSQL `pg`.
+
+CORRECTIF
+Le fichier next.config.mjs fourni ajoute :
+  serverExternalPackages: ['pg']
+Il conserve la configuration Turbopack et les paramètres Next.js déjà présents dans le hotfix précédent. Il ne désactive aucun contrôle du prebuild.
+
+INSTALLATION GITHUB
+1. Décompresser le ZIP.
+2. Déposer next.config.mjs à la racine du dépôt SOCIALITY, au même niveau que package.json.
+3. Remplacer le fichier existant (ne pas créer un second next.config.mjs).
+4. Commit changes et laisser Vercel reconstruire.
+
+CONNEXION NEON SUR VERCEL
+Le helper src/lib/server/sociality.js livré dans le hotfix Vercel précédent utilise le pilote Node.js `pg` et lit les variables serveur suivantes, dans cet ordre :
+- DATABASE_URL (recommandée)
+- NEON_DATABASE_URL
+- POSTGRES_URL
+- POSTGRES_URL_NON_POOLING
+- DATABASE_URL_UNPOOLED
+- HYPERDRIVE_CONNECTION_STRING
+
+Dans Vercel > Project > Settings > Environment Variables, ajoute DATABASE_URL avec la chaîne de connexion PostgreSQL de la base Neon réellement utilisée par SOCIALITY. Applique-la aux environnements nécessaires (Production, Preview et/ou Development), puis redéploie.
+
+La chaîne de connexion est un secret : ne la mets jamais dans GitHub, dans le ZIP, dans le code client ou dans un message public. Ne la communique pas dans le chat.
+
+STOCKAGE R2 SUR VERCEL
+Le helper sociality-media.js du hotfix précédent utilise les variables serveur :
+- R2_ACCOUNT_ID
+- R2_ACCESS_KEY_ID
+- R2_SECRET_ACCESS_KEY
+- R2_BUCKET_NAME
+Option facultative : R2_ENDPOINT. Le bucket attendu dans la configuration précédente est `sociality-media`.
+
+IMPORTANT — LIMITES DE CE CORRECTIF
+- Ce ZIP corrige uniquement la condition de prébuild explicitement signalée dans les logs : externalisation de `pg`.
+- Il ne peut pas créer ou relier à distance le projet Neon, ni définir les variables dans le compte Vercel.
+- Il n'exécute aucune migration SQL et ne modifie aucune donnée Neon.
+- Le prochain déploiement doit passer ce contrôle et révélera éventuellement l'étape suivante du pipeline. La connexion réelle sera confirmée par GET /api/health et le diagnostic médias après déploiement.
+- Ne désactive pas scripts/check-vercel-runtime.mjs ni scripts/check-sociality-integrity.mjs pour faire passer artificiellement le build.
