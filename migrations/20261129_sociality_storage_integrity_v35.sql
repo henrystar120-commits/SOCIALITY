@@ -200,6 +200,209 @@ BEGIN
   END IF;
 END $$;
 
+-- V35 MEDIA STORAGE COMPLETION — R2 stores binary objects; Neon stores metadata only.
+-- Existing BYTEA values are retained as legacy rows and remain readable during migration.
+ALTER TABLE sociality_user_media
+  ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'legacy_bytea',
+  ADD COLUMN IF NOT EXISTS storage_key TEXT,
+  ADD COLUMN IF NOT EXISTS etag TEXT;
+ALTER TABLE sociality_user_media ALTER COLUMN media_data DROP NOT NULL;
+
+ALTER TABLE sociality_profile_media
+  ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'legacy_bytea',
+  ADD COLUMN IF NOT EXISTS storage_key TEXT,
+  ADD COLUMN IF NOT EXISTS etag TEXT;
+ALTER TABLE sociality_profile_media ALTER COLUMN media_data DROP NOT NULL;
+
+ALTER TABLE sociality_story_media
+  ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'legacy_bytea',
+  ADD COLUMN IF NOT EXISTS storage_key TEXT,
+  ADD COLUMN IF NOT EXISTS etag TEXT;
+ALTER TABLE sociality_story_media ALTER COLUMN media_data DROP NOT NULL;
+
+ALTER TABLE sociality_story_audio
+  ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'legacy_bytea',
+  ADD COLUMN IF NOT EXISTS storage_key TEXT,
+  ADD COLUMN IF NOT EXISTS etag TEXT;
+ALTER TABLE sociality_story_audio ALTER COLUMN audio_data DROP NOT NULL;
+
+-- Widen only the old Story size caps. Keep the byte-length consistency checks intact.
+DO $$
+DECLARE c RECORD;
+BEGIN
+  FOR c IN
+    SELECT conname, conrelid::regclass AS relname
+      FROM pg_constraint
+     WHERE conrelid = 'sociality_story_media'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%size_bytes%4194304%'
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.relname, c.conname);
+  END LOOP;
+  FOR c IN
+    SELECT conname, conrelid::regclass AS relname
+      FROM pg_constraint
+     WHERE conrelid = 'sociality_story_audio'::regclass
+       AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%size_bytes%4194304%'
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.relname, c.conname);
+  END LOOP;
+END $$;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_story_media_size_r2_chk') THEN
+    ALTER TABLE sociality_story_media ADD CONSTRAINT sociality_story_media_size_r2_chk
+      CHECK (size_bytes BETWEEN 16 AND 52428800) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_story_audio_size_r2_chk') THEN
+    ALTER TABLE sociality_story_audio ADD CONSTRAINT sociality_story_audio_size_r2_chk
+      CHECK (size_bytes BETWEEN 16 AND 15728640) NOT VALID;
+  END IF;
+END $$;
+
+-- Post metadata is additive. Existing text-only posts are preserved and get empty metadata.
+DO $$
+BEGIN
+  IF to_regclass('sociality_posts') IS NOT NULL THEN
+    ALTER TABLE sociality_posts
+      ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Tout',
+      ADD COLUMN IF NOT EXISTS hashtags JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS mentions JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ADD COLUMN IF NOT EXISTS location TEXT;
+  END IF;
+END $$;
+
+-- Post media never stores file bytes in Neon. Each object is written to private R2.
+CREATE TABLE IF NOT EXISTS sociality_post_media (
+  id TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  media_type TEXT NOT NULL CHECK (media_type IN ('image', 'video')),
+  mime_type TEXT NOT NULL,
+  file_name TEXT NOT NULL DEFAULT 'media',
+  storage_provider TEXT NOT NULL DEFAULT 'r2' CHECK (storage_provider IN ('r2', 'legacy_bytea')),
+  storage_key TEXT NOT NULL,
+  etag TEXT,
+  size_bytes BIGINT NOT NULL CHECK (size_bytes BETWEEN 16 AND 104857600),
+  position SMALLINT NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 5),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT sociality_post_media_storage_key_uq UNIQUE (storage_key)
+);
+CREATE INDEX IF NOT EXISTS sociality_post_media_post_position_idx
+  ON sociality_post_media (post_id, position, created_at);
+CREATE INDEX IF NOT EXISTS sociality_post_media_owner_created_idx
+  ON sociality_post_media (owner_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS sociality_profile_media_storage_key_idx
+  ON sociality_profile_media (storage_key) WHERE storage_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS sociality_story_media_storage_key_idx
+  ON sociality_story_media (storage_key) WHERE storage_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS sociality_story_audio_storage_key_idx
+  ON sociality_story_audio (storage_key) WHERE storage_key IS NOT NULL;
+
+-- Add foreign keys only when the source/target column types match exactly.
+-- NOT VALID preserves historical rows while enforcing new writes. Metadata rows with R2
+-- objects RESTRICT owner deletion until a server-side cleanup deletes the object first;
+-- this prevents account deletion from silently orphaning binary files.
+DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN
+    SELECT * FROM (VALUES
+      ('sociality_user_media','owner_id','sociality_users','id','sociality_user_media_owner_fk','RESTRICT'),
+      ('sociality_profile_media','owner_id','sociality_users','id','sociality_profile_media_owner_fk','RESTRICT'),
+      ('sociality_story_media','owner_id','sociality_users','id','sociality_story_media_owner_fk','RESTRICT'),
+      ('sociality_story_audio','owner_id','sociality_users','id','sociality_story_audio_owner_fk','RESTRICT'),
+      ('sociality_story_audio','story_id','sociality_stories','id','sociality_story_audio_story_fk','CASCADE'),
+      ('sociality_stories','author_id','sociality_users','id','sociality_stories_author_fk','CASCADE'),
+      ('sociality_stories','media_id','sociality_story_media','id','sociality_stories_media_fk','SET NULL'),
+      ('sociality_story_views','story_id','sociality_stories','id','sociality_story_views_story_fk','CASCADE'),
+      ('sociality_story_views','viewer_id','sociality_users','id','sociality_story_views_viewer_fk','CASCADE'),
+      ('sociality_story_responses','story_id','sociality_stories','id','sociality_story_responses_story_fk','CASCADE'),
+      ('sociality_story_responses','user_id','sociality_users','id','sociality_story_responses_user_fk','CASCADE'),
+      ('sociality_story_highlights','owner_id','sociality_users','id','sociality_story_highlights_owner_fk','CASCADE'),
+      ('sociality_story_highlights','story_id','sociality_stories','id','sociality_story_highlights_story_fk','CASCADE'),
+      ('sociality_close_friends','owner_id','sociality_users','id','sociality_close_friends_owner_fk','CASCADE'),
+      ('sociality_close_friends','friend_id','sociality_users','id','sociality_close_friends_friend_fk','CASCADE'),
+      ('sociality_discover_hidden_posts','user_id','sociality_users','id','sociality_discover_hidden_user_fk','CASCADE'),
+      ('sociality_discover_hidden_posts','post_id','sociality_posts','id','sociality_discover_hidden_post_fk','CASCADE'),
+      ('sociality_post_media','owner_id','sociality_users','id','sociality_post_media_owner_fk','RESTRICT'),
+      ('sociality_post_media','post_id','sociality_posts','id','sociality_post_media_post_fk','CASCADE')
+    ) AS x(child_table,child_column,parent_table,parent_column,constraint_name,delete_action)
+  LOOP
+    IF to_regclass(r.child_table) IS NOT NULL AND to_regclass(r.parent_table) IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM pg_attribute ca JOIN pg_attribute pa
+           ON pa.attrelid=to_regclass(r.parent_table) AND pa.attname=r.parent_column AND pa.attnum>0 AND NOT pa.attisdropped
+          WHERE ca.attrelid=to_regclass(r.child_table) AND ca.attname=r.child_column AND ca.attnum>0 AND NOT ca.attisdropped
+            AND ca.atttypid=pa.atttypid
+       )
+       AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname=r.constraint_name AND conrelid=to_regclass(r.child_table)) THEN
+      EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I(%I) ON DELETE %s NOT VALID',
+        r.child_table,r.constraint_name,r.child_column,r.parent_table,r.parent_column,r.delete_action);
+    END IF;
+  END LOOP;
+END $$;
+
+-- A profile banner reference points to the current media row ID. The upload route
+-- replaces that ID on conflict, so this relation must follow the new primary key.
+DO $$
+BEGIN
+  IF to_regclass('sociality_users') IS NOT NULL AND to_regclass('sociality_profile_media') IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM pg_attribute child
+       JOIN pg_attribute parent ON parent.attrelid='sociality_profile_media'::regclass
+         AND parent.attname='id' AND parent.attnum>0 AND NOT parent.attisdropped
+       WHERE child.attrelid='sociality_users'::regclass AND child.attname='profile_banner_media_id'
+         AND child.attnum>0 AND NOT child.attisdropped AND child.atttypid=parent.atttypid
+     )
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_users_profile_banner_media_fk' AND conrelid='sociality_users'::regclass) THEN
+    ALTER TABLE sociality_users ADD CONSTRAINT sociality_users_profile_banner_media_fk
+      FOREIGN KEY (profile_banner_media_id) REFERENCES sociality_profile_media(id)
+      ON UPDATE CASCADE ON DELETE SET NULL NOT VALID;
+  END IF;
+END $$;
+
+-- Story rows are inserted before their optional audio row. Defer this one edge until COMMIT
+-- so the pair can be created in one transaction without an invalid intermediate state.
+DO $$
+BEGIN
+  IF to_regclass('sociality_stories') IS NOT NULL AND to_regclass('sociality_story_audio') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='sociality_stories'::regclass AND attname='audio_id' AND atttypid=(SELECT atttypid FROM pg_attribute WHERE attrelid='sociality_story_audio'::regclass AND attname='id' AND attnum>0 AND NOT attisdropped) AND attnum>0 AND NOT attisdropped)
+     AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_stories_audio_fk' AND conrelid='sociality_stories'::regclass) THEN
+    ALTER TABLE sociality_stories ADD CONSTRAINT sociality_stories_audio_fk
+      FOREIGN KEY (audio_id) REFERENCES sociality_story_audio(id)
+      DEFERRABLE INITIALLY DEFERRED NOT VALID;
+  END IF;
+END $$;
+
+-- Keep each metadata row internally consistent. NOT VALID keeps historical rows untouched
+-- while rejecting incomplete references on every new insert/update.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_user_media_storage_ref_chk' AND conrelid='sociality_user_media'::regclass) THEN
+    ALTER TABLE sociality_user_media ADD CONSTRAINT sociality_user_media_storage_ref_chk
+      CHECK ((storage_provider='r2' AND storage_key IS NOT NULL AND media_data IS NULL) OR
+             (storage_provider='legacy_bytea' AND storage_key IS NULL AND media_data IS NOT NULL)) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_profile_media_storage_ref_chk' AND conrelid='sociality_profile_media'::regclass) THEN
+    ALTER TABLE sociality_profile_media ADD CONSTRAINT sociality_profile_media_storage_ref_chk
+      CHECK ((storage_provider='r2' AND storage_key IS NOT NULL AND media_data IS NULL) OR
+             (storage_provider='legacy_bytea' AND storage_key IS NULL AND media_data IS NOT NULL)) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_story_media_storage_ref_chk' AND conrelid='sociality_story_media'::regclass) THEN
+    ALTER TABLE sociality_story_media ADD CONSTRAINT sociality_story_media_storage_ref_chk
+      CHECK ((storage_provider='r2' AND storage_key IS NOT NULL AND media_data IS NULL) OR
+             (storage_provider='legacy_bytea' AND storage_key IS NULL AND media_data IS NOT NULL)) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sociality_story_audio_storage_ref_chk' AND conrelid='sociality_story_audio'::regclass) THEN
+    ALTER TABLE sociality_story_audio ADD CONSTRAINT sociality_story_audio_storage_ref_chk
+      CHECK ((storage_provider='r2' AND storage_key IS NOT NULL AND audio_data IS NULL) OR
+             (storage_provider='legacy_bytea' AND storage_key IS NULL AND audio_data IS NOT NULL)) NOT VALID;
+  END IF;
+END $$;
+
 -- Tiny migration ledger for this consolidated storage repair only.
 CREATE TABLE IF NOT EXISTS sociality_schema_migrations (
   version TEXT PRIMARY KEY,
@@ -207,7 +410,7 @@ CREATE TABLE IF NOT EXISTS sociality_schema_migrations (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 INSERT INTO sociality_schema_migrations (version, description)
-VALUES ('V35', 'Consolidated additive repair: account appearance, private/profile media, stories, audio, highlights and Discover')
-ON CONFLICT (version) DO NOTHING;
+VALUES ('V35', 'Consolidated SOCIALITY storage repair: metadata in Neon, private R2 objects, profile, posts, Stories and Discover')
+ON CONFLICT (version) DO UPDATE SET description = EXCLUDED.description, applied_at = NOW();
 
 COMMIT;

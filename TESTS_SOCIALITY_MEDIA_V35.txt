@@ -1,0 +1,27 @@
+SOCIALITY — RAPPORT DE CONTRÔLE DU PATCH MÉDIAS V35
+===================================================
+
+Résultats exécutés dans l'environnement de préparation :
+- Script d'intégration statique : 18/18 contrôles réussis.
+- Syntaxe JavaScript Node des modules et routes sélectionnés : 16/16 réussie.
+- Analyse JSX du src/app/page.js avec le parseur TypeScript : 0 erreur de parsing.
+- Contrôle ZIP : arborescence du patch vérifiée après création.
+- Recherche de secrets : aucun fichier .env, clé privée, jeton ou mot de passe ajouté.
+- SQL V35 : une seule migration V35 dans le patch ; aucune instruction DROP TABLE,
+  DROP COLUMN ou TRUNCATE. Deux anciens contrôles de taille Story sont remplacés
+  par des contraintes non destructives plus larges ; les colonnes BYTEA passent
+  en nullable pour permettre les références R2, sans supprimer les anciennes valeurs.
+
+Non exécuté — nécessite les accès réels et le dépôt complet :
+- Exécution réelle du SQL dans le projet/branche/base Neon de production.
+- Test effectif du bucket Cloudflare R2 et de son binding du Worker déployé.
+- Compilation complète (le ZIP source reçu contenait uniquement le prompt et le LISEZ-MOI,
+  pas le dépôt complet, package.json ni node_modules).
+- Tests navigateur multi-comptes : avatar, bannière, fond, post multi-photo/vidéo,
+  Story photo/vidéo/audio, actualisation, reconnexion et permissions.
+- Test de persistance depuis un second appareil.
+
+Conclusion honnête : les fichiers du patch passent les contrôles statiques et syntaxiques,
+mais le statut de production ne peut être déclaré réparé qu'après fusion dans le dépôt
+réel, compilation/déploiement, exécution V35 dans Neon et réponse ok:true du diagnostic
+/api/health/social-features sur le Worker ayant le binding SOCIALITY_MEDIA.

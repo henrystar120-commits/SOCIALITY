@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { putMediaObject, safeFileName, deleteMediaObject } from "../../../lib/server/sociality-media.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 50 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 const ALLOWED_MEDIA = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
 const ALLOWED_AUDIO = new Set(["audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav"]);
 const AUDIENCES = new Set(["public", "followers", "close_friends"]);
@@ -134,7 +136,7 @@ export async function GET(request) {
 export async function POST(request) {
   if (!isSameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
   const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > (MAX_MEDIA_BYTES * 2) + 180 * 1024) return json({ ok: false, error: "Médias trop volumineux. Limite : 4 Mo chacun." }, 413);
+  if (contentLength > (MAX_MEDIA_BYTES * 2) + 180 * 1024) return json({ ok: false, error: "Médias trop volumineux. Limite : 50 Mo par média et 15 Mo pour un audio." }, 413);
 
   let content = "", audience = "followers", appearance = cleanAppearance({}), interactive = {}, file = null, audioFile = null;
   try {
@@ -173,7 +175,7 @@ export async function POST(request) {
   let bytes = null;
   let mediaMimeType = "";
   if (file) {
-    if (file.size < 16 || file.size > MAX_MEDIA_BYTES) return json({ ok: false, error: "Le média de story doit faire 4 Mo maximum." }, 413);
+    if (file.size < 16 || file.size > MAX_MEDIA_BYTES) return json({ ok: false, error: "Le média de story doit faire 50 Mo maximum." }, 413);
     try { bytes = new Uint8Array(await file.arrayBuffer()); }
     catch { return json({ ok: false, error: "Lecture du média impossible. Réimporte le fichier." }, 400); }
     mediaMimeType = detectStoryMediaType(file.type, file.name, bytes);
@@ -182,11 +184,12 @@ export async function POST(request) {
   let audioBytes = null;
   if (audioFile) {
     if (!ALLOWED_AUDIO.has(audioFile.type)) return json({ ok: false, error: "Audio accepté : MP3, M4A, OGG, WebM ou WAV." }, 415);
-    if (audioFile.size < 16 || audioFile.size > MAX_MEDIA_BYTES) return json({ ok: false, error: "Le fichier audio doit faire 4 Mo maximum." }, 413);
+    if (audioFile.size < 16 || audioFile.size > MAX_AUDIO_BYTES) return json({ ok: false, error: "Le fichier audio doit faire 15 Mo maximum." }, 413);
     audioBytes = new Uint8Array(await audioFile.arrayBuffer());
     if (audioBytes.byteLength !== audioFile.size || !hasValidAudioSignature(audioFile.type, audioBytes)) return json({ ok: false, error: "Le fichier audio ne correspond pas à un format valide." }, 415);
   }
 
+  const uploadedKeys = [];
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
@@ -194,11 +197,26 @@ export async function POST(request) {
       const storyId = randomUUID();
       const mediaId = file ? randomUUID() : null;
       const audioId = audioFile ? randomUUID() : null;
+      let storedMedia = null;
+      let storedAudio = null;
+      if (file) {
+        const key = `stories/${String(user.id)}/${storyId}/${mediaId}-${safeFileName(file.name)}`;
+        storedMedia = await putMediaObject({ key, bytes, mimeType: mediaMimeType, metadata: { ownerId: user.id, storyId, mediaId, kind: "story" } });
+        uploadedKeys.push(key);
+      }
+      if (audioFile) {
+        const key = `stories/${String(user.id)}/${storyId}/audio-${audioId}-${safeFileName(audioFile.name)}`;
+        storedAudio = await putMediaObject({ key, bytes: audioBytes, mimeType: audioFile.type, metadata: { ownerId: user.id, storyId, audioId, kind: "story-audio" } });
+        uploadedKeys.push(key);
+      }
       await client.query("BEGIN");
       try {
         if (file) {
-          await client.query(`INSERT INTO sociality_story_media (id, owner_id, mime_type, media_data, size_bytes) VALUES ($1, $2, $3, $4, $5)`,
-            [mediaId, String(user.id), mediaMimeType, Buffer.from(bytes), bytes.byteLength]);
+          await client.query(
+            `INSERT INTO sociality_story_media (id,owner_id,mime_type,media_data,size_bytes,storage_provider,storage_key,etag)
+             VALUES ($1,$2,$3,NULL,$4,'r2',$5,$6)`,
+            [mediaId, String(user.id), mediaMimeType, bytes.byteLength, storedMedia.storageKey, storedMedia.etag],
+          );
         }
         const inserted = await client.query(
           `INSERT INTO sociality_stories (id, author_id, content, media_id, media_type, audio_id, audience, appearance, interactive)
@@ -207,10 +225,14 @@ export async function POST(request) {
           [storyId, user.id, content, mediaId, file ? (mediaMimeType.startsWith("video/") ? "video" : "image") : "text", audioId, audience, JSON.stringify(appearance), JSON.stringify(interactive || {})],
         );
         if (audioFile) {
-          await client.query(`INSERT INTO sociality_story_audio (id,story_id,owner_id,mime_type,audio_data,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)`,
-            [audioId, storyId, String(user.id), audioFile.type, Buffer.from(audioBytes), audioBytes.byteLength]);
+          await client.query(
+            `INSERT INTO sociality_story_audio (id,story_id,owner_id,mime_type,audio_data,size_bytes,storage_provider,storage_key,etag)
+             VALUES ($1,$2,$3,$4,NULL,$5,'r2',$6,$7)`,
+            [audioId, storyId, String(user.id), audioFile.type, audioBytes.byteLength, storedAudio.storageKey, storedAudio.etag],
+          );
         }
         await client.query("COMMIT");
+        uploadedKeys.length = 0;
         const row = inserted.rows[0];
         return json({ ok: true, story: {
           ...row, username: user.username, display_name: user.display_name, avatar_url: user.avatar_url,
@@ -223,10 +245,12 @@ export async function POST(request) {
       }
     });
   } catch (error) {
+    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_STORIES_POST_FAILED", { code });
+    if (code === "MEDIA_STORAGE_NOT_CONFIGURED") return json({ ok: false, error: error.message, code }, 503);
     if (code === "42703" || code === "42P01") {
-      return json({ ok: false, error: "Le schéma Stories est incomplet dans Neon. Exécute la migration consolidée V35, puis réessaie." }, 503);
+      return json({ ok: false, error: "Le schéma Stories est incomplet dans Neon. Vérifie les colonnes de stockage de la migration V35." }, 503);
     }
     if (code === "23514" || code === "22001" || code === "22003") {
       return json({ ok: false, error: "Le média ou ses données dépassent une limite de la base. Réessaie avec un fichier plus léger." }, 413);

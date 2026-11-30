@@ -1,73 +1,190 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { putMediaObject, safeFileName, deleteMediaObject } from "../../../lib/server/sociality-media.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_FILES = 6;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 80 * 1024 * 1024;
+const VISIBILITIES = new Set(["public", "followers", "close_friends", "private"]);
+
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
+}
+
+function cleanList(value, prefix, limit = 20) {
+  const source = Array.isArray(value) ? value : String(value || "").split(/[\s,;]+/);
+  return [...new Set(source.map((item) => String(item || "").trim().replace(new RegExp(`^${prefix}`), "").toLowerCase())
+    .filter((item) => /^[\p{L}\p{N}_.-]{1,40}$/u.test(item)))].slice(0, limit);
+}
+
+function detectMediaType(bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { type: "image", mime: "image/jpeg" };
+  if (bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((v,i) => bytes[i] === v)) return { type: "image", mime: "image/png" };
+  if (bytes.length >= 12 && Buffer.from(bytes.subarray(0,4)).toString("ascii") === "RIFF" && Buffer.from(bytes.subarray(8,12)).toString("ascii") === "WEBP") return { type: "image", mime: "image/webp" };
+  if (bytes.length >= 12 && Buffer.from(bytes.subarray(4,8)).toString("ascii") === "ftyp") return { type: "video", mime: "video/mp4" };
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { type: "video", mime: "video/webm" };
+  return null;
+}
+
+function normalizeVisibility(value) {
+  const raw = String(value || "public").trim().toLowerCase();
+  const mapped = ({ "abonnés": "followers", abonnes: "followers", "amis proches": "close_friends", privé: "private", prive: "private", public: "public" })[raw] || raw;
+  return VISIBILITIES.has(mapped) ? mapped : "public";
+}
+
+async function parseRequest(request) {
+  const type = request.headers.get("content-type") || "";
+  if (type.includes("multipart/form-data")) {
+    const form = await request.formData();
+    return {
+      content: String(form.get("content") || "").trim(),
+      visibility: normalizeVisibility(form.get("visibility")),
+      category: String(form.get("category") || "Tout").trim().slice(0, 40) || "Tout",
+      hashtags: cleanList(form.get("hashtags"), "#"),
+      mentions: cleanList(form.get("mentions"), "@"),
+      location: String(form.get("location") || "").trim().slice(0, 120),
+      replaceMedia: String(form.get("replaceMedia") || "false") === "true",
+      files: form.getAll("media").filter((file) => file && typeof file.arrayBuffer === "function" && Number(file.size) > 0),
+    };
+  }
+  const body = await request.json();
+  return {
+    content: String(body?.content || "").trim(), visibility: normalizeVisibility(body?.visibility),
+    category: String(body?.category || "Tout").trim().slice(0, 40) || "Tout",
+    hashtags: cleanList(body?.hashtags ?? body?.tags, "#"), mentions: cleanList(body?.mentions, "@"),
+    location: String(body?.location || "").trim().slice(0, 120),
+    replaceMedia: body?.replaceMedia === true, files: [],
+  };
+}
+
+async function validateFiles(files) {
+  if (files.length > MAX_FILES) throw Object.assign(new Error(`Six médias maximum par publication.`), { status: 413 });
+  let total = 0;
+  const checked = [];
+  for (const file of files) {
+    if (!Number.isFinite(file.size) || file.size < 16) throw Object.assign(new Error("Un fichier sélectionné est vide ou invalide."), { status: 400 });
+    total += file.size;
+    if (total > MAX_TOTAL_BYTES) throw Object.assign(new Error("La taille totale des médias dépasse 80 Mo."), { status: 413 });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.byteLength !== file.size) throw Object.assign(new Error("Un fichier média est incomplet. Réimporte-le."), { status: 400 });
+    const detected = detectMediaType(bytes);
+    if (!detected) throw Object.assign(new Error("Format non accepté : utilise JPG, PNG, WebP, MP4 ou WebM."), { status: 415 });
+    const maximum = detected.type === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    if (bytes.byteLength > maximum) throw Object.assign(new Error(detected.type === "video" ? "Une vidéo ne peut pas dépasser 50 Mo." : "Une image ne peut pas dépasser 20 Mo."), { status: 413 });
+    checked.push({ file, bytes, ...detected });
+  }
+  return checked;
+}
+
+async function selectPost(client, postId, viewerId) {
+  const result = await client.query(
+    `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
+            p.category,p.hashtags,p.mentions,p.location,
+            u.username,u.display_name,u.avatar_url,
+            (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
+            (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
+            (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$2 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
+            COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
+              'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
+              ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
+       FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
+      WHERE p.id::text=$1 AND p.status='published'
+        AND (p.author_id::text=$2 OR p.visibility='public'
+          OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
+          OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
+      LIMIT 1`, [String(postId), String(viewerId || "")],
+  );
+  return result.rows[0] || null;
+}
 
 export async function GET(request) {
   try {
     return await db(async (client) => {
       const viewer = await currentUser(request, client).catch(() => null);
+      const viewerId = viewer?.id ? String(viewer.id) : "";
       const result = await client.query(
-        `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
-                u.username, u.display_name, u.avatar_url,
-                (SELECT COUNT(DISTINCT x.user_id) FROM sociality_reactions x WHERE x.post_id = p.id)::int AS reactions_count,
-                (SELECT COUNT(*) FROM sociality_comments x WHERE x.post_id = p.id)::int AS comments_count,
-                (SELECT mine.reaction FROM sociality_reactions mine
-                  WHERE mine.post_id = p.id AND mine.user_id = $1
-                  ORDER BY mine.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
-                CASE WHEN $1 IS NULL THEN FALSE ELSE EXISTS (
-                  SELECT 1 FROM sociality_reactions mine
-                   WHERE mine.post_id = p.id AND mine.user_id = $1
-                ) END AS liked_by_me
-           FROM sociality_posts p
-           JOIN sociality_users u ON u.id = p.author_id
-          WHERE p.status = 'published'
-            AND p.visibility = 'public'
-            AND u.status = 'active'
-          ORDER BY p.created_at DESC
-          LIMIT 50`,
-        [viewer?.id || null],
+        `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
+                p.category,p.hashtags,p.mentions,p.location,
+                u.username,u.display_name,u.avatar_url,
+                (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
+                (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
+                (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
+                CASE WHEN $1='' THEN FALSE ELSE EXISTS (SELECT 1 FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1) END AS liked_by_me,
+                COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
+                  'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
+                  ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
+           FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
+          WHERE p.status='published' AND u.status='active'
+            AND (p.author_id::text=$1 OR p.visibility='public'
+              OR (p.visibility='followers' AND $1<>'' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=p.author_id::text))
+              OR (p.visibility='close_friends' AND $1<>'' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$1)))
+          ORDER BY p.created_at DESC LIMIT 60`, [viewerId],
       );
       return json({ ok: true, posts: result.rows });
     });
   } catch (error) {
-    console.error("SOCIALITY_POSTS_GET_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
-    });
-    return json({ ok: false, error: "Publications indisponibles." }, 503);
+    console.error("SOCIALITY_POSTS_GET_FAILED", { code: error?.code || "UNKNOWN" });
+    return json({ ok: false, error: "Publications momentanément indisponibles.", code: error?.code || "DATABASE_ERROR" }, 503);
   }
 }
 
 export async function POST(request) {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ ok: false, error: "Contenu de publication invalide." }, 400);
-  }
-  const content = String(body?.content || "").trim();
-  if (!content || content.length > 5000) {
-    return json({ ok: false, error: "Publication invalide." }, 400);
-  }
+  if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
+  let payload;
+  try { payload = await parseRequest(request); } catch { return json({ ok: false, error: "Données de publication invalides." }, 400); }
+  let checkedFiles;
+  try { checkedFiles = await validateFiles(payload.files); } catch (error) { return json({ ok: false, error: error.message, code: error.status }, error.status || 400); }
+  if (!payload.content && !checkedFiles.length) return json({ ok: false, error: "Ajoute un texte ou un média avant de publier." }, 400);
+  if (payload.content.length > 5000) return json({ ok: false, error: "La description ne peut pas dépasser 5 000 caractères." }, 400);
 
+  const uploadedKeys = [];
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      const result = await client.query(
-        `INSERT INTO sociality_posts
-           (id, author_id, content, post_type, visibility, status)
-         VALUES ($1, $2, $3, 'post', 'public', 'published')
-         RETURNING id, author_id, content, post_type, visibility, status, created_at`,
-        [randomUUID(), user.id, content],
-      );
-      return json({ ok: true, post: result.rows[0] }, 201);
+      const postId = randomUUID();
+      const uploaded = [];
+      for (let index = 0; index < checkedFiles.length; index += 1) {
+        const item = checkedFiles[index];
+        const mediaId = randomUUID();
+        const key = `posts/${String(user.id)}/${postId}/${mediaId}-${safeFileName(item.file.name)}`;
+        const stored = await putMediaObject({ key, bytes: item.bytes, mimeType: item.mime, metadata: { ownerId: user.id, postId, mediaId, kind: "post" } });
+        uploadedKeys.push(key);
+        uploaded.push({ id: mediaId, key, stored, item, position: index });
+      }
+      await client.query("BEGIN");
+      try {
+        await client.query(
+          `INSERT INTO sociality_posts (id,author_id,content,post_type,visibility,status,category,hashtags,mentions,location)
+           VALUES ($1,$2,$3,'post',$4,'published',$5,$6::jsonb,$7::jsonb,$8)`,
+          [postId, user.id, payload.content, payload.visibility, payload.category, JSON.stringify(payload.hashtags), JSON.stringify(payload.mentions), payload.location || null],
+        );
+        for (const entry of uploaded) {
+          await client.query(
+            `INSERT INTO sociality_post_media (id,post_id,owner_id,media_type,mime_type,file_name,storage_provider,storage_key,etag,size_bytes,position)
+             VALUES ($1,$2,$3,$4,$5,$6,'r2',$7,$8,$9,$10)`,
+            [entry.id, postId, String(user.id), entry.item.type, entry.item.mime, safeFileName(entry.item.file.name), entry.key, entry.stored.etag, entry.item.bytes.byteLength, entry.position],
+          );
+        }
+        const post = await selectPost(client, postId, user.id);
+        if (!post) throw Object.assign(new Error("La publication n’a pas pu être relue après son enregistrement."), { code: "POST_READBACK_FAILED" });
+        await client.query("COMMIT");
+        uploadedKeys.length = 0;
+        return json({ ok: true, post }, 201);
+      } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    console.error("SOCIALITY_POST_CREATE_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
-    });
-    return json({ ok: false, error: "Publication impossible." }, 503);
+    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    const code = error?.code || "UNKNOWN";
+    console.error("SOCIALITY_POST_CREATE_FAILED", { code });
+    if (code === "MEDIA_STORAGE_NOT_CONFIGURED") return json({ ok: false, error: error.message, code }, 503);
+    if (code === "42P01" || code === "42703") return json({ ok: false, error: "Le schéma des publications multimédias est incomplet. Exécute la migration consolidée V35 dans Neon.", code }, 503);
+    return json({ ok: false, error: "La publication et ses médias n'ont pas été confirmés par Neon. Rien n'a été publié.", code }, 503);
   }
 }

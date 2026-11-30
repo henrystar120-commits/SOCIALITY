@@ -120,15 +120,27 @@ export async function GET(request, context) {
       const [postsResult, followersResult, followingResult] = await Promise.all([
         client.query(
           `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
+                  p.category,p.hashtags,p.mentions,p.location,
                   u.username, u.display_name, u.avatar_url,
                   (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id = p.id) AS reactions_count,
                   (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id = p.id) AS comments_count,
                   (SELECT r.reaction FROM sociality_reactions r
                     WHERE r.post_id = p.id AND r.user_id = $2
-                    ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction
+                    ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
+                  COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
+                    'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
+                    ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
              FROM sociality_posts p
              JOIN sociality_users u ON u.id = p.author_id
-            WHERE p.author_id = $1 AND p.status = 'published' AND p.visibility = 'public'
+            WHERE p.author_id = $1 AND p.status = 'published'
+              AND (p.visibility = 'public'
+                OR p.author_id::text = COALESCE($2::text, '')
+                OR (p.visibility = 'followers' AND $2 IS NOT NULL AND EXISTS (
+                  SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = p.author_id::text
+                ))
+                OR (p.visibility = 'close_friends' AND $2 IS NOT NULL AND EXISTS (
+                  SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text = p.author_id::text AND cf.friend_id::text = $2::text
+                )))
             ORDER BY p.created_at DESC LIMIT 60`,
           [row.id, viewer?.id || null],
         ),

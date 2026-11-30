@@ -14,6 +14,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       HYPERDRIVE: bindings.hyperdrive({ id: "885a9939328c4628b175e90c0a178ea9" }),
+      SOCIALITY_MEDIA: bindings.r2({ name: "sociality-media" }),
     },
   }),
 });
