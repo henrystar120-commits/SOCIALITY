@@ -19,44 +19,78 @@ export function json(data, status = 200, headers = {}) {
 }
 
 function getDatabaseConnectionString() {
-  // Vercel/Neon deployments expose the PostgreSQL URL as an environment
-  // variable. Keep aliases for the common Neon and Vercel integration names.
-  const names = [
-    "DATABASE_URL",
-    "NEON_DATABASE_URL",
-    "POSTGRES_URL",
-    "POSTGRES_URL_NON_POOLING",
-    "DATABASE_URL_UNPOOLED",
-    "HYPERDRIVE_CONNECTION_STRING",
+  // Neon PostgreSQL is the single source of truth. DATABASE_URL is the
+  // canonical Vercel environment variable; the aliases preserve compatibility
+  // with existing Neon/Vercel integrations without relying on Cloudflare.
+  const candidates = [
+    process.env.DATABASE_URL,
+    process.env.NEON_DATABASE_URL,
+    process.env.POSTGRES_URL,
   ];
-  for (const name of names) {
-    const value = process.env[name];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return "";
-}
+  const value = candidates.find(
+    (candidate) => typeof candidate === "string" && candidate.trim().length > 0,
+  );
 
-export async function db(callback) {
-  const connectionString = getDatabaseConnectionString();
-  if (!connectionString) {
+  if (!value) {
     const error = new Error(
-      "Connexion Neon non configurée : ajoute DATABASE_URL (ou POSTGRES_URL / NEON_DATABASE_URL) dans les variables d'environnement Vercel.",
+      "Connexion Neon non configurée : ajoute DATABASE_URL dans les variables d'environnement Vercel.",
     );
     error.code = "DATABASE_URL_NOT_CONFIGURED";
     throw error;
   }
 
-  const client = new pg.Client({
+  return value.trim();
+}
+
+const POOL_CACHE_KEY = "__SOCIALITY_NEON_POOL__";
+
+function getPool() {
+  const connectionString = getDatabaseConnectionString();
+  const cached = globalThis[POOL_CACHE_KEY];
+
+  if (cached?.connectionString === connectionString && cached.pool) {
+    return cached.pool;
+  }
+
+  // A warm Vercel Node.js instance reuses this pool between requests. Keep
+  // the pool deliberately small because Vercel may run many instances and
+  // Neon is accessed through its pooled connection string (DATABASE_URL).
+  if (cached?.pool) {
+    void cached.pool.end().catch(() => {});
+  }
+
+  const pool = new pg.Pool({
     connectionString,
+    max: 1,
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
     query_timeout: 20_000,
+    statement_timeout: 20_000,
+    keepAlive: true,
+    allowExitOnIdle: true,
   });
 
+  pool.on("error", (error) => {
+    console.error("SOCIALITY_POSTGRES_POOL_ERROR", {
+      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      name: typeof error?.name === "string" ? error.name : "Error",
+    });
+  });
+
+  globalThis[POOL_CACHE_KEY] = { connectionString, pool };
+  return pool;
+}
+
+export async function db(callback) {
+  const client = await getPool().connect();
   try {
-    await client.connect();
     return await callback(client);
+  } catch (error) {
+    // Never return a client with an aborted/open transaction to the pool.
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
   } finally {
-    await client.end().catch(() => {});
+    client.release();
   }
 }
 
