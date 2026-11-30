@@ -1,0 +1,4 @@
+# Project-scoped Neon MCP connection. OAuth is completed by Codex on first use.
+# No Neon API key or database credential is stored in this file.
+[mcp_servers.neon]
+url = "https://mcp.neon.tech/mcp"
