@@ -8,6 +8,7 @@ import {
 } from "./auth-crypto.js";
 
 export const COOKIE = "sociality_session";
+
 export { hashPassword, verifyPassword, createRecordId };
 
 export function json(data, status = 200, headers = {}) {
@@ -18,63 +19,44 @@ export function json(data, status = 200, headers = {}) {
 }
 
 function getDatabaseConnectionString() {
-  // Neon is the persistent PostgreSQL database; Vercel injects DATABASE_URL.
-  const connectionString = [
-    process.env.DATABASE_URL,
-    process.env.NEON_DATABASE_URL,
-    process.env.POSTGRES_URL,
-  ].find((value) => typeof value === "string" && value.trim().length > 0);
+  // Vercel/Neon deployments expose the PostgreSQL URL as an environment
+  // variable. Keep aliases for the common Neon and Vercel integration names.
+  const names = [
+    "DATABASE_URL",
+    "NEON_DATABASE_URL",
+    "POSTGRES_URL",
+    "POSTGRES_URL_NON_POOLING",
+    "DATABASE_URL_UNPOOLED",
+    "HYPERDRIVE_CONNECTION_STRING",
+  ];
+  for (const name of names) {
+    const value = process.env[name];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
 
+export async function db(callback) {
+  const connectionString = getDatabaseConnectionString();
   if (!connectionString) {
     const error = new Error(
-      "Database connection is not configured. Set DATABASE_URL to the Neon PostgreSQL connection string.",
+      "Connexion Neon non configurée : ajoute DATABASE_URL (ou POSTGRES_URL / NEON_DATABASE_URL) dans les variables d'environnement Vercel.",
     );
     error.code = "DATABASE_URL_NOT_CONFIGURED";
     throw error;
   }
-  return connectionString.trim();
-}
 
-const POOL_CACHE_KEY = "__SOCIALITY_NEON_POOL__";
-
-function getPool() {
-  const connectionString = getDatabaseConnectionString();
-  const cached = globalThis[POOL_CACHE_KEY];
-  if (cached?.connectionString === connectionString && cached.pool) {
-    return cached.pool;
-  }
-
-  if (cached?.pool) void cached.pool.end().catch(() => {});
-
-  const pool = new pg.Pool({
+  const client = new pg.Client({
     connectionString,
-    // Keep each warm serverless instance light on Neon connections.
-    max: 1,
-    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
     query_timeout: 20_000,
-    statement_timeout: 20_000,
-    keepAlive: true,
-    allowExitOnIdle: true,
   });
 
-  pool.on("error", (error) => {
-    console.error("SOCIALITY_POSTGRES_POOL_ERROR", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
-      name: typeof error?.name === "string" ? error.name : "Error",
-    });
-  });
-
-  globalThis[POOL_CACHE_KEY] = { connectionString, pool };
-  return pool;
-}
-
-export async function db(callback) {
-  const client = await getPool().connect();
   try {
+    await client.connect();
     return await callback(client);
   } finally {
-    client.release();
+    await client.end().catch(() => {});
   }
 }
 

@@ -1,0 +1,12 @@
+Fichiers à remplacer dans le dépôt SOCIALITY :
+- next.config.mjs
+- src/app/api/health/route.js
+- src/lib/server/sociality-media.js
+- src/lib/server/sociality.js
+
+Fichiers d'information/test inclus dans le ZIP :
+- README_VERCEL_R2_HOTFIX_FR.txt
+- TESTS_SOCIALITY_VERCEL_R2_HOTFIX.txt
+- scripts/check-hotfix.mjs
+
+Aucun fichier SQL, secret, node_modules ou .git n'est inclus.

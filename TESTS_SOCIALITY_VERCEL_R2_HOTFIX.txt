@@ -1,0 +1,32 @@
+SOCIALITY — RAPPORT DU CORRECTIF VERCEL/R2
+==========================================
+
+RÉSULTATS EFFECTIVEMENT EXÉCUTÉS
+--------------------------------
+- `node --check src/lib/server/sociality-media.js` : OK.
+- `node --check src/lib/server/sociality.js` : OK.
+- `node --check src/app/api/health/route.js` : OK.
+- `node --check next.config.mjs` : OK.
+- Contrôle : aucun `cloudflare:workers` dans les trois modules serveur corrigés : OK.
+- Contrôle : fonctions médias utilisées par les routes V35 préservées : OK.
+- Contrôle : API de stockage R2 S3 et variables serveur présentes : OK.
+- Contrôle : connexion Neon par variables d'environnement présente : OK.
+- Contrôle : `output: 'export'` retiré : OK.
+- Signature AWS SigV4 d'une requête PUT simulée : vérifiée indépendamment avec botocore (credentials fictifs, aucune connexion à R2) : OK.
+
+NON EXÉCUTÉ / À FAIRE APRÈS COMMIT
+---------------------------------
+- `npm run build` du dépôt réel : impossible ici, car le dépôt complet branché
+  à Vercel et ses dépendances installées ne sont pas accessibles.
+- Connexion réelle à Neon : non exécutée, aucun secret Vercel/Neon disponible.
+- PUT/GET/DELETE réel dans le bucket R2 : non exécuté, aucun identifiant R2
+  disponible.
+- Upload avatar/publication/Story via navigateur : non exécuté.
+
+CONCLUSION
+----------
+Ce patch corrige la cause d'import montrée dans le log et les deux autres
+imports Cloudflare relevés dans les fichiers backend historiques examinés.
+Il retire aussi le mode export statique incompatible avec les Route Handlers
+SOCIALITY. Le succès du build et le fonctionnement production restent à
+confirmer par Vercel après le commit et la configuration des variables.
