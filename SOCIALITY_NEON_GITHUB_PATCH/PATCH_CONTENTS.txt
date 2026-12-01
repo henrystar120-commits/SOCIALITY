@@ -1,0 +1,6 @@
+SOCIALITY_NEON_GITHUB_PATCH
+Base GitHub: 33d78a62c29febd7f1b0f77f42594e9c08bfcc3b
+Modified: src/lib/server/sociality-media.js
+Added: SOCIALITY_NEON_GITHUB_PATCH_README.md
+No SQL migration.
+No frontend file modified.
