@@ -69,7 +69,7 @@ function cleanSavedTheme(value, index) {
   if (!isObject(value)) return null;
   const wallpaperServerMediaId = typeof value.wallpaperServerMediaId === "string" && MEDIA_ID.test(value.wallpaperServerMediaId)
     ? value.wallpaperServerMediaId : "";
-  const requestedWallpaperStyle = ["crown", "city", "minimal", "night", "design", "custom"].includes(value.wallpaperStyle) ? value.wallpaperStyle : "crown";
+  const requestedWallpaperStyle = ["neutral", "crown", "city", "minimal", "night", "blue-depth", "golden-hour", "cyber-night", "design", "custom"].includes(value.wallpaperStyle) ? value.wallpaperStyle : "neutral";
   const pageBackgrounds = isObject(value.pageBackgrounds)
     ? Object.fromEntries(Object.entries(value.pageBackgrounds).filter(([page, preset]) => PAGE_NAMES.has(page) && PAGE_BACKGROUNDS.has(preset)))
     : {};
@@ -79,7 +79,7 @@ function cleanSavedTheme(value, index) {
     name: String(value.name || `Thème ${index + 1}`).trim().slice(0, 40) || `Thème ${index + 1}`,
     themePreference: ["auto", "light", "dark"].includes(value.themePreference) ? value.themePreference : "dark",
     wallpaperTone: ["auto", "light", "dark"].includes(value.wallpaperTone) ? value.wallpaperTone : "dark",
-    wallpaperStyle: requestedWallpaperStyle === "custom" && wallpaperServerMediaId ? "custom" : (requestedWallpaperStyle === "custom" ? "crown" : requestedWallpaperStyle),
+    wallpaperStyle: requestedWallpaperStyle === "custom" && wallpaperServerMediaId ? "custom" : (requestedWallpaperStyle === "custom" ? "neutral" : requestedWallpaperStyle),
     wallpaperServerMediaId,
     wallpaperMediaType: wallpaperServerMediaId ? "image" : "",
     wallpaperScope: value.wallpaperScope === "section" ? "section" : "global",
@@ -119,12 +119,12 @@ function cleanPreferences(value) {
     : [];
   const wallpaperServerMediaId = typeof value.wallpaperServerMediaId === "string" && MEDIA_ID.test(value.wallpaperServerMediaId)
     ? value.wallpaperServerMediaId : "";
-  const requestedWallpaperStyle = ["crown", "city", "minimal", "night", "design", "custom"].includes(value.wallpaperStyle) ? value.wallpaperStyle : "crown";
+  const requestedWallpaperStyle = ["neutral", "crown", "city", "minimal", "night", "blue-depth", "golden-hour", "cyber-night", "design", "custom"].includes(value.wallpaperStyle) ? value.wallpaperStyle : "neutral";
   return {
     schemaVersion: 1,
     themePreference: ["auto", "light", "dark"].includes(value.themePreference) ? value.themePreference : "dark",
     wallpaperTone: ["auto", "light", "dark"].includes(value.wallpaperTone) ? value.wallpaperTone : "dark",
-    wallpaperStyle: requestedWallpaperStyle === "custom" && wallpaperServerMediaId ? "custom" : (requestedWallpaperStyle === "custom" ? "crown" : requestedWallpaperStyle),
+    wallpaperStyle: requestedWallpaperStyle === "custom" && wallpaperServerMediaId ? "custom" : (requestedWallpaperStyle === "custom" ? "neutral" : requestedWallpaperStyle),
     wallpaperServerMediaId,
     wallpaperMediaType: wallpaperServerMediaId ? "image" : "",
     wallpaperScope: value.wallpaperScope === "section" ? "section" : "global",
@@ -150,6 +150,11 @@ function cleanPreferences(value) {
     cardRadius: clamp(value.cardRadius, 14, 30, 22),
     pageBackgrounds,
     profileAppearance: cleanProfileAppearance(value.profileAppearance),
+    algoInterests: Array.isArray(value.algoInterests)
+      ? [...new Set(value.algoInterests.filter((item) => ["Lifestyle", "Créativité", "Technologie", "Gaming", "Sport", "Musique", "Voyage"].includes(item)))].slice(0, 7)
+      : [],
+    algoUsageStyle: ["explorer", "creator", "community", "observer"].includes(value.algoUsageStyle) ? value.algoUsageStyle : "explorer",
+    algoOnboardingComplete: value.algoOnboardingComplete === true,
     savedThemes,
   };
 }
@@ -247,11 +252,11 @@ export async function PUT(request) {
           if (preferences.wallpaperServerMediaId && !ownedIds.has(preferences.wallpaperServerMediaId)) {
             preferences.wallpaperServerMediaId = "";
             preferences.wallpaperMediaType = "";
-            if (preferences.wallpaperStyle === "custom") preferences.wallpaperStyle = "crown";
+            if (preferences.wallpaperStyle === "custom") preferences.wallpaperStyle = "neutral";
           }
           preferences.savedThemes = preferences.savedThemes.map((theme) => {
             if (!theme.wallpaperServerMediaId || ownedIds.has(theme.wallpaperServerMediaId)) return theme;
-            return { ...theme, wallpaperServerMediaId: "", wallpaperMediaType: "", wallpaperStyle: theme.wallpaperStyle === "custom" ? "crown" : theme.wallpaperStyle };
+            return { ...theme, wallpaperServerMediaId: "", wallpaperMediaType: "", wallpaperStyle: theme.wallpaperStyle === "custom" ? "neutral" : theme.wallpaperStyle };
           });
         }
         const updated = await client.query(

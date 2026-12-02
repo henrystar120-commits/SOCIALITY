@@ -52,7 +52,7 @@ export async function DELETE(request, context) {
         if (owned.rows[0].storage_provider === "r2") storageKey = owned.rows[0].storage_key || null;
         const prefsResult = await client.query(`SELECT appearance_preferences FROM sociality_users WHERE id=$1 FOR UPDATE`, [user.id]);
         const next = { ...(prefsResult.rows[0]?.appearance_preferences || {}) };
-        if (next.wallpaperServerMediaId === mediaId) { next.wallpaperServerMediaId = ""; next.wallpaperStyle = "crown"; next.wallpaperMediaType = ""; }
+        if (next.wallpaperServerMediaId === mediaId) { next.wallpaperServerMediaId = ""; next.wallpaperStyle = "neutral"; next.wallpaperMediaType = ""; }
         if (Array.isArray(next.savedThemes)) next.savedThemes = next.savedThemes.map((theme) => theme?.wallpaperServerMediaId === mediaId ? { ...theme, wallpaperServerMediaId: "", wallpaperStyle: "crown" } : theme);
         const updated = await client.query(
           `UPDATE sociality_users SET appearance_preferences=$1::jsonb, appearance_revision=appearance_revision+1,

@@ -13,3 +13,6 @@
 @media(max-width:900px){.svs-editor-layout{grid-template-columns:minmax(0,1fr)}.svs-settings{position:static}.svs-step-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.svs-header{gap:10px}.svs-header-actions{width:100%;justify-content:space-between}.svs-steps button{font-size:10px;gap:5px;padding:9px 4px}.svs-panel{border-radius:16px;padding:13px}.svs-track{grid-template-columns:64px minmax(0,1fr);gap:7px}.svs-track-label{font-size:8px}.svs-preview-controls .svs-ghost{padding:8px 9px;font-size:9px}.svs-draft-row{flex-wrap:wrap}.svs-draft-row>span{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.svs-root *{transition:none!important;scroll-behavior:auto!important}}
+.svs-server-note button:not(:disabled){opacity:1;border-color:#b2a0e8;background:linear-gradient(135deg,rgba(151,122,226,.28),rgba(101,160,211,.18));color:#f1ebff;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.svs-server-note button:not(:disabled):hover{background:linear-gradient(135deg,rgba(151,122,226,.4),rgba(101,160,211,.28));border-color:#d3c5ff}
+.svs-server-note button:disabled{opacity:.45;cursor:not-allowed}

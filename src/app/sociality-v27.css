@@ -1,0 +1,166 @@
+/* SOCIALITY V27 — neutral foundation, coherent glass navigation and circular ALGO. */
+.sociality-shell[data-wallpaper-style="neutral"] {
+  background-color: var(--ui-page, #1b1d20) !important;
+  background-image: none !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] .sociality-crown-watermark,
+.sociality-shell[data-wallpaper-style="neutral"] .sociality-wallpaper-layer {
+  display: none !important;
+}
+.sociality-shell[data-sociality-v26="true"][data-sociality-v31="true"][data-wallpaper-style="neutral"][data-visual-tone="dark"] {
+  --ui-page: #1b1d20 !important;
+  --ui-surface: #23262a !important;
+  --ui-raised: #292d32 !important;
+  --ui-text: #f4f5f6 !important;
+  --ui-ink: #f4f5f6 !important;
+  --ui-muted: #aeb3ba !important;
+  --ui-border: #383d44 !important;
+  background: #1b1d20 !important;
+  color: #f4f5f6 !important;
+}
+.sociality-shell[data-sociality-v26="true"][data-sociality-v31="true"][data-wallpaper-style="neutral"][data-visual-tone="light"] {
+  --ui-page: #eff0f2 !important;
+  --ui-surface: #ffffff !important;
+  --ui-raised: #f7f8f9 !important;
+  --ui-text: #202328 !important;
+  --ui-ink: #202328 !important;
+  --ui-muted: #68707a !important;
+  --ui-border: #d9dde2 !important;
+  background: #eff0f2 !important;
+  color: #202328 !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] > main,
+.sociality-shell[data-wallpaper-style="neutral"] main[data-page="Accueil"],
+.sociality-shell[data-wallpaper-style="neutral"] main[data-page="Messages"],
+.sociality-shell[data-wallpaper-style="neutral"] main[data-page="Réels"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] .sociality-dock.sociality-dock-v17 {
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 28px !important;
+  box-shadow: 0 14px 40px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.08) !important;
+  backdrop-filter: blur(26px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(145%) !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"][data-visual-tone="dark"] .sociality-dock.sociality-dock-v17 {
+  background: rgba(35,38,42,.88) !important;
+  color: #f4f5f6 !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"][data-visual-tone="light"] .sociality-dock.sociality-dock-v17 {
+  background: rgba(255,255,255,.88) !important;
+  color: #202328 !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] :is(h1,h2,h3,h4) {
+  letter-spacing: -.035em;
+  font-family: Inter, Manrope, "Avenir Next", system-ui, sans-serif;
+}
+.sociality-shell[data-wallpaper-style="neutral"] .algo-face {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 50% !important;
+  filter: none !important;
+  background: radial-gradient(circle at 34% 24%, #fff7fc 0 12%, #f9e7f1 46%, #eddaea 100%) !important;
+  border: 1.5px solid color-mix(in srgb, var(--algo-face-color, #c59ad8) 58%, white) !important;
+  box-shadow: inset 0 2px 5px rgba(255,255,255,.95), 0 3px 12px rgba(36,24,44,.18), 0 0 0 2px rgba(255,255,255,.18) !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] .algo-face[data-tone="dark"] {
+  background: radial-gradient(circle at 34% 22%, #5a4b65 0 8%, #30283a 52%, #201d29 100%) !important;
+}
+.sociality-shell .sociality-algo-float {
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+.sociality-shell .algo-face-eyes { top: 32% !important; gap: 24% !important; }
+.sociality-shell .algo-face-eye { width: 20% !important; height: 31% !important; border-radius: 50% !important; }
+.sociality-shell .algo-face-cheeks { top: 62% !important; padding: 0 7% !important; }
+.sociality-shell .algo-face-cheeks i { width: 15% !important; height: auto !important; aspect-ratio: 1.45 / 1 !important; opacity: .82 !important; }
+.sociality-shell .algo-face-mouth { top: 66% !important; width: 22% !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell .algo-face *, .sociality-shell .sociality-dock { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* Theme-aware wallpaper and appearance studios. */
+.sociality-shell[data-wallpaper-style="neutral"] {
+  font-family: var(--sociality-font-family, Inter, Manrope, system-ui, sans-serif) !important;
+}
+.sociality-shell[data-wallpaper-style="neutral"] :is(button, input, textarea, select) {
+  font-family: inherit;
+}
+.sociality-wallpaper-picker-panel {
+  background: var(--ui-surface, #fff) !important;
+  color: var(--ui-text, #202328) !important;
+  border-color: var(--ui-border, #d9dde2) !important;
+}
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel {
+  background: #202328 !important;
+  color: #f1f3f5 !important;
+  border-color: #41464e !important;
+}
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="bg-white"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="bg-[#fafbfc]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="bg-[#eef0f4]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="bg-[#f1f1f5]"] {
+  background-color: #292d33 !important;
+  color: #edf0f3 !important;
+  border-color: #414750 !important;
+}
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#292d38]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#303441]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#555b69]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#626978]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#737988]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#777d89]"],
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel [class*="text-[#858b99]"] {
+  color: #b8c0ca !important;
+}
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel input:not([type="color"]),
+.sociality-shell[data-visual-tone="dark"] .sociality-wallpaper-picker-panel select {
+  background-color: #20252c !important;
+  color: #f1f3f5 !important;
+  border-color: #424953 !important;
+}
+.sociality-appearance-panel {
+  background: var(--ui-surface, #171c26) !important;
+  color: var(--ui-text, #f2f4f8) !important;
+  border-color: var(--ui-border, #343b48) !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel {
+  background: #fff !important;
+  color: #202328 !important;
+  border-color: #d9dde2 !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="bg-[#171c26]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="bg-[#10151e]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="bg-[#202631]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="bg-[#222934]"] {
+  background-color: #f4f5f6 !important;
+  color: #202328 !important;
+  border-color: #d9dde2 !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-[#e8ecf4]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-[#f2f4f8]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-white"] {
+  color: #202328 !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-[#9daabc]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-[#98a5b8]"],
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel [class*="text-[#8f9bae]"] {
+  color: #68707a !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel input:not([type="color"]),
+.sociality-shell[data-visual-tone="light"] .sociality-appearance-panel select {
+  background: #fff !important;
+  color: #202328 !important;
+  border-color: #d9dde2 !important;
+}
+.sociality-wallpaper-summary {
+  background: var(--ui-surface) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text) !important;
+}
+.sociality-wallpaper-summary :is(h3,p) {
+  color: inherit;
+}
