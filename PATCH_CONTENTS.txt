@@ -1,0 +1,13 @@
+SOCIALITY NEON OBJECT STORAGE — PATCH V38
+Target commit: 33d78a62c29febd7f1b0f77f42594e9c08bfcc3b
+
+REPLACE
+- src/lib/server/sociality-media.js
+
+ADD
+- migrations/20261202_sociality_neon_object_storage_v38.sql
+- SOCIALITY_NEON_GITHUB_PATCH_README.md
+
+No frontend files changed.
+No secret files included.
+No Neon migration executed by creating this archive.
