@@ -106,9 +106,7 @@
 .sociality-shell textarea:focus-visible,
 .sociality-shell select:focus-visible { outline-color: var(--sociality-accent, #a78bfa) !important; }
 
-/* Original crown wallpaper is the default canvas; user can switch/upload another image or video. */
-.sociality-shell[data-wallpaper-style="crown"] { background-position: center 42% !important; background-size: cover !important; background-attachment: fixed !important; }
-.sociality-shell[data-wallpaper-style="crown"]::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.28)); }
+/* The retired crown wallpaper is intentionally not a selectable background. */
 .sociality-shell[data-wallpaper-style="design"],
 .sociality-shell[data-wallpaper-style="custom"] { background-image: none !important; }
 

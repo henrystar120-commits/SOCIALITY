@@ -1,5 +1,5 @@
 import { db, currentUser } from "../../../../../lib/server/sociality.js";
-import { readMediaRow, mediaResponse, mediaSignatureMatches } from "../../../../../lib/server/sociality-media.js";
+import { createPresignedMediaDownload, headMediaObject, readMediaRow, mediaResponse, mediaSignatureMatches } from "../../../../../lib/server/sociality-media.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +23,20 @@ export async function GET(request, context) {
       );
       const row = result.rows[0];
       if (!row) return Response.json({ ok: false, error: "Média introuvable ou accès refusé." }, { status: 404 });
+      if (row.storage_provider === "r2" || row.storage_provider === "neon") {
+        if (!row.storage_key) return Response.json({ ok: false, error: "Référence de stockage absente." }, { status: 404 });
+        const object = await headMediaObject(row.storage_key);
+        if (!object || (Number(row.size_bytes) > 0 && object.size !== Number(row.size_bytes))) {
+          return Response.json({ ok: false, error: "Fichier absent ou incomplet dans Neon Object Storage." }, { status: 404 });
+        }
+        const signed = createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
+        return new Response(null, { status: 302, headers: {
+          Location: signed.url,
+          "Cache-Control": "private, no-store, max-age=0",
+          "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff",
+        } });
+      }
       const bytes = await readMediaRow(row, "media_data");
       if (!bytes || !mediaSignatureMatches(bytes, row.mime_type)) return Response.json({ ok: false, error: "Fichier absent, altéré ou invalide dans le stockage objet." }, { status: 404 });
       return mediaResponse(bytes, row.mime_type, { etag: row.etag });
