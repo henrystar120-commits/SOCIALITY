@@ -1,0 +1,433 @@
+/* SOCIALITY V43 — responsive sizing, dark-only consistency and interaction polish. */
+
+:root {
+  color-scheme: dark;
+  --sociality-page: #080a0e;
+  --sociality-surface: #11151c;
+  --sociality-raised: #181e27;
+  --sociality-muted: #9aa5b4;
+  --sociality-line: rgba(255,255,255,.095);
+}
+
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  background: var(--sociality-page);
+}
+
+body, input, textarea, select, button {
+  color-scheme: dark;
+}
+
+.sociality-shell {
+  width: 100%;
+  min-width: 0;
+  min-height: 100svh;
+  overflow-x: clip !important;
+  background: var(--sociality-page) !important;
+  color: #edf0f5 !important;
+  --ui-page: #080a0e !important;
+  --ui-surface: #11151c !important;
+  --ui-raised: #181e27 !important;
+  --ui-text: #edf0f5 !important;
+  --ui-muted: #9aa5b4 !important;
+  --ui-border: rgba(255,255,255,.095) !important;
+  --adaptive-surface: #11151c !important;
+  --adaptive-raised: #181e27 !important;
+  --adaptive-ink: #edf0f5 !important;
+  --adaptive-muted: #9aa5b4 !important;
+  --adaptive-border: rgba(255,255,255,.095) !important;
+}
+
+.sociality-shell main,
+.sociality-shell main > *,
+.sociality-shell main section,
+.sociality-shell .grid,
+.sociality-shell .grid > *,
+.sociality-shell [class*="flex"] > * {
+  min-width: 0;
+}
+
+.sociality-shell main {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.sociality-shell img,
+.sociality-shell video,
+.sociality-shell canvas,
+.sociality-shell svg {
+  max-width: 100%;
+}
+
+.sociality-shell :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  color-scheme: dark !important;
+  color: #edf0f5;
+}
+
+.sociality-shell :is(input, textarea, select)::placeholder {
+  color: #778394;
+}
+
+.sociality-shell :is(button, a, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sociality-shell :is(button, a):focus-visible,
+.sociality-shell :is(input, textarea, select):focus-visible {
+  outline: 2px solid rgba(167,139,250,.78);
+  outline-offset: 2px;
+}
+
+/* A single, calm graphite treatment for older light-mode fragments. */
+.sociality-shell [class*="bg-[#fafbfc]"],
+.sociality-shell [class*="bg-[#f5f6f8]"],
+.sociality-shell [class*="bg-[#f5f6f7]"],
+.sociality-shell [class*="bg-[#f4f4f7]"],
+.sociality-shell [class*="bg-[#f3f1f8]"],
+.sociality-shell [class*="bg-[#f1f1f5]"],
+.sociality-shell [class*="bg-[#eef0f4]"],
+.sociality-shell [class*="bg-[#eee9fb]"] {
+  background: #1a202a !important;
+  background-image: none !important;
+  color: #e8edf5 !important;
+}
+
+.sociality-shell [class*="border-[#e6e7ed]"],
+.sociality-shell [class*="border-[#e4e5eb]"],
+.sociality-shell [class*="border-[#e3e5eb]"],
+.sociality-shell [class*="border-[#dfe1e8]"],
+.sociality-shell [class*="border-[#cfd3dc]"] {
+  border-color: rgba(255,255,255,.12) !important;
+}
+
+.sociality-shell [class*="text-[#292d38]"],
+.sociality-shell [class*="text-[#303441]"],
+.sociality-shell [class*="text-[#494e5c]"],
+.sociality-shell [class*="text-[#555b69]"],
+.sociality-shell [class*="text-[#626978]"],
+.sociality-shell [class*="text-[#656b78]"],
+.sociality-shell [class*="text-[#737988]"],
+.sociality-shell [class*="text-[#777d89]"],
+.sociality-shell [class*="text-[#858b99]"] {
+  color: #aeb8c7 !important;
+}
+
+/* Notes — subdued dark surface, no bright chip or pale card in dark mode. */
+.sociality-shell .sociality-notes-panel {
+  background: #10151d !important;
+  border-color: rgba(255,255,255,.09) !important;
+  color: #edf0f5 !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.22) !important;
+}
+.sociality-shell .sociality-notes-panel h2 { color: #f2f4f8 !important; }
+.sociality-shell .sociality-notes-panel button { min-width: 0; }
+.sociality-shell .sociality-notes-panel button > span:last-child { color: #9aa5b4 !important; }
+.sociality-shell .sociality-notes-panel button > span.relative > span.absolute {
+  border-color: #10151d !important;
+  background: #a78bfa !important;
+  color: #fff !important;
+}
+.sociality-shell .sociality-note-add {
+  color: #c9baff !important;
+  border: 1px solid rgba(167,139,250,.24);
+  background: rgba(167,139,250,.09) !important;
+  border-radius: 999px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+.sociality-shell .sociality-note-modal {
+  background: #111720 !important;
+  border-color: rgba(255,255,255,.13) !important;
+  color: #edf0f5 !important;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  overflow-y: auto;
+}
+.sociality-shell .sociality-note-modal textarea {
+  background: #1b2330 !important;
+  border: 1px solid rgba(255,255,255,.09);
+  color: #f4f6fa !important;
+}
+.sociality-shell .sociality-note-modal textarea::placeholder { color: #778394 !important; }
+.sociality-shell .sociality-note-overlay { background: rgba(0,0,0,.78) !important; }
+
+/* Theme state is intentionally dark-only for this release. */
+.sociality-dark-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(167,139,250,.24);
+  border-radius: 999px;
+  background: rgba(167,139,250,.09);
+  color: #d4c8ff;
+  padding: 8px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Wallpaper studio and welcome dialog previously contained white-only surfaces. */
+.sociality-wallpaper-picker {
+  color: #edf0f5 !important;
+  background: #111720 !important;
+  border: 1px solid rgba(255,255,255,.13) !important;
+}
+.sociality-wallpaper-picker [class*="bg-white"],
+.sociality-wallpaper-picker [class*="bg-[#fafbfc]"],
+.sociality-wallpaper-picker [class*="bg-[#f5f6f8]"],
+.sociality-wallpaper-picker [class*="bg-[#f5f6f7]"],
+.sociality-wallpaper-picker [class*="bg-[#eef0f4]"] {
+  background: #1a202a !important;
+  background-image: none !important;
+  color: #edf0f5 !important;
+}
+.sociality-wallpaper-picker [class*="border-[#e"],
+.sociality-wallpaper-picker [class*="border-[#d"],
+.sociality-wallpaper-picker [class*="border-white/70"] {
+  border-color: rgba(255,255,255,.13) !important;
+}
+.sociality-wallpaper-picker [class*="text-[#292d38]"],
+.sociality-wallpaper-picker [class*="text-[#303441]"],
+.sociality-wallpaper-picker [class*="text-[#494e5c]"],
+.sociality-wallpaper-picker [class*="text-[#555b69]"],
+.sociality-wallpaper-picker [class*="text-[#626978]"],
+.sociality-wallpaper-picker [class*="text-[#737988]"],
+.sociality-wallpaper-picker [class*="text-[#777d89]"],
+.sociality-wallpaper-picker [class*="text-[#858b99]"] { color: #aeb8c7 !important; }
+.sociality-wallpaper-picker input,
+.sociality-wallpaper-picker select { background: #1a202a !important; color: #edf0f5 !important; border-color: rgba(255,255,255,.13) !important; }
+.sociality-wallpaper-picker input[type="range"] { accent-color: #a78bfa; }
+.sociality-wallpaper-picker-overlay { background: rgba(0,0,0,.82) !important; }
+.sociality-wallpaper-welcome {
+  color: #edf0f5 !important;
+  background: #111720 !important;
+  border-color: rgba(255,255,255,.14) !important;
+}
+.sociality-wallpaper-welcome > div:not(.relative) { background: #111720 !important; }
+.sociality-wallpaper-welcome [class*="text-[#292d38]"],
+.sociality-wallpaper-welcome [class*="text-[#737988]"] { color: #aeb8c7 !important; }
+.sociality-wallpaper-welcome [class*="bg-white"] { background: #1b2330 !important; color: #edf0f5 !important; }
+
+/* Create action: one silver face, one centered plus, no stacked gradients. */
+.sociality-shell .sociality-dock-v17 .sociality-create-button {
+  width: clamp(48px, 4.2vw, 56px) !important;
+  height: clamp(48px, 4.2vw, 56px) !important;
+  min-width: clamp(48px, 4.2vw, 56px) !important;
+  aspect-ratio: 1 / 1 !important;
+  border: 1px solid rgba(255,255,255,.78) !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  background: #e8ebf1 !important;
+  background-image: none !important;
+  color: #11151c !important;
+  box-shadow: 0 8px 22px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.9) !important;
+  filter: none !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button::before,
+.sociality-shell .sociality-dock-v17 .sociality-create-button::after {
+  content: none !important;
+  display: none !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-plus {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: #11151c !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-plus svg {
+  width: 27px !important;
+  height: 27px !important;
+  stroke: #11151c !important;
+  stroke-width: 2.1 !important;
+  filter: none !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button:active { transform: scale(.94) !important; }
+
+/* General page layout — flexible widths and more restrained card geometry. */
+.sociality-shell main > section,
+.sociality-shell main > div > section {
+  max-width: 100%;
+}
+.sociality-shell main section[class*="rounded-[28px]"],
+.sociality-shell main section[class*="rounded-[26px]"],
+.sociality-shell main section[class*="rounded-[24px]"] {
+  scroll-margin-top: 84px;
+}
+.sociality-shell main [class*="min-h-[min(70svh"] { min-height: clamp(460px, 70svh, 700px) !important; }
+.sociality-shell .sociality-admin-console { width: 100%; max-width: 100%; min-width: 0; }
+.sociality-shell .sociality-admin-stat { min-height: clamp(100px, 11vw, 132px) !important; }
+.sociality-shell .sociality-admin-chart { height: clamp(140px, 18vw, 190px) !important; }
+.sociality-shell .sociality-admin-console :is(input,select,button) { max-width: 100%; }
+.sociality-shell .sociality-admin-console .overflow-x-auto { scrollbar-width: thin; }
+
+/* ALGO — compact conversation bubbles and a visible, animated local thinking state. */
+.sociality-shell .sociality-algo-panel.sociality-algo-workbench {
+  max-width: 1680px !important;
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)) !important;
+  margin-inline: auto;
+}
+.sociality-shell .sociality-algo-history { overscroll-behavior: contain; scrollbar-gutter: stable; }
+.sociality-shell .sociality-algo-history > div > div[class*="max-w-[min(760px"] { overflow-wrap: anywhere; }
+.sociality-shell .sociality-algo-typing-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 18px 18px 18px 5px;
+  background: #1a202b;
+  color: #cbd3df;
+  padding: 10px 13px;
+  font-size: 10px;
+}
+.sociality-algo-thinking-dots { display: inline-flex; align-items: center; gap: 4px; }
+.sociality-algo-thinking-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #bca8ff;
+  animation: socialityAlgoTyping 1.05s ease-in-out infinite;
+}
+.sociality-algo-thinking-dots i:nth-child(2) { animation-delay: .14s; }
+.sociality-algo-thinking-dots i:nth-child(3) { animation-delay: .28s; }
+@keyframes socialityAlgoTyping { 0%,60%,100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+/* Dark-only colour cleanup for the messaging controls which had pale active chips. */
+.sociality-shell[data-page="Messages"] [class*="bg-[#eee9fb]"],
+.sociality-shell[data-page="Messages"] [class*="bg-[#f3f1f8]"],
+.sociality-shell[data-page="Messages"] [class*="bg-white"] {
+  background: #242a35 !important;
+  color: #e8edf5 !important;
+}
+.sociality-shell[data-page="Messages"] [class*="text-[#604da1]"],
+.sociality-shell[data-page="Messages"] [class*="text-[#684bb3]"] { color: #d1c4ff !important; }
+.sociality-shell[data-page="Messages"] [class*="border-white"] { border-color: rgba(255,255,255,.12) !important; }
+
+/* Tablet and small laptop. */
+@media (max-width: 1100px) {
+  .sociality-shell .sociality-admin-console > .grid { grid-template-columns: minmax(0,1fr) !important; }
+  .sociality-shell .sociality-admin-sidebar {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid rgba(255,255,255,.08) !important;
+  }
+  .sociality-shell .sociality-algo-context { display: none !important; }
+}
+
+@media (max-width: 900px) {
+  .sociality-shell .sociality-algo-sidebar { display: none !important; }
+  .sociality-shell .sociality-algo-main { grid-template-columns: minmax(0,1fr) !important; }
+}
+
+/* Phone layout, including safe areas and narrow Android/iPhone widths. */
+@media (max-width: 767px) {
+  .sociality-shell { padding-bottom: calc(102px + env(safe-area-inset-bottom,0px)) !important; }
+  .sociality-shell > header { min-height: 58px; }
+  .sociality-shell > header > div { height: 58px !important; padding-left: 10px !important; padding-right: 10px !important; gap: 6px !important; }
+  .sociality-shell > header button { flex-shrink: 0; }
+  .sociality-shell main { padding-left: 10px !important; padding-right: 10px !important; }
+  .sociality-shell main section[class*="rounded-[28px]"],
+  .sociality-shell main section[class*="rounded-[26px]"],
+  .sociality-shell main section[class*="rounded-[24px]"] { border-radius: 18px !important; }
+  .sociality-shell .sociality-admin-console { border-radius: 18px !important; }
+  .sociality-shell .sociality-admin-console .grid { gap: 10px !important; }
+  .sociality-shell .sociality-admin-console .sociality-admin-chart { height: 142px !important; }
+  .sociality-shell .sociality-dock.sociality-dock-v17 {
+    left: 50% !important;
+    right: auto !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 540px !important;
+    min-height: 62px !important;
+    padding: 4px 7px !important;
+    bottom: calc(5px + env(safe-area-inset-bottom,0px)) !important;
+    transform: translate3d(-50%,0,0) !important;
+  }
+  .sociality-shell .sociality-dock-v17 > div { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 52px minmax(0,1fr) minmax(0,1fr) !important; gap: 2px !important; }
+  .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) { min-height: 45px !important; padding-inline: 2px !important; }
+  .sociality-shell .sociality-dock-v17 button:not(.sociality-create-button) span:last-child { font-size: 8px !important; }
+  .sociality-shell .sociality-dock-v17 .sociality-create-button { width: 48px !important; height: 48px !important; min-width: 48px !important; }
+  .sociality-shell .sociality-dock-v17 .sociality-create-plus svg { width: 24px !important; height: 24px !important; }
+  .sociality-shell .sociality-algo-panel.sociality-algo-workbench {
+    inset: max(5px,env(safe-area-inset-top,0px)) 5px max(5px,env(safe-area-inset-bottom,0px)) !important;
+    border-radius: 18px !important;
+    max-height: 100dvh !important;
+  }
+  .sociality-shell .sociality-algo-topbar { padding: 10px 12px !important; }
+  .sociality-shell .sociality-algo-history { padding: 12px !important; }
+  .sociality-shell .sociality-algo-welcome h3 { font-size: clamp(17px,5vw,21px) !important; }
+  .sociality-shell .sociality-algo-composer { padding: 10px 10px calc(10px + env(safe-area-inset-bottom,0px)) !important; }
+  .sociality-shell .sociality-algo-composer form { border-radius: 16px !important; }
+  .sociality-shell .sociality-wallpaper-picker { max-height: calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)) !important; padding: 14px !important; border-radius: 20px !important; }
+  .sociality-shell .sociality-wallpaper-picker-overlay,
+  .sociality-shell .sociality-note-overlay { align-items: flex-start !important; padding-top: max(8px,env(safe-area-inset-top,0px)) !important; padding-bottom: max(8px,env(safe-area-inset-bottom,0px)) !important; }
+  .sociality-shell .sociality-note-modal { margin-block: auto; padding: 16px !important; border-radius: 20px !important; }
+  .sociality-shell .sociality-notes-panel { padding: 13px !important; border-radius: 18px !important; }
+  .sociality-shell .sociality-notes-panel .flex.gap-4 { gap: 12px !important; }
+  .sociality-shell .sociality-feed-video-stage { min-height: 180px !important; max-height: 68dvh !important; }
+  .sociality-shell .sociality-feed-video { max-height: 68dvh !important; }
+  .sociality-shell [class*="grid-cols-4"] { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .sociality-shell [class*="grid-cols-3"] { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+}
+
+@media (max-width: 420px) {
+  .sociality-shell > header > div { gap: 3px !important; }
+  .sociality-shell .sociality-create-button { width: 46px !important; height: 46px !important; min-width: 46px !important; }
+  .sociality-shell .sociality-dock-v17 > div { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 48px minmax(0,1fr) minmax(0,1fr) !important; }
+  .sociality-shell .sociality-admin-console .sociality-admin-stat { min-height: 94px !important; }
+  .sociality-shell .sociality-wallpaper-picker [class*="grid-cols-3"] { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell .sociality-algo-thinking-dots i { animation: none !important; opacity: .7; }
+  .sociality-shell *, .sociality-shell *::before, .sociality-shell *::after { scroll-behavior: auto !important; }
+}
+
+/* Personalization settings had a few intentionally white legacy panels. */
+.sociality-shell[data-page="Personnalisation"] [class*="bg-white"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#faf"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#f5"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#f4"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#f3"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#f1"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#eef"],
+.sociality-shell[data-page="Personnalisation"] [class*="bg-[#eee"] {
+  background: #1a202a !important;
+  background-image: none !important;
+  color: #edf0f5 !important;
+}
+.sociality-shell[data-page="Personnalisation"] [class*="border-[#d"],
+.sociality-shell[data-page="Personnalisation"] [class*="border-[#e"] {
+  border-color: rgba(255,255,255,.13) !important;
+}
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#292"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#303"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#494"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#555"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#626"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#737"],
+.sociality-shell[data-page="Personnalisation"] [class*="text-[#858"] {
+  color: #aeb8c7 !important;
+}
+.sociality-shell[data-page="Personnalisation"] .sociality-wallpaper-contrast [class*="bg-[#f"],
+.sociality-shell[data-page="Personnalisation"] .sociality-wallpaper-contrast [class*="bg-white"] {
+  background: #1a202a !important;
+  color: #edf0f5 !important;
+}
+
+@media (max-width: 1100px) {
+  .sociality-shell .sociality-admin-sidebar nav { flex-direction: row !important; flex-wrap: nowrap !important; max-width: 100%; }
+  .sociality-shell .sociality-admin-sidebar nav button { width: auto !important; white-space: nowrap; }
+}
