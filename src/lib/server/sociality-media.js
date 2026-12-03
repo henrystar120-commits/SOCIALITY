@@ -1,5 +1,7 @@
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
  * SOCIALITY media storage adapter for Vercel Node.js + Neon Object Storage.
@@ -227,6 +229,7 @@ async function requestNeon(method, key, options = {}) {
 
   if (options.mimeType) headers.set("content-type", normalizeHeaderValue(options.mimeType));
   if (options.cacheControl) headers.set("cache-control", normalizeHeaderValue(options.cacheControl));
+  if (options.range) headers.set("range", normalizeHeaderValue(options.range));
   for (const [name, value] of Object.entries(cleanMetadata(options.metadata))) {
     headers.set(name, value);
   }
@@ -263,6 +266,197 @@ async function requestNeon(method, key, options = {}) {
     );
   }
   return response;
+}
+
+const S3_CLIENT_CACHE_KEY = "__SOCIALITY_NEON_S3_CLIENT__";
+const VIDEO_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+const VIDEO_UPLOAD_MIME_TYPES = new Set(["video/mp4", "video/webm"]);
+const MEDIA_TICKET_MAX_LIFETIME_SECONDS = 20 * 60;
+
+function getS3Client(config) {
+  const fingerprint = `${config.endpoint}|${config.region}|${config.bucket}|${config.accessKeyId}`;
+  const cached = globalThis[S3_CLIENT_CACHE_KEY];
+  if (cached?.fingerprint === fingerprint && cached.client) return cached.client;
+
+  const client = new S3Client({
+    region: config.region,
+    endpoint: config.endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+    maxAttempts: 2,
+  });
+  globalThis[S3_CLIENT_CACHE_KEY] = { fingerprint, client };
+  return client;
+}
+
+function normalizePresignLifetime(value, fallback = 900) {
+  const requested = Number(value);
+  if (!Number.isFinite(requested)) return fallback;
+  return Math.max(30, Math.min(3600, Math.floor(requested)));
+}
+
+/** Create a short-lived browser PUT URL for an object in the private Neon bucket. */
+export async function createPresignedMediaUpload({ key, mimeType, expiresIn = 900 } = {}) {
+  validateKey(key);
+  const config = requireMediaBucket();
+  const normalizedMime = String(mimeType || "").split(";", 1)[0].trim().toLowerCase();
+  if (!normalizedMime || /[\r\n]/.test(normalizedMime)) {
+    throw new MediaStorageError("Type MIME invalide pour le téléversement.", "MEDIA_STORAGE_INVALID_MIME", 400);
+  }
+  const lifetime = normalizePresignLifetime(expiresIn);
+  const command = new PutObjectCommand({
+    Bucket: config.bucket,
+    Key: key,
+    ContentType: normalizedMime,
+  });
+  const url = await getSignedUrl(getS3Client(config), command, { expiresIn: lifetime });
+  return {
+    url,
+    method: "PUT",
+    headers: { "Content-Type": normalizedMime },
+    expiresIn: lifetime,
+  };
+}
+
+/** Create a short-lived browser GET URL; callers must authorize access first. */
+export async function createPresignedMediaDownload({ key, expiresIn = 300 } = {}) {
+  validateKey(key);
+  const config = requireMediaBucket();
+  const lifetime = normalizePresignLifetime(expiresIn);
+  const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
+  const url = await getSignedUrl(getS3Client(config), command, { expiresIn: lifetime });
+  return { url, method: "GET", expiresIn: lifetime };
+}
+
+/** Read object metadata without downloading the object body. */
+export async function headMediaObject(key) {
+  if (!key) return null;
+  const response = await requestNeon("HEAD", key, { allowNotFound: true });
+  if (!response) return null;
+  const size = Number(response.headers.get("content-length"));
+  return {
+    size: Number.isSafeInteger(size) && size >= 0 ? size : null,
+    mimeType: response.headers.get("content-type") || null,
+    etag: response.headers.get("etag")?.replace(/^"|"$/g, "") || null,
+    lastModified: response.headers.get("last-modified") || null,
+  };
+}
+
+/** Fetch only the first bytes needed to validate a media container signature. */
+export async function getMediaObjectPrefix(key, byteCount = 16) {
+  if (!key) return null;
+  const length = Math.max(1, Math.min(64, Math.floor(Number(byteCount) || 16)));
+  const response = await requestNeon("GET", key, { allowNotFound: true, range: `bytes=0-${length - 1}` });
+  if (!response) return null;
+  return new Uint8Array(await response.arrayBuffer()).subarray(0, length);
+}
+
+function getMediaTicketSigningKey() {
+  // The dedicated secret is optional. The Neon S3 secret is a stable fallback
+  // already required by the upload adapter, avoiding another deployment secret.
+  const secret = envValue("SOCIALITY_MEDIA_TICKET_SECRET") || requireMediaBucket().secretAccessKey;
+  if (!secret || secret.length < 16) {
+    throw new MediaStorageError("Secret de signature des tickets média indisponible.", "MEDIA_TICKET_SECRET_MISSING", 503);
+  }
+  return createHash("sha256")
+    .update("SOCIALITY_MEDIA_UPLOAD_TICKET_V1\0", "utf8")
+    .update(secret, "utf8")
+    .digest();
+}
+
+function mediaTicketSignature(encodedPayload) {
+  return createHmac("sha256", getMediaTicketSigningKey()).update(encodedPayload, "utf8").digest();
+}
+
+function isTicketUuid(value) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+/** Sign the upload metadata so a client cannot change ownership, key, or size. */
+export function createMediaUploadTicket({ ownerId, postId, mediaId, finalKey, fileName, mimeType, sizeBytes, expiresAt } = {}) {
+  const owner = String(ownerId || "");
+  const post = String(postId || "");
+  const media = String(mediaId || "");
+  const key = String(finalKey || "");
+  const mime = String(mimeType || "").split(";", 1)[0].trim().toLowerCase();
+  const size = Number(sizeBytes);
+  const expiry = new Date(expiresAt).getTime();
+  const now = Date.now();
+
+  if (!owner || owner.length > 160 || !isTicketUuid(post) || !isTicketUuid(media)) {
+    throw new MediaStorageError("Identifiants du ticket vidéo invalides.", "MEDIA_TICKET_INVALID", 400);
+  }
+  validateKey(key);
+  if (!key.startsWith(`posts/${owner}/${post}/`)) {
+    throw new MediaStorageError("Le ticket ne correspond pas au chemin du propriétaire.", "MEDIA_TICKET_INVALID_KEY", 400);
+  }
+  if (!VIDEO_UPLOAD_MIME_TYPES.has(mime)) {
+    throw new MediaStorageError("Format vidéo non autorisé pour ce ticket.", "MEDIA_TICKET_INVALID_MIME", 415);
+  }
+  if (!Number.isSafeInteger(size) || size < 16 || size > VIDEO_UPLOAD_MAX_BYTES) {
+    throw new MediaStorageError("Taille vidéo invalide pour ce ticket.", "MEDIA_TICKET_INVALID_SIZE", 413);
+  }
+  if (!Number.isFinite(expiry) || expiry <= now || expiry > now + MEDIA_TICKET_MAX_LIFETIME_SECONDS * 1000) {
+    throw new MediaStorageError("Expiration du ticket vidéo invalide.", "MEDIA_TICKET_INVALID_EXPIRY", 400);
+  }
+
+  const payload = {
+    v: 1,
+    ownerId: owner,
+    postId: post,
+    mediaId: media,
+    finalKey: key,
+    fileName: safeFileName(fileName || "sociality-video"),
+    mimeType: mime,
+    sizeBytes: size,
+    iat: Math.floor(now / 1000),
+    exp: Math.floor(expiry / 1000),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signature = mediaTicketSignature(encoded).toString("base64url");
+  return `${encoded}.${signature}`;
+}
+
+/** Verify an upload ticket with constant-time signature comparison and expiry checks. */
+export function verifyMediaUploadTicket(ticket) {
+  if (typeof ticket !== "string" || ticket.length > 4096) return null;
+  const parts = ticket.split(".");
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return null;
+
+  let suppliedSignature;
+  let payload;
+  try {
+    suppliedSignature = Buffer.from(parts[1], "base64url");
+    const expectedSignature = mediaTicketSignature(parts[0]);
+    if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature)) return null;
+    payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (!payload || payload.v !== 1 || !Number.isSafeInteger(payload.exp) || payload.exp <= now) return null;
+  if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 60 || payload.exp - payload.iat > MEDIA_TICKET_MAX_LIFETIME_SECONDS) return null;
+  if (typeof payload.ownerId !== "string" || !payload.ownerId || !isTicketUuid(payload.postId) || !isTicketUuid(payload.mediaId)) return null;
+  if (typeof payload.finalKey !== "string" || !payload.finalKey.startsWith(`posts/${payload.ownerId}/${payload.postId}/`)) return null;
+  try { validateKey(payload.finalKey); } catch { return null; }
+  if (!VIDEO_UPLOAD_MIME_TYPES.has(payload.mimeType)) return null;
+  if (!Number.isSafeInteger(payload.sizeBytes) || payload.sizeBytes < 16 || payload.sizeBytes > VIDEO_UPLOAD_MAX_BYTES) return null;
+  if (typeof payload.fileName !== "string" || payload.fileName !== safeFileName(payload.fileName)) return null;
+
+  return {
+    ownerId: payload.ownerId,
+    postId: payload.postId,
+    mediaId: payload.mediaId,
+    finalKey: payload.finalKey,
+    fileName: payload.fileName,
+    mimeType: payload.mimeType,
+    sizeBytes: payload.sizeBytes,
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+  };
 }
 
 export async function putMediaObject({ key, bytes, mimeType, metadata = {} }) {

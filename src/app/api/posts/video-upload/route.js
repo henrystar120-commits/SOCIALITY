@@ -83,7 +83,7 @@ export async function POST(request) {
     const finalKey = `posts/${String(user.id)}/${postId}/${mediaId}-${fileName}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     try {
-      const upload = createPresignedMediaUpload({ key: finalKey, mimeType, expiresIn: 900 });
+      const upload = await createPresignedMediaUpload({ key: finalKey, mimeType, expiresIn: 900 });
       const ticket = createMediaUploadTicket({
         ownerId: String(user.id), postId, mediaId, finalKey,
         fileName, mimeType, sizeBytes, expiresAt,

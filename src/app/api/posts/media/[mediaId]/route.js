@@ -29,7 +29,7 @@ export async function GET(request, context) {
         if (!object || (Number(row.size_bytes) > 0 && object.size !== Number(row.size_bytes))) {
           return Response.json({ ok: false, error: "Fichier absent ou incomplet dans Neon Object Storage." }, { status: 404 });
         }
-        const signed = createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
+        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
         return new Response(null, { status: 302, headers: {
           Location: signed.url,
           "Cache-Control": "private, no-store, max-age=0",
