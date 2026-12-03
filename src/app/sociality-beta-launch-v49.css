@@ -49,3 +49,14 @@
 @media (prefers-reduced-motion: reduce) {
   .sociality-pwa-install, .sociality-pwa-dialog-install { animation: none !important; transition: none !important; }
 }
+
+
+/* SOCIALITY Unified Beta V50 · responsive device-specific PWA guide */
+.sociality-pwa-unified-dialog { max-height: min(92dvh, 820px); overflow-y: auto; }
+.sociality-pwa-unified-dialog button:focus-visible,
+.sociality-pwa-unified-dialog select:focus-visible { outline: 2px solid #c7b8ff; outline-offset: 3px; }
+.sociality-pwa-unified-dialog .sociality-pwa-dialog-note { margin: 13px 0; }
+@media (max-width: 420px) {
+  .sociality-pwa-unified-dialog { padding: 17px; }
+  .sociality-pwa-unified-dialog .grid { gap: 6px; }
+}

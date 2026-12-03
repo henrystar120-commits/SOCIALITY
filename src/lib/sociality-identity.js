@@ -13,6 +13,7 @@ export const ACCOUNT_TYPES = [
   { value: "media", label: "Média", description: "Publication, chaîne ou média éditorial." },
   { value: "organization", label: "Organisation", description: "Association, collectif ou communauté structurée." },
   { value: "institution", label: "Institution", description: "Établissement ou institution publique ou privée." },
+  { value: "student", label: "Étudiant", description: "Compte destiné à la vie et aux communautés étudiantes." },
   { value: "public_figure", label: "Personnalité publique", description: "Présence publique ou notoriété reconnue." },
   { value: "official", label: "Compte officiel", description: "Compte représentant officiellement une entité." },
 ];
@@ -69,7 +70,7 @@ export function resolveIdentityBadges(identity = {}) {
   if (["semi_admin", "semiadmin"].includes(role)) keys.add("semi_admin");
   const tier = identity.subscriptionTier || identity.subscription_tier || "free";
   if (tier && tier !== "free" && SUBSCRIPTION_BADGES[tier]) keys.add(tier);
-  const priority = ["founder", "cofounder", "super_admin", "admin", "semi_admin", "official", "ambassador", "partner", "tester_premium", "tester", "verified", "creator_elite", "business_premium", "advertiser_premium", "creator_premium", "premium"];
+  const priority = ["super_admin", "admin", "semi_admin", "founder", "cofounder", "official", "ambassador", "partner", "tester_premium", "tester", "verified", "creator_elite", "business_premium", "advertiser_premium", "creator_premium", "premium"];
   return [...keys].sort((a, b) => priority.indexOf(a) - priority.indexOf(b));
 }
 

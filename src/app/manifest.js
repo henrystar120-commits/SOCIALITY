@@ -1,9 +1,9 @@
 export default function manifest() {
   return {
     id: "/",
-    name: "SOCIALITY — Le lien en version plus humaine",
+    name: "SOCIALITY — Unified Beta",
     short_name: "SOCIALITY",
-    description: "Connecte-toi au monde, partage tes moments et crée tes connexions.",
+    description: "SOCIALITY Unified Beta : connecte-toi, partage et crée tes connexions.",
     start_url: "/?source=pwa",
     scope: "/",
     display: "standalone",

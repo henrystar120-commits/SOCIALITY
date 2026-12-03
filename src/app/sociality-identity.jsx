@@ -30,16 +30,22 @@ export function IdentityBadge({ badgeKey, compact = true }) {
 }
 
 export function IdentityBadgeList({ identity, compact = true, limit = 5, className = "" }) {
-  const keys = resolveIdentityBadges(identity || {}).slice(0, limit);
+  const allKeys = resolveIdentityBadges(identity || {});
+  const keys = compact ? allKeys.slice(0, 1) : allKeys.slice(0, limit);
   if (!keys.length) return null;
-  return <span className={`sis-badges ${className}`} aria-label="Distinctions SOCIALITY">{keys.map((key) => <IdentityBadge key={key} badgeKey={key} compact={compact}/>)}</span>;
+  const hiddenCount = Math.max(0, allKeys.length - keys.length);
+  const hiddenLabels = allKeys.slice(keys.length).map((key) => getIdentityBadgeDefinition(key)?.label).filter(Boolean);
+  return <span className={`sis-badges ${className}`} aria-label={`Distinctions SOCIALITY : ${allKeys.map((key) => getIdentityBadgeDefinition(key)?.label).filter(Boolean).join(", ")}`}>
+    {keys.map((key) => <IdentityBadge key={key} badgeKey={key} compact={compact}/>) }
+    {compact && hiddenCount > 0 && <span className="sis-badge-count" title={hiddenLabels.join(" · ")} aria-label={`${hiddenCount} autre distinction${hiddenCount > 1 ? "s" : ""}`}>+{hiddenCount}</span>}
+  </span>;
 }
 
 export function IdentityTypePill({ accountType }) {
   const labels = {
     personal: "Personnel", creator: "Créateur", artist: "Artiste", professional: "Professionnel",
     business: "Entreprise", advertiser: "Annonceur", media: "Média", organization: "Organisation", institution: "Institution",
-    public_figure: "Personnalité publique", official: "Compte officiel",
+    public_figure: "Personnalité publique", official: "Compte officiel", student: "Étudiant",
   };
   const label = labels[accountType];
   return label && accountType !== "personal" ? <span className={`sis-type-pill sis-type-pill--${accountType}`} title={`Catégorie de compte : ${label}`}>{label}</span> : null;

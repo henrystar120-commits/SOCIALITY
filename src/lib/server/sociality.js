@@ -131,6 +131,7 @@ export async function currentUser(request, client) {
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
             u.bio, u.role, u.status, u.created_at,
             u.account_type, u.subscription_tier, u.verification_status,
+            u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
               FROM sociality_user_identity_badges b
               WHERE b.user_id = u.id AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
@@ -160,6 +161,10 @@ export function safeUser(user) {
     subscriptionTier: user.subscription_tier || "free",
     verificationStatus: user.verification_status || "none",
     identityBadges: Array.isArray(user.identity_badges) ? user.identity_badges : [],
+    bannerUrl: user.profile_banner_media_id ? `/api/profile/media/${encodeURIComponent(String(user.profile_banner_media_id))}` : "",
+    profileLinks: Array.isArray(user.profile_links) ? user.profile_links : [],
+    profileSections: Array.isArray(user.profile_sections) ? user.profile_sections : [],
+    profileCustomization: user.profile_customization && typeof user.profile_customization === "object" ? user.profile_customization : {},
   };
 }
 

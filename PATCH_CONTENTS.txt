@@ -1,15 +1,43 @@
-SOCIALITY BETA V49 — PATCH CUMULATIF GITHUB
+SOCIALITY — UNIFIED BETA V50
+Patch cumulatif V47 + V48 + V49 + V50.
 
-Ce patch inclut uniquement les fichiers nouveaux ou modifiés par rapport à l'archive SOCIALITY-main (2).zip fournie pour ce chantier.
+Fichiers à téléverser à la racine du dépôt :
+- README-SOCIALITY-UNIFIED-BETA-V50-FR.md
+- migrations/20261203_sociality_beta_center_v49.sql
+- migrations/20261203_sociality_unified_beta_v50.sql
+- migrations/20261203_sociality_video_engine_v48.sql
+- package.json
+- public/sw.js
+- scripts/check-sociality-beta-launch-v49.mjs
+- scripts/check-sociality-reels-v47.mjs
+- scripts/check-sociality-unified-beta-v50.mjs
+- scripts/check-sociality-video-v48.mjs
+- scripts/sociality-video-worker.mjs
+- src/app/api/admin/beta/route.js
+- src/app/api/admin/video/route.js
+- src/app/api/beta/feedback/route.js
+- src/app/api/health/route.js
+- src/app/api/posts/video-upload/route.js
+- src/app/api/profile/route.js
+- src/app/api/reels/route.js
+- src/app/api/video/enhance/route.js
+- src/app/api/video/jobs/[jobId]/route.js
+- src/app/api/video/jobs/route.js
+- src/app/api/video/stream/[mediaId]/route.js
+- src/app/layout.js
+- src/app/manifest.js
+- src/app/page.js
+- src/app/pwa-install-prompt.jsx
+- src/app/sociality-beta-launch-v49.css
+- src/app/sociality-identity.jsx
+- src/app/sociality-redesign.css
+- src/app/sociality-reel-video.jsx
+- src/app/video-studio-pro.css
+- src/app/video-studio-pro.jsx
+- src/lib/client/sociality-api.js
+- src/lib/server/sociality-media.js
+- src/lib/server/sociality-video.js
+- src/lib/server/sociality.js
+- src/lib/sociality-identity.js
 
-Ordre SQL : migration V38 existante si absente, puis migrations/20261203_sociality_video_engine_v48.sql si V48 absente, puis migrations/20261203_sociality_beta_center_v49.sql.
-
-Worker vidéo : processus Node persistant avec FFmpeg/FFprobe. Variables secrètes décrites dans README-SOCIALITY-BETA-V49-FR.md. Commande : npm run video:worker.
-
-LIMITES CONNUES :
-- Le pipeline vidéo utilise FFmpeg et filtres, pas de modèle neuronal d'IA.
-- HLS natif sur les navigateurs compatibles (notamment Safari) ; MP4 progressif H.264/AAC sur navigateurs sans HLS natif. Pas de HLS.js/ABR dans Chromium/Firefox.
-- Les anciens jobs V48 doivent être retraités pour générer playback.mp4.
-- Build Next.js et tests de vrais navigateurs/production à exécuter après installation des dépendances et déploiement.
-
-Voir README-SOCIALITY-BETA-V49-FR.md pour les instructions détaillées.
+Consulter README-SOCIALITY-UNIFIED-BETA-V50-FR.md avant d’exécuter les migrations ou de démarrer le worker.

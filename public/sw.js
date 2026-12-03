@@ -1,8 +1,8 @@
-/* SOCIALITY PWA · Beta 1
+/* SOCIALITY PWA · Unified Beta
  * Only public static assets are cached. Authenticated API responses, private
  * media, messages, posts and HTML documents are never stored by this worker.
  */
-const CACHE_NAME = "sociality-beta1-static-v1";
+const CACHE_NAME = "sociality-unified-beta-v50-static-v1";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
   OFFLINE_URL,
@@ -23,7 +23,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith("sociality-beta1-") && key !== CACHE_NAME).map((key) => caches.delete(key)));
+    await Promise.all(keys.filter((key) => (key.startsWith("sociality-beta1-") || key.startsWith("sociality-unified-beta-")) && key !== CACHE_NAME).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
 });
