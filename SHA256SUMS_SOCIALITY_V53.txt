@@ -1,0 +1,6 @@
+129effa71835453216c54d380a7b052c48005ee9064613790dabbf433a5ca6bb  package.json
+d1853e15302bc50c85eba16ffa2c910107b939f6293a092a4cf1694e8c767374  scripts/check-sociality-media-upload-v53.mjs
+778593c20412f0b101f4d6b1d846a3d7d9774d520a34fbbca4a9997a2b37f1f9  src/app/page.js
+1c8f03d71bb078e1d447171d43e16c71df188788fbd7232ebfe752d104b23b3e  src/app/api/posts/media-upload/route.js
+10fa08369f41ee789adc3f42fa746f5771868528b57c120266c115bbbc695e6e  src/lib/server/sociality-media.js
+0b6cb75a3f04221ae89d834dc290f0d605b963ac89fdfbae031539c5af2559cf  README-SOCIALITY-MEDIA-PUBLISH-V53-FR.md

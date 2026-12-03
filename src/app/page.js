@@ -2708,29 +2708,95 @@ export default function Home() {
 
   const publishPost = async () => {
     if (!requireAccount()) return;
+    if (postPublishing) return;
     const content = draft.trim();
     const selected = draftMediaList.length ? draftMediaList : (draftMedia ? [draftMedia] : []);
     if (!content && !selected.length) return notify("Ajoute un texte ou un média avant de publier.");
     if (draftPollQuestion.trim()) return notify("Les sondages serveur ne sont pas encore activés. Supprime la question du sondage ou conserve-la dans ton brouillon.");
     const editing = editingPostId ? posts.find((item) => String(item.id) === String(editingPostId)) : null;
     if (editing && (!editing.serverBacked || !editing.own)) return notify("Tu peux modifier uniquement une publication serveur qui t'appartient.");
-    if (postPublishing) return;
     setPostPublishing(true);
+
+    let preparedMedia = null;
     try {
-      const form = new FormData();
-      form.set("content", content);
-      form.set("visibility", ({ "Public": "public", "Abonnés": "followers", "Amis proches": "close_friends", "Privé": "private" })[draftAudience] || "public");
-      form.set("category", draftCategory || "Tout");
-      form.set("hashtags", draftTags);
-      form.set("mentions", draftMentions);
-      form.set("location", draftLocation.trim());
-      form.set("replaceMedia", selected.length ? "true" : "false");
-      for (const item of selected) {
-        if (!item.file) throw new Error(`Le fichier « ${item.name || "média"} » n'est plus disponible. Réimporte-le avant de publier.`);
-        form.append("media", item.file, item.name || item.file.name || "media");
+      let result;
+      if (selected.length) {
+        // Never send binary files through a Vercel Function request body. Vercel
+        // applies a small request payload limit, so obtain short-lived signed
+        // URLs, upload each file directly to Neon Object Storage, then commit
+        // only the signed metadata through our Node API.
+        preparedMedia = await socialityRequest("/api/posts/media-upload", {
+          method: "POST",
+          body: {
+            action: "prepare",
+            postId: editing ? String(editing.id) : undefined,
+            replaceMedia: Boolean(editing),
+            files: selected.map((item) => ({
+              fileName: item.name || item.file?.name || "sociality-media",
+              mimeType: item.file?.type || item.type,
+              sizeBytes: Number(item.file?.size || 0),
+            })),
+          },
+        });
+        if (!preparedMedia?.ok || !Array.isArray(preparedMedia.items) || preparedMedia.items.length !== selected.length) {
+          throw new Error("SOCIALITY n'a pas pu préparer le transfert sécurisé des médias.");
+        }
+
+        for (let index = 0; index < selected.length; index += 1) {
+          const item = selected[index];
+          const signed = preparedMedia.items[index];
+          if (!item.file || !signed?.uploadUrl || !signed?.ticket || !signed?.uploadHeaders) {
+            throw new Error(`Le transfert du média ${index + 1} n'a pas pu être préparé. Réimporte le fichier.`);
+          }
+          await new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open("PUT", signed.uploadUrl, true);
+            Object.entries(signed.uploadHeaders).forEach(([name, value]) => request.setRequestHeader(name, value));
+            request.timeout = 480000;
+            request.addEventListener("load", () => {
+              if (request.status >= 200 && request.status < 300) resolve();
+              else reject(new Error(`Neon a refusé « ${item.name || `média ${index + 1}`} » (HTTP ${request.status}). Vérifie les autorisations CORS du stockage.`));
+            });
+            request.addEventListener("error", () => reject(new Error("Le navigateur n'a pas pu joindre le stockage Neon. Vérifie le CORS du bucket et ta connexion.")));
+            request.addEventListener("timeout", () => reject(new Error(`Le transfert de « ${item.name || `média ${index + 1}`} » a expiré. Réessaie avec une connexion stable.`)));
+            request.send(item.file);
+          });
+        }
+
+        result = await socialityRequest("/api/posts/media-upload", {
+          method: "POST",
+          body: {
+            action: "complete",
+            postId: preparedMedia.postId,
+            replaceMedia: Boolean(editing),
+            tickets: preparedMedia.items.map((item) => item.ticket),
+            content,
+            visibility: ({ "Public": "public", "Abonnés": "followers", "Amis proches": "close_friends", "Privé": "private" })[draftAudience] || "public",
+            category: draftCategory || "Tout",
+            hashtags: draftTags,
+            mentions: draftMentions,
+            location: draftLocation.trim(),
+          },
+        });
+      } else {
+        // Text-only posts and edits retain their existing route and behavior.
+        // Media edits also use the direct-upload route above; this branch handles text-only posts and edits.
+        const form = new FormData();
+        form.set("content", content);
+        form.set("visibility", ({ "Public": "public", "Abonnés": "followers", "Amis proches": "close_friends", "Privé": "private" })[draftAudience] || "public");
+        form.set("category", draftCategory || "Tout");
+        form.set("hashtags", draftTags);
+        form.set("mentions", draftMentions);
+        form.set("location", draftLocation.trim());
+        form.set("replaceMedia", selected.length ? "true" : "false");
+        for (const item of selected) {
+          if (!item.file) throw new Error(`Le fichier « ${item.name || "média"} » n'est plus disponible. Réimporte-le avant de publier.`);
+          form.append("media", item.file, item.name || item.file.name || "media");
+        }
+        const endpoint = editing ? `/api/posts/${encodeURIComponent(editing.id)}` : "/api/posts";
+        result = await socialityRequest(endpoint, { method: editing ? "PATCH" : "POST", body: form });
       }
-      const endpoint = editing ? `/api/posts/${encodeURIComponent(editing.id)}` : "/api/posts";
-      const result = await socialityRequest(endpoint, { method: editing ? "PATCH" : "POST", body: form });
+
       const row = result.post || {};
       const post = mapServerPost({ ...row, username: profile.username, display_name: profile.name, avatar_url: profile.avatar }, serverUserId);
       if (editing) setPosts((current) => current.map((item) => String(item.id) === String(editing.id) ? post : item));
@@ -2740,6 +2806,14 @@ export default function Home() {
       notify(editing ? "Publication et médias enregistrés sur SOCIALITY." : "Publication et médias enregistrés sur le serveur SOCIALITY.");
       void refreshServerFeed();
     } catch (error) {
+      // Abort removes only orphaned uploads; the server checks whether a ticket
+      // has already been attached to a committed post before deleting an object.
+      if (preparedMedia?.items?.length) {
+        await socialityRequest("/api/posts/media-upload", {
+          method: "POST",
+          body: { action: "abort", tickets: preparedMedia.items.map((item) => item.ticket) },
+        }).catch(() => {});
+      }
       notify(error?.message || "La publication n'a pas pu être enregistrée. Ton brouillon est conservé.");
     } finally {
       setPostPublishing(false);

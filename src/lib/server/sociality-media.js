@@ -459,6 +459,110 @@ export function verifyMediaUploadTicket(ticket) {
   };
 }
 
+
+const POST_IMAGE_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+const POST_VIDEO_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+const POST_IMAGE_UPLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const POST_VIDEO_UPLOAD_MIME_TYPES = new Set(["video/mp4", "video/webm"]);
+const POST_MEDIA_TICKET_MAX_LIFETIME_SECONDS = 20 * 60;
+
+/**
+ * Create a short-lived, owner-bound ticket for a direct browser-to-Neon upload
+ * used by normal photo/carousel/video posts. The binary never passes through a
+ * Vercel Function request body (which has a much smaller payload ceiling).
+ */
+export function createPostMediaUploadTicket({ ownerId, postId, mediaId, finalKey, fileName, mimeType, sizeBytes, expiresAt } = {}) {
+  const owner = String(ownerId || "");
+  const post = String(postId || "");
+  const media = String(mediaId || "");
+  const key = String(finalKey || "");
+  const mime = String(mimeType || "").split(";", 1)[0].trim().toLowerCase();
+  const size = Number(sizeBytes);
+  const expiry = new Date(expiresAt).getTime();
+  const now = Date.now();
+  const mediaType = POST_IMAGE_UPLOAD_MIME_TYPES.has(mime) ? "image" : POST_VIDEO_UPLOAD_MIME_TYPES.has(mime) ? "video" : "";
+  const maximum = mediaType === "image" ? POST_IMAGE_UPLOAD_MAX_BYTES : POST_VIDEO_UPLOAD_MAX_BYTES;
+
+  if (!owner || owner.length > 160 || !isTicketUuid(post) || !isTicketUuid(media)) {
+    throw new MediaStorageError("Identifiants du média de publication invalides.", "POST_MEDIA_TICKET_INVALID", 400);
+  }
+  validateKey(key);
+  if (!key.startsWith(`posts/${owner}/${post}/`)) {
+    throw new MediaStorageError("Le ticket ne correspond pas au chemin du propriétaire.", "POST_MEDIA_TICKET_INVALID_KEY", 400);
+  }
+  if (!mediaType) {
+    throw new MediaStorageError("Format non autorisé. Utilise JPG, PNG, WebP, MP4 ou WebM.", "POST_MEDIA_TICKET_INVALID_MIME", 415);
+  }
+  if (!Number.isSafeInteger(size) || size < 16 || size > maximum) {
+    throw new MediaStorageError(mediaType === "image" ? "Une image ne peut pas dépasser 20 Mo." : "Une vidéo ne peut pas dépasser 50 Mo.", "POST_MEDIA_TICKET_INVALID_SIZE", 413);
+  }
+  if (!Number.isFinite(expiry) || expiry <= now || expiry > now + POST_MEDIA_TICKET_MAX_LIFETIME_SECONDS * 1000) {
+    throw new MediaStorageError("Expiration du ticket média invalide.", "POST_MEDIA_TICKET_INVALID_EXPIRY", 400);
+  }
+
+  const payload = {
+    v: 2,
+    kind: "post-media",
+    mediaType,
+    ownerId: owner,
+    postId: post,
+    mediaId: media,
+    finalKey: key,
+    fileName: safeFileName(fileName || "sociality-media"),
+    mimeType: mime,
+    sizeBytes: size,
+    iat: Math.floor(now / 1000),
+    exp: Math.floor(expiry / 1000),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signature = mediaTicketSignature(encoded).toString("base64url");
+  return `${encoded}.${signature}`;
+}
+
+/** Verify a normal post-media ticket before linking an uploaded object to a post. */
+export function verifyPostMediaUploadTicket(ticket) {
+  if (typeof ticket !== "string" || ticket.length > 4096) return null;
+  const parts = ticket.split(".");
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return null;
+
+  let suppliedSignature;
+  let payload;
+  try {
+    suppliedSignature = Buffer.from(parts[1], "base64url");
+    const expectedSignature = mediaTicketSignature(parts[0]);
+    if (suppliedSignature.length !== expectedSignature.length || !timingSafeEqual(suppliedSignature, expectedSignature)) return null;
+    payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (!payload || payload.v !== 2 || payload.kind !== "post-media" || !Number.isSafeInteger(payload.exp) || payload.exp <= now) return null;
+  if (!Number.isSafeInteger(payload.iat) || payload.iat > now + 60 || payload.exp - payload.iat > POST_MEDIA_TICKET_MAX_LIFETIME_SECONDS) return null;
+  if (typeof payload.ownerId !== "string" || !payload.ownerId || !isTicketUuid(payload.postId) || !isTicketUuid(payload.mediaId)) return null;
+  if (typeof payload.finalKey !== "string" || !payload.finalKey.startsWith(`posts/${payload.ownerId}/${payload.postId}/`)) return null;
+  try { validateKey(payload.finalKey); } catch { return null; }
+  const image = POST_IMAGE_UPLOAD_MIME_TYPES.has(payload.mimeType);
+  const video = POST_VIDEO_UPLOAD_MIME_TYPES.has(payload.mimeType);
+  if (!image && !video) return null;
+  if (payload.mediaType !== (image ? "image" : "video")) return null;
+  const maximum = image ? POST_IMAGE_UPLOAD_MAX_BYTES : POST_VIDEO_UPLOAD_MAX_BYTES;
+  if (!Number.isSafeInteger(payload.sizeBytes) || payload.sizeBytes < 16 || payload.sizeBytes > maximum) return null;
+  if (typeof payload.fileName !== "string" || payload.fileName !== safeFileName(payload.fileName)) return null;
+
+  return {
+    ownerId: payload.ownerId,
+    postId: payload.postId,
+    mediaId: payload.mediaId,
+    finalKey: payload.finalKey,
+    fileName: payload.fileName,
+    mimeType: payload.mimeType,
+    mediaType: payload.mediaType,
+    sizeBytes: payload.sizeBytes,
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+  };
+}
+
 export async function putMediaObject({ key, bytes, mimeType, metadata = {} }) {
   if (!mimeType || typeof mimeType !== "string") {
     throw new MediaStorageError("Type MIME du média manquant.", "MEDIA_STORAGE_INVALID_MIME", 400);
