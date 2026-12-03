@@ -1,0 +1,145 @@
+/* SOCIALITY V42 — Admin Control Center, ALGO workspace and creation action. */
+.sociality-shell .sociality-admin-console {
+  background: linear-gradient(145deg, #0d1119 0%, #111722 48%, #0b0e14 100%) !important;
+  color: #f5f6f8 !important;
+}
+.sociality-shell .sociality-admin-sidebar { background: rgba(7, 10, 16, .52); }
+.sociality-shell .sociality-admin-stat { min-height: 142px; box-shadow: inset 0 1px 0 rgba(255,255,255,.025); }
+.sociality-shell .sociality-admin-chart { height: 180px; min-width: 0; }
+.sociality-shell .sociality-admin-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sociality-shell .sociality-admin-console button:focus-visible,
+.sociality-shell .sociality-algo-workbench button:focus-visible,
+.sociality-shell .sociality-algo-workbench textarea:focus-visible {
+  outline: 2px solid rgba(190, 174, 255, .88);
+  outline-offset: 2px;
+}
+.sociality-shell .sociality-admin-console input,
+.sociality-shell .sociality-admin-console select { color-scheme: dark; }
+.sociality-shell .sociality-admin-console input::placeholder { color: rgba(255,255,255,.34); }
+.sociality-shell .sociality-admin-console select option { background: #171d27; color: #fff; }
+
+/* The ALGO panel becomes a wide workspace inspired by modern assistant layouts. */
+.sociality-shell .sociality-algo-panel.sociality-algo-workbench {
+  inset: 16px !important;
+  right: 16px !important;
+  bottom: 16px !important;
+  left: 16px !important;
+  top: 16px !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: none !important;
+  border-radius: 28px !important;
+  background: #10121d !important;
+  color: #fff !important;
+}
+.sociality-shell .sociality-algo-workbench .sociality-algo-topbar {
+  background: linear-gradient(110deg, #171729 0%, #262444 56%, #3b315e 100%) !important;
+  box-shadow: none !important;
+}
+.sociality-shell .sociality-algo-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  min-height: 0;
+  flex: 1 1 auto;
+  background: #10121d;
+}
+.sociality-shell .sociality-algo-chat-column { background: #121522; }
+.sociality-shell .sociality-algo-history { background: radial-gradient(ellipse at 50% 0%, rgba(101,83,157,.12), transparent 42%), #121522; }
+.sociality-shell .sociality-algo-context { background: #0d101a; }
+.sociality-shell .sociality-algo-composer { background: #10131f !important; }
+.sociality-shell .sociality-algo-composer form { background: #1b2030 !important; border-color: rgba(255,255,255,.12) !important; }
+.sociality-shell .sociality-algo-avatar { border-radius: 50% !important; }
+.sociality-shell .sociality-algo-insights { background: #171a27 !important; border-color: rgba(255,255,255,.09) !important; }
+.sociality-shell .sociality-algo-insights button { touch-action: manipulation; }
+
+/* Image-3 inspired create control: clean, perfectly circular and recognizable plus. */
+.sociality-shell .sociality-dock-v17 .sociality-create-button {
+  border-radius: 50% !important;
+  border: 1px solid rgba(255,255,255,.68) !important;
+  background: linear-gradient(145deg, #f7f7f9 0%, #d8dbe2 100%) !important;
+  color: #17191f !important;
+  box-shadow: 0 12px 26px rgba(0,0,0,.34), inset 0 2px 4px rgba(255,255,255,.95), inset 0 -3px 8px rgba(40,44,56,.12) !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button::before {
+  opacity: .14 !important;
+  filter: blur(6px) !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-button::after {
+  inset: 3px !important;
+  border: 1px solid rgba(30,34,44,.12) !important;
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-plus {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(255,255,255,.86), rgba(234,236,241,.58));
+  box-shadow: 0 2px 8px rgba(30,34,45,.10), inset 0 1px 2px rgba(255,255,255,.95);
+}
+.sociality-shell .sociality-dock-v17 .sociality-create-plus svg {
+  width: 31px !important;
+  height: 31px !important;
+  stroke: #20232b !important;
+  stroke-width: 1.8 !important;
+  filter: none !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 .sociality-create-button {
+  border-color: rgba(25,29,38,.14) !important;
+  background: linear-gradient(145deg, #fff 0%, #e4e7ed 100%) !important;
+  color: #17191f !important;
+  box-shadow: 0 9px 22px rgba(17,24,39,.16), inset 0 2px 4px #fff, inset 0 -3px 8px rgba(40,44,56,.08) !important;
+}
+.sociality-shell[data-visual-tone="light"] .sociality-dock-v17 .sociality-create-plus {
+  background: linear-gradient(145deg, #fff, #f0f1f4);
+}
+
+/* Video review: retain source aspect ratio, avoid forced crop and keep controls reachable. */
+.sociality-shell .sociality-feed-video-stage {
+  width: 100%;
+  min-width: 0;
+  min-height: 250px;
+  max-height: min(78dvh, 760px);
+  padding: 0;
+  background: #050609 !important;
+}
+.sociality-shell .sociality-feed-video {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: min(78dvh, 760px);
+  object-fit: contain !important;
+  object-position: center center;
+  background: #050609;
+}
+.sociality-shell .sociality-feed-video-controls { opacity: 1; }
+.sociality-shell .sociality-feed-video-progress { touch-action: pan-x; }
+.sociality-shell .sociality-video-post .sociality-post-video-wrap { background: #050609 !important; }
+@media (hover: hover) and (pointer: fine) {
+  .sociality-shell .sociality-feed-video-controls { transition: background .18s ease, border-color .18s ease; }
+  .sociality-shell .sociality-video-post:hover .sociality-feed-video-controls { background: rgba(7,9,13,.82); border-color: rgba(255,255,255,.2); }
+}
+
+@media (max-width: 1279px) {
+  .sociality-shell .sociality-algo-main { grid-template-columns: minmax(0, 1fr); }
+  .sociality-shell .sociality-algo-context { display: none !important; }
+}
+@media (max-width: 767px) {
+  .sociality-shell .sociality-algo-panel.sociality-algo-workbench {
+    inset: 6px !important;
+    right: 6px !important;
+    bottom: 6px !important;
+    left: 6px !important;
+    top: 6px !important;
+    border-radius: 20px !important;
+  }
+  .sociality-shell .sociality-algo-history { padding: 14px 12px !important; }
+  .sociality-shell .sociality-algo-welcome h3 { font-size: 19px; }
+  .sociality-shell .sociality-admin-console { border-radius: 20px !important; }
+  .sociality-shell .sociality-admin-chart { height: 145px; }
+  .sociality-shell .sociality-feed-video-stage { min-height: 210px; max-height: min(72dvh, 680px); }
+  .sociality-shell .sociality-feed-video { max-height: min(72dvh, 680px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell .sociality-algo-workbench *,
+  .sociality-shell .sociality-create-button * { animation: none !important; transition: none !important; }
+}
