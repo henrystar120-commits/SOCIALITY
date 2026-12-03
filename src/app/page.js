@@ -6,7 +6,7 @@ import VideoStudioPro from "./video-studio-pro.jsx";
 import { IdentityBadgeList, IdentityTypePill } from "./sociality-identity.jsx";
 import { ACCOUNT_TYPES, SUBSCRIPTION_TIERS, IDENTITY_BADGES } from "../lib/sociality-identity.js";
 import SocialityAlgoLab from "./sociality-algo-lab.jsx";
-import { BUILTIN_ALGO_KNOWLEDGE, createAlgoReply } from "../lib/algo/core.js";
+import { BUILTIN_ALGO_KNOWLEDGE, createAlgoReply, ALGO_CORE_VERSION } from "../lib/algo/core.js";
 
 const STORAGE_KEY = "sociality-the-new-universe-v1";
 const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
@@ -1909,7 +1909,7 @@ export default function Home() {
     if (!showAlgoInfo) return undefined;
     if (algoAccountRef.current && algoAccountRef.current !== serverUserId) {
       setAlgoThreadId("");
-      setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO CORE, l'assistant procédural de SOCIALITY. Je peux consulter les connaissances vérifiées, suivre le contexte récent et t'aider à utiliser la plateforme." }]);
+      setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO, l'assistant conversationnel de SOCIALITY. On peut discuter naturellement, parler de tes idées ou je peux t'aider à utiliser la plateforme. Je garde le fil de notre échange et je m'appuie sur des connaissances vérifiées." }]);
       setAlgoFeedback({});
     }
     algoAccountRef.current = serverUserId || "";
@@ -1922,7 +1922,7 @@ export default function Home() {
     let cancelled = false;
     setAlgoCloudStatus("loading");
     setAlgoPrefsReady(false);
-    const welcome = { id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO CORE, l'assistant procédural de SOCIALITY. Je peux consulter les connaissances vérifiées, suivre le contexte récent, rechercher les contenus chargés et t'aider à utiliser la plateforme. Je n'appelle aucun fournisseur IA externe et je préfère te demander une précision plutôt que d'inventer." };
+    const welcome = { id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO, l'assistant conversationnel de SOCIALITY. On peut discuter naturellement, parler de tes idées, retrouver des connaissances vérifiées ou utiliser les fonctions de la plateforme. Je garde le fil de notre échange et je préfère te demander une précision plutôt que d'inventer. Je n'appelle aucun fournisseur IA externe." };
 
     Promise.all([
       socialityRequest("/api/algo/chat", { method: "GET" }),
@@ -5213,7 +5213,7 @@ export default function Home() {
             </div>
 
             {algoPanelTab === "brain" && <section className="sociality-algo-v44-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-              <header className="mb-4 rounded-2xl border border-violet-300/15 bg-gradient-to-br from-[#211b31] to-[#171c26] p-4 sm:p-5"><p className="text-[8px] font-black uppercase tracking-[.2em] text-violet-300">ALGO CORE · ARCHITECTURE</p><h3 className="mt-2 text-xl font-black text-white">Le moteur derrière ALGO</h3><p className="mt-2 max-w-2xl text-[10px] leading-5 text-slate-400">Un moteur procédural propriétaire : il classe les intentions, suit le contexte récent, retrouve des informations validées et compose une réponse explicable. Aucun fournisseur IA externe n'est appelé.</p><div className="mt-3 inline-flex rounded-full border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-1.5 text-[8px] font-bold text-emerald-100/75">Version {"1.0.0-procedural"} · {algoCloudStatus === "synced" ? "mémoire synchronisée" : "mode local disponible"}</div></header>
+              <header className="mb-4 rounded-2xl border border-violet-300/15 bg-gradient-to-br from-[#211b31] to-[#171c26] p-4 sm:p-5"><p className="text-[8px] font-black uppercase tracking-[.2em] text-violet-300">ALGO CORE · ARCHITECTURE</p><h3 className="mt-2 text-xl font-black text-white">Le moteur derrière ALGO</h3><p className="mt-2 max-w-2xl text-[10px] leading-5 text-slate-400">Un moteur conversationnel procédural propriétaire : il reconnaît les salutations et les échanges courants, suit le sujet, comprend les réponses courtes, retrouve des informations validées et compose des réponses variées. Aucun fournisseur IA externe n'est appelé.</p><div className="mt-3 inline-flex rounded-full border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-1.5 text-[8px] font-bold text-emerald-100/75">Version {ALGO_CORE_VERSION} · {algoCloudStatus === "synced" ? "mémoire synchronisée" : "mode local disponible"}</div></header>
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{[
                 ["Language Engine","Normalise les variantes, accents et formulations françaises."],
                 ["Intent Engine","Classe les demandes : aide, vidéo, profil, messagerie, calcul, découverte…"],

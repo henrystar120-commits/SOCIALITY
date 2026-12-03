@@ -1,0 +1,17 @@
+SOCIALITY — ALGO CORE V46 + VIDEO V45 REPAIR
+
+package.json
+package-lock.json
+scripts/check-sociality-media-v45.mjs
+scripts/check-algo-conversation-v46.mjs
+src/app/api/algo/chat/route.js
+src/app/api/posts/media/[mediaId]/route.js
+src/app/api/posts/video-upload/route.js
+src/app/page.js
+src/app/sociality-algo-lab.jsx
+src/lib/algo/core.js
+src/lib/server/sociality-media.js
+README-SOCIALITY-ALGO-CONVERSATION-V46-FR.md
+FILES_INCLUDED_SOCIALITY_V46.txt
+
+Aucune migration Neon, aucun secret, aucun node_modules et aucun dossier .git.

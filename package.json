@@ -8,15 +8,16 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs",
+    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "check:vercel": "node scripts/check-vercel-runtime.mjs",
-    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs",
+    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs",
     "check:sis": "node scripts/check-sociality-identity-v41.mjs",
     "db:algo:v44": "node scripts/apply-sociality-algo-v44.mjs",
-    "check:algo:v44": "node scripts/check-algo-core-v44.mjs"
+    "check:algo:v44": "node scripts/check-algo-core-v44.mjs",
+    "check:algo:v46": "node scripts/check-algo-conversation-v46.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

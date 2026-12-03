@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
-import { createAlgoReply, classifyAlgoIntent } from "../../../../lib/algo/core.js";
+import { createAlgoReply, classifyAlgoIntent, BUILTIN_ALGO_KNOWLEDGE, ALGO_CORE_VERSION } from "../../../../lib/algo/core.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +34,8 @@ function toMessage(row) {
     topic: metadata.topic || null,
     sources: Array.isArray(metadata.sources) ? metadata.sources : [],
     results: Array.isArray(metadata.results) ? cleanResults(metadata.results) : [],
+    dialogueMode: metadata.dialogueMode || null,
+    contextUsed: metadata.contextUsed === true,
     createdAt: row.created_at,
   };
 }
@@ -157,13 +159,24 @@ export async function POST(request) {
         topic: row.metadata?.topic || row.intent || null,
       }));
       const knowledgeResult = await client.query(
-        `SELECT knowledge_key, title, category, content, keywords
+        `SELECT knowledge_key, title, category, content, keywords, enabled
            FROM sociality_algo_knowledge
-          WHERE enabled = TRUE
           ORDER BY updated_at DESC
-          LIMIT 100`,
+          LIMIT 150`,
       );
-      const knowledge = knowledgeResult.rows;
+      // Les connaissances officielles embarquées restent disponibles comme filet de sécurité.
+      // Une entrée désactivée dans Neon retire explicitement son équivalent embarqué.
+      const knowledgeMap = new Map(BUILTIN_ALGO_KNOWLEDGE.map((entry) => [
+        entry.knowledge_key,
+        { ...entry, enabled: true },
+      ]));
+      for (const entry of knowledgeResult.rows) {
+        const key = String(entry.knowledge_key || "");
+        if (!key) continue;
+        if (entry.enabled === false) knowledgeMap.delete(key);
+        else knowledgeMap.set(key, entry);
+      }
+      const knowledge = [...knowledgeMap.values()].filter((entry) => entry.enabled !== false);
       const personality = ["friendly", "professional", "playful", "calm"].includes(body?.personality) ? body.personality : "friendly";
       const responseLength = ["concise", "balanced", "detailed"].includes(body?.responseLength) ? body.responseLength : "balanced";
       const classification = classifyAlgoIntent(message, history);
@@ -189,6 +202,9 @@ export async function POST(request) {
           sources: Array.isArray(generated.sources) ? generated.sources.slice(0, 3) : [],
           results,
           needsClarification: generated.needsClarification === true,
+          dialogueMode: generated.dialogueMode || (generated.intent === "sociality_action" ? "action" : "assistance"),
+          contextUsed: generated.contextUsed === true,
+          engineVersion: ALGO_CORE_VERSION,
         })],
       );
       await client.query(
@@ -203,10 +219,10 @@ export async function POST(request) {
         ok: true,
         threadId: thread.id,
         userMessage: { id: userMessageId, role: "user", text: message },
-        assistantMessage: { id: assistantMessageId, role: "assistant", text: reply, intent: generated.intent || classification.intent, topic: generated.topic || classification.topic, confidence: generated.confidence ?? classification.confidence, sources: generated.sources || [], results },
+        assistantMessage: { id: assistantMessageId, role: "assistant", text: reply, intent: generated.intent || classification.intent, topic: generated.topic || classification.topic, confidence: generated.confidence ?? classification.confidence, sources: generated.sources || [], results, dialogueMode: generated.dialogueMode || null, contextUsed: generated.contextUsed === true },
         reply,
         engine: "ALGO CORE",
-        engineVersion: "1.0.0-procedural",
+        engineVersion: ALGO_CORE_VERSION,
         persisted: true,
       });
     });
