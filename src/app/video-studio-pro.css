@@ -13,9 +13,3 @@
 @media(max-width:900px){.svs-editor-layout{grid-template-columns:minmax(0,1fr)}.svs-settings{position:static}.svs-step-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.svs-header{gap:10px}.svs-header-actions{width:100%;justify-content:space-between}.svs-steps button{font-size:10px;gap:5px;padding:9px 4px}.svs-panel{border-radius:16px;padding:13px}.svs-track{grid-template-columns:64px minmax(0,1fr);gap:7px}.svs-track-label{font-size:8px}.svs-preview-controls .svs-ghost{padding:8px 9px;font-size:9px}.svs-draft-row{flex-wrap:wrap}.svs-draft-row>span{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.svs-root *{transition:none!important;scroll-behavior:auto!important}}
-
-/* SOCIALITY direct-to-Neon video publishing states */
-.svs-server-note button{opacity:1;cursor:pointer;transition:background .18s ease,border-color .18s ease,opacity .18s ease}
-.svs-server-note button:hover:not(:disabled){background:rgba(255,255,255,.08);border-color:#b5a7d8;color:#f5f0ff}
-.svs-server-note button:disabled{opacity:.48;cursor:not-allowed}
-.svs-error{margin-top:10px;border:1px solid rgba(255,120,120,.35);border-radius:10px;background:rgba(125,36,36,.18);padding:10px;color:#ffc1c1;font-size:10px;line-height:1.5}

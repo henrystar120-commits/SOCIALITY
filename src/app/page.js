@@ -5,6 +5,8 @@ import { socialityRequest, mapServerUser, mapServerPost, mapServerStory, mapServ
 import VideoStudioPro from "./video-studio-pro.jsx";
 import { IdentityBadgeList, IdentityTypePill } from "./sociality-identity.jsx";
 import { ACCOUNT_TYPES, SUBSCRIPTION_TIERS, IDENTITY_BADGES } from "../lib/sociality-identity.js";
+import SocialityAlgoLab from "./sociality-algo-lab.jsx";
+import { BUILTIN_ALGO_KNOWLEDGE, createAlgoReply } from "../lib/algo/core.js";
 
 const STORAGE_KEY = "sociality-the-new-universe-v1";
 const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
@@ -807,6 +809,13 @@ export default function Home() {
   const [algoMessages, setAlgoMessages] = useState([
     { id: "algo-welcome", role: "assistant", text: "Salut ! Je suis ALGO, ton assistant local dans SOCIALITY.\n\nJe peux rechercher les contenus déjà disponibles, expliquer les réglages du fil, ajuster tes préférences et organiser tes collections. Je fonctionne directement dans SOCIALITY, sans fournisseur IA externe. Je te précise toujours quand une demande dépasse mes capacités actuelles." }
   ]);
+  const [algoPanelTab, setAlgoPanelTab] = useState("chat");
+  const [algoCloudStatus, setAlgoCloudStatus] = useState("local");
+  const [algoThreadId, setAlgoThreadId] = useState("");
+  const [algoPersonality, setAlgoPersonality] = useState("friendly");
+  const [algoResponseLength, setAlgoResponseLength] = useState("balanced");
+  const [algoPrefsReady, setAlgoPrefsReady] = useState(false);
+  const [algoFeedback, setAlgoFeedback] = useState({});
   const [messagesTab, setMessagesTab] = useState("Tout");
   const [messageSearch, setMessageSearch] = useState("");
   const [activeChat, setActiveChat] = useState("");
@@ -944,6 +953,8 @@ export default function Home() {
   const scheduledProcessingRef = useRef(new Set());
   const toastTimer = useRef(null);
   const appearanceSyncRef = useRef({ revision: 1, ready: false, lastSynced: "", timer: null });
+  const algoPrefsSyncRef = useRef({ lastSynced: "", timer: null });
+  const algoAccountRef = useRef("");
 
   // L'horloge est initialisée après l'hydratation pour rester compatible avec l'export Android.
   useEffect(() => {
@@ -1893,6 +1904,88 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, [scheduledPosts, profile]);
 
+
+  useEffect(() => {
+    if (!showAlgoInfo) return undefined;
+    if (algoAccountRef.current && algoAccountRef.current !== serverUserId) {
+      setAlgoThreadId("");
+      setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO CORE, l'assistant procédural de SOCIALITY. Je peux consulter les connaissances vérifiées, suivre le contexte récent et t'aider à utiliser la plateforme." }]);
+      setAlgoFeedback({});
+    }
+    algoAccountRef.current = serverUserId || "";
+    if (serverAuthStatus !== "authenticated" || !serverUserId) {
+      setAlgoCloudStatus("local");
+      setAlgoPrefsReady(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setAlgoCloudStatus("loading");
+    setAlgoPrefsReady(false);
+    const welcome = { id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Salut ! Je suis ALGO CORE, l'assistant procédural de SOCIALITY. Je peux consulter les connaissances vérifiées, suivre le contexte récent, rechercher les contenus chargés et t'aider à utiliser la plateforme. Je n'appelle aucun fournisseur IA externe et je préfère te demander une précision plutôt que d'inventer." };
+
+    Promise.all([
+      socialityRequest("/api/algo/chat", { method: "GET" }),
+      socialityRequest("/api/algo/preferences", { method: "GET" }),
+    ]).then(([history, preferenceResult]) => {
+      if (cancelled) return;
+      setAlgoThreadId(history.threadId || "");
+      const messages = Array.isArray(history.messages) ? history.messages : [];
+      setAlgoMessages(messages.length ? messages : [welcome]);
+      const preferences = preferenceResult.preferences && typeof preferenceResult.preferences === "object" ? preferenceResult.preferences : {};
+      if (preferences.interestScores && typeof preferences.interestScores === "object") setInterestScores((current) => ({ ...current, ...preferences.interestScores }));
+      if (preferences.mutedCategories && typeof preferences.mutedCategories === "object") setMutedCategories((current) => ({ ...current, ...preferences.mutedCategories }));
+      if (typeof preferences.personalizationEnabled === "boolean") setAlgoPersonalization(preferences.personalizationEnabled);
+      if (typeof preferences.chronological === "boolean") setAlgoChronological(preferences.chronological);
+      if (["friendly", "professional", "playful", "calm"].includes(preferences.personality)) setAlgoPersonality(preferences.personality);
+      if (["concise", "balanced", "detailed"].includes(preferences.responseLength)) setAlgoResponseLength(preferences.responseLength);
+      algoPrefsSyncRef.current.lastSynced = JSON.stringify({
+        interestScores: preferences.interestScores || {},
+        mutedCategories: preferences.mutedCategories || {},
+        personalizationEnabled: preferences.personalizationEnabled !== false,
+        chronological: preferences.chronological === true,
+        personality: ["friendly", "professional", "playful", "calm"].includes(preferences.personality) ? preferences.personality : "friendly",
+        responseLength: ["concise", "balanced", "detailed"].includes(preferences.responseLength) ? preferences.responseLength : "balanced",
+      });
+      setAlgoCloudStatus("synced");
+      setAlgoPrefsReady(true);
+    }).catch((error) => {
+      if (cancelled) return;
+      setAlgoCloudStatus("local");
+      setAlgoPrefsReady(false);
+      console.warn("ALGO_CLOUD_SYNC_UNAVAILABLE", { status: error?.status || "network" });
+    });
+
+    return () => { cancelled = true; };
+  }, [showAlgoInfo, serverAuthStatus, serverUserId]);
+
+  useEffect(() => {
+    if (!showAlgoInfo || serverAuthStatus !== "authenticated" || !serverUserId || !algoPrefsReady) return undefined;
+    const preferences = {
+      interestScores,
+      mutedCategories,
+      personalizationEnabled: algoPersonalization,
+      chronological: algoChronological,
+      personality: algoPersonality,
+      responseLength: algoResponseLength,
+    };
+    const serialized = JSON.stringify(preferences);
+    if (serialized === algoPrefsSyncRef.current.lastSynced) return undefined;
+    if (algoPrefsSyncRef.current.timer) window.clearTimeout(algoPrefsSyncRef.current.timer);
+    algoPrefsSyncRef.current.timer = window.setTimeout(async () => {
+      try {
+        const result = await socialityRequest("/api/algo/preferences", { method: "PATCH", body: { preferences } });
+        algoPrefsSyncRef.current.lastSynced = JSON.stringify(result.preferences || preferences);
+        setAlgoCloudStatus("synced");
+      } catch (error) {
+        setAlgoCloudStatus("local");
+        console.warn("ALGO_PREFERENCES_SYNC_FAILED", { status: error?.status || "network" });
+      }
+    }, 650);
+    return () => {
+      if (algoPrefsSyncRef.current.timer) window.clearTimeout(algoPrefsSyncRef.current.timer);
+    };
+  }, [showAlgoInfo, serverAuthStatus, serverUserId, algoPrefsReady, interestScores, mutedCategories, algoPersonalization, algoChronological, algoPersonality, algoResponseLength]);
 
   useEffect(() => {
     if (showAlgoInfo) algoEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -3697,10 +3790,9 @@ export default function Home() {
 
     if (!handled) {
       const patternReply = buildAlgoPatternReply(text);
-      if (patternReply) {
-        reply = patternReply;
-        handled = true;
-      }
+      // A pattern hint is useful offline, but it must not block ALGO CORE from
+      // trying its knowledge/context engine when the local action router has no answer.
+      if (patternReply) reply = patternReply;
     }
 
     if (!handled) {
@@ -3718,32 +3810,141 @@ export default function Home() {
     if (!handled && topic) {
       reply = `Tu parles de « ${topic} ». Veux-tu que je t'en montre les contenus, que je cherche des comptes, ou que je donne plus de place à ce sujet dans ton fil ?`;
     }
-    return { text: reply, results };
+    return { text: reply, results, handled, topic };
   };
 
-  const sendAlgoMessage = (event) => {
+  const sendAlgoMessage = async (event) => {
     event?.preventDefault();
     const text = algoInput.trim();
     if (!text || algoIsTyping) return;
+    if (text.length > 4000) {
+      notify("Ton message est trop long. ALGO accepte jusqu'à 4 000 caractères.");
+      return;
+    }
+
+    const temporaryUserId = `algo-user-${Date.now()}`;
     setAlgoFaceExpression("thinking");
-    setAlgoMessages((current) => [...current, { id: `algo-user-${Date.now()}`, role: "user", text }]);
+    setAlgoMessages((current) => [...current, { id: temporaryUserId, role: "user", text }]);
     setAlgoInput("");
     setAlgoIsTyping(true);
-    window.setTimeout(() => {
-      try {
-        const response = processAlgoMessage(text);
-        setAlgoMessages((current) => [...current, { id: `algo-answer-${Date.now()}`, role: "assistant", text: response.text, results: response.results }]);
-        setAlgoFaceExpression("speaking");
-        window.setTimeout(() => setAlgoFaceExpression("satisfied"), 420);
-        window.setTimeout(() => setAlgoFaceExpression("idle"), 2600);
-      } catch (error) {
-        console.error("ALGO local response failed", error);
-        setAlgoFaceExpression("confused");
-        notify("ALGO n'a pas pu terminer cette action. Réessaie.");
-      } finally {
-        setAlgoIsTyping(false);
+
+    try {
+      const localResponse = processAlgoMessage(text);
+      const shouldKeepLocalAction = localResponse.handled === true || (localResponse.results || []).length > 0;
+      const localCoreResponse = shouldKeepLocalAction
+        ? { reply: localResponse.text, intent: "sociality_action", topic: localResponse.topic || null, confidence: 1, sources: [], needsClarification: false }
+        : createAlgoReply({
+            message: text,
+            history: algoMessages,
+            knowledge: BUILTIN_ALGO_KNOWLEDGE,
+            profile: { displayName: profile.nickname || profile.name || "" },
+            personality: algoPersonality,
+            responseLength: algoResponseLength,
+          });
+
+      let answer = {
+        ...localCoreResponse,
+        id: `algo-answer-${Date.now()}`,
+        role: "assistant",
+        text: localCoreResponse.reply || localResponse.text,
+        results: localResponse.results || [],
+      };
+
+      if (serverAuthStatus === "authenticated" && serverUserId) {
+        try {
+          const persisted = await socialityRequest("/api/algo/chat", {
+            method: "POST",
+            body: {
+              message: text,
+              threadId: algoThreadId || null,
+              localHandled: shouldKeepLocalAction,
+              localReply: shouldKeepLocalAction ? localResponse.text : "",
+              results: localResponse.results || [],
+              personality: algoPersonality,
+              responseLength: algoResponseLength,
+            },
+          });
+          setAlgoThreadId(persisted.threadId || "");
+          setAlgoCloudStatus("synced");
+          answer = {
+            ...(persisted.assistantMessage || {}),
+            id: persisted.assistantMessage?.id || answer.id,
+            role: "assistant",
+            text: persisted.reply || persisted.assistantMessage?.text || answer.text,
+            results: persisted.assistantMessage?.results || localResponse.results || [],
+            sources: persisted.assistantMessage?.sources || [],
+          };
+          setAlgoMessages((current) => current.map((message) => message.id === temporaryUserId
+            ? { ...message, id: persisted.userMessage?.id || message.id }
+            : message));
+        } catch (error) {
+          setAlgoCloudStatus("local");
+          console.warn("ALGO_CORE_CLOUD_FALLBACK", { status: error?.status || "network" });
+        }
       }
-    }, 420);
+
+      setAlgoMessages((current) => [...current, answer]);
+      setAlgoFaceExpression("speaking");
+      window.setTimeout(() => setAlgoFaceExpression("satisfied"), 420);
+      window.setTimeout(() => setAlgoFaceExpression("idle"), 2600);
+    } catch (error) {
+      console.error("ALGO_CORE_RESPONSE_FAILED", error);
+      setAlgoFaceExpression("confused");
+      notify("ALGO n'a pas pu terminer cette réponse. Réessaie avec une formulation plus précise.");
+    } finally {
+      setAlgoIsTyping(false);
+    }
+  };
+
+  const startNewAlgoThread = async () => {
+    setAlgoThreadId("");
+    setAlgoPanelTab("chat");
+    setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Nouvelle discussion ouverte. Que souhaites-tu explorer ? Je garde les réponses liées à des connaissances vérifiées et je te demande une précision quand il me manque des informations." }]);
+    setLastAlgoResults([]);
+    setAlgoInput("");
+    setShowAlgoTuning(false);
+    setAlgoFaceExpression("happy");
+    if (serverAuthStatus !== "authenticated" || !serverUserId) return;
+    try {
+      const result = await socialityRequest("/api/algo/chat", { method: "POST", body: { action: "new_thread" } });
+      setAlgoThreadId(result.threadId || "");
+      setAlgoCloudStatus("synced");
+    } catch (error) {
+      setAlgoCloudStatus("local");
+      console.warn("ALGO_NEW_THREAD_LOCAL_ONLY", { status: error?.status || "network" });
+    }
+  };
+
+  const submitAlgoFeedback = async (messageId, rating) => {
+    if (!messageId) return;
+    setAlgoFeedback((current) => ({ ...current, [messageId]: rating }));
+    if (serverAuthStatus !== "authenticated" || !serverUserId || !/^[0-9a-f-]{36}$/i.test(String(messageId))) return;
+    try {
+      await socialityRequest("/api/algo/feedback", { method: "POST", body: { messageId, rating } });
+    } catch (error) {
+      setAlgoFeedback((current) => {
+        const next = { ...current };
+        delete next[messageId];
+        return next;
+      });
+      notify(error?.message || "Ton retour n'a pas pu être enregistré.");
+    }
+  };
+
+  const clearAlgoHistory = async () => {
+    if (typeof window !== "undefined" && !window.confirm("Effacer l'historique ALGO synchronisé de ce compte ? Cette action ne supprime aucune autre donnée SOCIALITY.")) return;
+    if (serverAuthStatus === "authenticated" && serverUserId) {
+      try {
+        await socialityRequest("/api/algo/chat", { method: "DELETE" });
+      } catch (error) {
+        notify(error?.message || "L'historique synchronisé n'a pas pu être effacé.");
+        return;
+      }
+    }
+    setAlgoThreadId("");
+    setAlgoMessages([{ id: `algo-welcome-${Date.now()}`, role: "assistant", text: "Historique effacé. Nous pouvons repartir sur une nouvelle discussion." }]);
+    setAlgoFeedback({});
+    notify("Historique ALGO effacé.");
   };
 
   const openAlgoResult = (result) => {
@@ -4975,36 +5176,66 @@ export default function Home() {
         <section className="sociality-algo-panel sociality-algo-workbench fixed inset-2 z-[58] flex overflow-hidden rounded-[28px] border border-white/15 bg-[#10121d] text-white shadow-[0_30px_110px_rgba(0,0,0,.62)] sm:inset-4 xl:inset-6" data-face-motion={algoFaceMotion} data-face-enabled={algoFaceEnabled ? "true" : "false"}>
           <aside className="sociality-algo-sidebar hidden w-[218px] shrink-0 flex-col border-r border-white/[.07] bg-[#0c0e18] p-4 md:flex">
             <div className="mb-7 flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[.06]"><img src="/sociality-mark.png" alt="SOCIALITY" className="h-6 w-6 object-contain"/></span><span><b className="block text-sm font-black tracking-tight">ALGO</b><small className="text-[8px] font-black uppercase tracking-[.2em] text-white/35">Social core</small></span></div>
-            <button onClick={()=>{setAlgoMessages([{id:`algo-welcome-${Date.now()}`,role:"assistant",text:"On repart de zéro. Que veux-tu découvrir sur SOCIALITY ?"}]);setLastAlgoResults([]);setAlgoInput("");setShowAlgoTuning(false);setAlgoFaceExpression("happy");}} className="mb-5 flex items-center justify-center gap-2 rounded-xl bg-[#a78bfa] px-3 py-3 text-[10px] font-black text-white shadow-[0_7px_22px_rgba(167,139,250,.2)] transition hover:bg-[#9276ec]"><Icon name="plus" size={15}/> Nouvelle discussion</button>
+            <button onClick={()=>void startNewAlgoThread()} className="mb-5 flex items-center justify-center gap-2 rounded-xl bg-[#a78bfa] px-3 py-3 text-[10px] font-black text-white shadow-[0_7px_22px_rgba(167,139,250,.2)] transition hover:bg-[#9276ec]"><Icon name="plus" size={15}/> Nouvelle discussion</button>
             <p className="mb-2 px-2 text-[8px] font-black uppercase tracking-[.18em] text-white/30">Espace ALGO</p>
             <nav className="space-y-1">{[{label:"Accueil",icon:"home",action:()=>{setAlgoInput("");setAlgoFaceExpression("happy");}},{label:"Explorer",icon:"explore",action:()=>{setAlgoInput("Trouve des vidéos sur ");setAlgoFaceExpression("writing");}},{label:"Bibliothèque",icon:"bookmark",action:()=>{setShowAlgoInfo(false);goTo("Collections");}},{label:"Préférences",icon:"sliders",action:()=>setShowAlgoTuning((value)=>!value)}].map((item,index)=><button key={item.label} onClick={item.action} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[10px] font-bold transition ${index===0?"bg-white/[.09] text-white":"text-white/50 hover:bg-white/[.06] hover:text-white"}`}><Icon name={item.icon} size={16}/>{item.label}</button>)}</nav>
             <div className="mt-7"><p className="mb-2 px-2 text-[8px] font-black uppercase tracking-[.18em] text-white/30">Raccourcis</p>{["Trouve des vidéos de football","Montre-moi des créateurs","Plus de technologie"].map((item)=><button key={item} onClick={()=>{setAlgoInput(item);setAlgoFaceExpression("writing");}} className="block w-full truncate rounded-lg px-2 py-2 text-left text-[9px] text-white/42 transition hover:bg-white/[.05] hover:text-white/75">{item}</button>)}</div>
-            <div className="mt-auto rounded-2xl border border-white/[.08] bg-white/[.035] p-3"><div className="flex items-center gap-2"><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled&&algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-8 w-8"/><span><b className="block text-[9px]">ALGO actif</b><small className="text-[8px] text-emerald-200/70">Assistant local</small></span></div><p className="mt-2 text-[8px] leading-4 text-white/35">Il utilise les outils disponibles dans SOCIALITY. Les messages ne sont pas envoyés à un fournisseur IA externe.</p></div>
+            <div className="mt-auto rounded-2xl border border-white/[.08] bg-white/[.035] p-3"><div className="flex items-center gap-2"><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled&&algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-8 w-8"/><span><b className="block text-[9px]">ALGO actif</b><small className="text-[8px] text-emerald-200/70">Assistant procédural</small></span></div><p className="mt-2 text-[8px] leading-4 text-white/35">Il combine intentions, contexte et connaissances. Aucun fournisseur IA externe n’est appelé.</p></div>
           </aside>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <header className="sociality-algo-topbar flex items-center gap-3 border-b border-white/[.08] px-4 py-3 sm:px-6">
               <div className="sociality-algo-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/[.08] shadow-[0_0_25px_rgba(167,139,250,.18)]"><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled&&algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-8 w-8"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#1b1b2a] bg-[#8ef0c5]"/></div>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-black tracking-tight">ALGO</h2><span className="rounded-full border border-white/15 bg-white/[.06] px-2 py-0.5 text-[7px] font-black uppercase tracking-[.15em] text-white/55">Iassistanterithmique</span></div><p className="mt-0.5 truncate text-[9px] text-white/45">Ton assistant et ton algorithme de découverte SOCIALITY.</p></div>
-              <span className="hidden rounded-full border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-1.5 text-[8px] font-bold text-emerald-100/75 sm:inline-flex">● En ligne</span>
+              <span className={`hidden rounded-full border px-3 py-1.5 text-[8px] font-bold sm:inline-flex ${algoCloudStatus === "synced" ? "border-emerald-300/15 bg-emerald-300/[.06] text-emerald-100/75" : algoCloudStatus === "loading" ? "border-amber-300/15 bg-amber-300/[.06] text-amber-100/75" : "border-white/10 bg-white/[.04] text-white/55"}`}>{algoCloudStatus === "synced" ? "● Mémoire Neon" : algoCloudStatus === "loading" ? "● Synchronisation" : "● Mode local"}</span>
               <button onClick={() => setShowAlgoInfo(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[.04] text-white/65 transition hover:bg-white/10 hover:text-white" aria-label="Fermer ALGO"><Icon name="close" size={18}/></button>
             </header>
 
-            <div className="sociality-algo-main min-h-0 flex-1">
+            <nav className="sociality-algo-v44-tabs flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[.07] bg-[#0e111c] px-3 py-2 sm:px-5" aria-label="Espaces ALGO">
+              {[{id:"chat",label:"Discussion",icon:"message"},{id:"brain",label:"ALGO Brain",icon:"spark"},{id:"personality",label:"Personnalité",icon:"sliders"},...(String(profile.role || "").toLowerCase().replace(/[\s-]+/g,"_") === "super_admin" ? [{id:"lab",label:"ALGO Lab",icon:"settings"}] : [])].map((tab)=><button key={tab.id} type="button" onClick={()=>setAlgoPanelTab(tab.id)} aria-pressed={algoPanelTab===tab.id} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-[9px] font-extrabold transition ${algoPanelTab===tab.id?"bg-violet-400/15 text-violet-100 shadow-[inset_0_0_0_1px_rgba(167,139,250,.18)]":"text-white/45 hover:bg-white/[.05] hover:text-white/80"}`}><Icon name={tab.icon} size={13}/>{tab.label}</button>)}
+              <span className="ml-auto hidden text-[8px] font-bold uppercase tracking-[.13em] text-white/25 sm:block">Sans fournisseur IA externe</span>
+            </nav>
+
+            <div className="sociality-algo-main min-h-0 flex-1" style={{display:algoPanelTab==="chat"?"grid":"none"}}>
               <div className="sociality-algo-chat-column flex min-h-0 min-w-0 flex-col">
-                <div className="flex items-center justify-between border-b border-white/[.06] px-4 py-2.5 sm:px-6"><div className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/><span className="text-[9px] font-bold text-white/50">Prêt à t'aider · SOCIALITY</span></div><button onClick={()=>{setAlgoMessages([{id:`algo-welcome-${Date.now()}`,role:"assistant",text:"On repart de zéro. Que veux-tu découvrir sur SOCIALITY ?"}]);setLastAlgoResults([]);setAlgoInput("");}} className="text-[9px] font-bold text-white/45 transition hover:text-white">Nouvelle discussion</button></div>
+                <div className="flex items-center justify-between border-b border-white/[.06] px-4 py-2.5 sm:px-6"><div className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/><span className="text-[9px] font-bold text-white/50">Prêt à t'aider · SOCIALITY</span></div><button onClick={()=>void startNewAlgoThread()} className="text-[9px] font-bold text-white/45 transition hover:text-white">Nouvelle discussion</button></div>
                 <div className="sociality-algo-history min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-6" style={{overscrollBehavior:"contain"}}>
                   <div className="sociality-algo-welcome mb-4"><p className="text-[8px] font-black uppercase tracking-[.2em] text-[#bca8ff]">SOCIALITY · PERSONAL ASSISTANT</p><h3 className="mt-2 text-xl font-black tracking-[-.04em] sm:text-2xl">Que veux-tu explorer aujourd’hui ?</h3><p className="mt-1 max-w-xl text-[10px] leading-5 text-white/42">Découvre des contenus, affine ton fil ou retrouve rapidement les espaces de ton univers.</p></div>
-                  {algoMessages.map((message)=><div key={message.id} className={`flex ${message.role==="user"?"justify-end":"justify-start"}`}><div className={`max-w-[min(760px,92%)] ${message.role==="user"?"rounded-[20px] rounded-br-md bg-[#7662c6] px-4 py-3 text-white":"rounded-[20px] rounded-bl-md border border-white/[.08] bg-[#171a27] px-4 py-3 text-[#e4e6ef] shadow-[0_4px_18px_rgba(0,0,0,.12)]"}`}><p className="whitespace-pre-line text-[11px] leading-[1.7]">{message.text}</p>{message.results?.length>0&&<div className="mt-3 space-y-1.5">{message.results.map((result)=><div key={result.id} className="flex items-center gap-2 rounded-xl border border-white/[.07] bg-black/15 p-2"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[.06] text-[#c1b3ff]"><Icon name={result.kind==="Compte"?"user":result.kind==="Réel"||result.kind==="Jeu / Réel"?"play":result.kind==="Communauté"?"users":"image"} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px]">{result.title}</b><small className="block truncate text-[9px] text-white/40">{result.kind} · {result.subtitle}</small></span><button onClick={()=>openAlgoResult(result)} className="rounded-lg bg-white/[.08] px-3 py-1.5 text-[9px] font-black text-white">Voir</button></div>)}</div>}</div></div>)}
+                  {algoMessages.map((message)=><div key={message.id} className={`flex ${message.role==="user"?"justify-end":"justify-start"}`}><div className={`max-w-[min(760px,92%)] ${message.role==="user"?"rounded-[20px] rounded-br-md bg-[#7662c6] px-4 py-3 text-white":"rounded-[20px] rounded-bl-md border border-white/[.08] bg-[#171a27] px-4 py-3 text-[#e4e6ef] shadow-[0_4px_18px_rgba(0,0,0,.12)]"}`}><p className="whitespace-pre-line text-[11px] leading-[1.7]">{message.text}</p>{message.sources?.length>0&&<div className="mt-2 flex flex-wrap gap-1.5">{message.sources.map((source)=><span key={`${message.id}-${source.key||source.title}`} className="rounded-full border border-violet-300/15 bg-violet-300/[.06] px-2 py-1 text-[8px] font-semibold text-violet-100/70">Source · {source.title}</span>)}</div>}{message.results?.length>0&&<div className="mt-3 space-y-1.5">{message.results.map((result)=><div key={result.id} className="flex items-center gap-2 rounded-xl border border-white/[.07] bg-black/15 p-2"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[.06] text-[#c1b3ff]"><Icon name={result.kind==="Compte"?"user":result.kind==="Réel"||result.kind==="Jeu / Réel"?"play":result.kind==="Communauté"?"users":"image"} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px]">{result.title}</b><small className="block truncate text-[9px] text-white/40">{result.kind} · {result.subtitle}</small></span><button onClick={()=>openAlgoResult(result)} className="rounded-lg bg-white/[.08] px-3 py-1.5 text-[9px] font-black text-white">Voir</button></div>)}</div>}{message.role==="assistant"&&message.id&&!String(message.id).startsWith("algo-")&&<div className="mt-3 flex items-center gap-2 border-t border-white/[.06] pt-2"><span className="mr-1 text-[8px] text-white/30">Cette réponse t'aide ?</span><button type="button" onClick={()=>void submitAlgoFeedback(message.id,"helpful")} aria-pressed={algoFeedback[message.id]==="helpful"} className={`rounded-full px-2.5 py-1 text-[8px] font-bold ${algoFeedback[message.id]==="helpful"?"bg-emerald-400/15 text-emerald-200":"bg-white/[.06] text-white/45 hover:text-white"}`}>Utile</button><button type="button" onClick={()=>void submitAlgoFeedback(message.id,"not_helpful")} aria-pressed={algoFeedback[message.id]==="not_helpful"} className={`rounded-full px-2.5 py-1 text-[8px] font-bold ${algoFeedback[message.id]==="not_helpful"?"bg-rose-400/15 text-rose-200":"bg-white/[.06] text-white/45 hover:text-white"}`}>À améliorer</button></div>}</div></div>)}
                   {algoIsTyping && <div className="sociality-algo-typing-row flex items-center gap-3" role="status" aria-live="polite"><AlgoFace expression="thinking" color={ledColor} enabled={ledEnabled&&algoFaceEnabled} motion={algoFaceMotion} tone="dark" className="h-8 w-8 shrink-0"/><div className="sociality-algo-typing-bubble"><span>ALGO réfléchit</span><span className="sociality-algo-thinking-dots" aria-hidden="true"><i/><i/><i/></span></div></div>}
                   <div ref={algoEndRef}/>
                   <div className="sociality-algo-insights rounded-2xl border border-white/[.08] bg-[#171a27] p-3"><div className="mb-2 flex items-center justify-between"><span className="text-[9px] font-black text-white/75">TON ALGORITHME</span><span className="text-[8px] font-bold text-white/35">PROFIL LOCAL</span></div><div className="flex flex-wrap gap-1.5">{topInterests.slice(0,4).map(([name,value])=><span key={name} className="rounded-full bg-white/[.06] px-2.5 py-1.5 text-[9px] font-bold text-white/65">{name} · {Math.round(value)}</span>)}{!topInterests.length&&<span className="text-[9px] text-white/40">Tes préférences apparaîtront ici.</span>}</div><button onClick={()=>setShowAlgoTuning((value)=>!value)} className="mt-3 text-[9px] font-extrabold text-[#c7b7ff]">{showAlgoTuning?"Masquer les préférences":"Ajuster mes centres d'intérêt"}</button>{showAlgoTuning&&<div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">{categories.filter((item)=>item!=="Tout").map((topic)=><div key={topic} className="flex items-center justify-between gap-1 rounded-xl bg-black/20 px-2 py-2"><span className="min-w-0 truncate text-[9px] font-bold text-white/70">{topic}</span><div className="flex shrink-0 items-center gap-1"><button aria-label={`Moins de ${topic}`} onClick={()=>{setInterestScores((current)=>({...current,[topic]:Math.max(0,Math.min(12,(current[topic]??1)-1))}));setAlgoPersonalization(true);setAlgoChronological(false);}} className="h-6 w-6 rounded-lg bg-white/10 text-[12px] text-white">−</button><button aria-label={`Plus de ${topic}`} onClick={()=>{setInterestScores((current)=>({...current,[topic]:Math.max(0,Math.min(12,(current[topic]??1)+1.25))}));setAlgoPersonalization(true);setAlgoChronological(false);}} className="h-6 w-6 rounded-lg bg-[#806bd0] text-[12px] font-black text-white">+</button></div></div>)}</div>}
                     <div className="mt-3 flex flex-wrap items-center gap-2"><button onClick={()=>{setAlgoPersonalization((v)=>!v);if(!algoPersonalization)setAlgoChronological(false);else setAlgoChronological(true);}} className={`rounded-full px-3 py-2 text-[8px] font-bold ${algoPersonalization?"bg-violet-300/15 text-violet-100":"bg-white/[.06] text-white/50"}`}>Personnalisation {algoPersonalization?"activée":"désactivée"}</button><button onClick={()=>setAlgoChronological((v)=>!v)} className={`rounded-full px-3 py-2 text-[8px] font-bold ${algoChronological?"bg-violet-300/15 text-violet-100":"bg-white/[.06] text-white/50"}`}>Chronologique {algoChronological?"✓":"○"}</button></div></div>
                 </div>
-                <div className="sociality-algo-composer border-t border-white/[.08] bg-[#111420] px-3 pb-3 pt-3 sm:px-6 sm:pb-4"><div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">{["Trouve des vidéos de football","Montre-moi des créateurs","Plus de technologie","Crée une collection Mon inspiration","Aide-moi à réviser","Explique simplement une notion","Aide-moi sur mon code"].map((suggestion)=><button key={suggestion} onClick={()=>{setAlgoInput(suggestion);setAlgoFaceExpression("writing");}} className="shrink-0 rounded-full border border-white/[.09] bg-white/[.04] px-3 py-2 text-[8px] font-semibold text-white/55 transition hover:border-white/20 hover:text-white">{suggestion}</button>)}</div><form onSubmit={sendAlgoMessage} className="flex items-end gap-2 rounded-[19px] border border-white/[.12] bg-[#1a1e2c] p-2 transition focus-within:border-[#9983f0] focus-within:shadow-[0_0_0_3px_rgba(153,131,240,.1)]"><textarea value={algoInput} onChange={(event)=>{setAlgoInput(event.target.value);setAlgoFaceExpression(event.target.value.trim()?"writing":"idle");}} onKeyDown={(event)=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendAlgoMessage(event);}}} rows={1} placeholder="Message à ALGO…" className="max-h-24 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[11px] text-white outline-none placeholder:text-white/35"/><button type="submit" disabled={!algoInput.trim()||algoIsTyping} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#a78bfa] text-white shadow-sm transition hover:bg-[#8b70e5] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Envoyer à ALGO"><Icon name={algoIsTyping ? "spark" : "send"} size={16}/></button></form><p className="mt-2 text-center text-[8px] text-white/30">ALGO LOCAL · recherche et commandes SOCIALITY · réponses locales, sans fournisseur IA externe.</p></div>
+                <div className="sociality-algo-composer border-t border-white/[.08] bg-[#111420] px-3 pb-3 pt-3 sm:px-6 sm:pb-4"><div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">{["Trouve des vidéos de football","Montre-moi des créateurs","Plus de technologie","Crée une collection Mon inspiration","Aide-moi à réviser","Explique simplement une notion","Aide-moi sur mon code"].map((suggestion)=><button key={suggestion} onClick={()=>{setAlgoInput(suggestion);setAlgoFaceExpression("writing");}} className="shrink-0 rounded-full border border-white/[.09] bg-white/[.04] px-3 py-2 text-[8px] font-semibold text-white/55 transition hover:border-white/20 hover:text-white">{suggestion}</button>)}</div><form onSubmit={sendAlgoMessage} className="flex items-end gap-2 rounded-[19px] border border-white/[.12] bg-[#1a1e2c] p-2 transition focus-within:border-[#9983f0] focus-within:shadow-[0_0_0_3px_rgba(153,131,240,.1)]"><textarea maxLength={4000} value={algoInput} onChange={(event)=>{setAlgoInput(event.target.value);setAlgoFaceExpression(event.target.value.trim()?"writing":"idle");}} onKeyDown={(event)=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendAlgoMessage(event);}}} rows={1} placeholder="Message à ALGO…" className="max-h-24 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-3 py-2.5 text-[11px] text-white outline-none placeholder:text-white/35"/><button type="submit" disabled={!algoInput.trim()||algoIsTyping} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#a78bfa] text-white shadow-sm transition hover:bg-[#8b70e5] disabled:cursor-not-allowed disabled:opacity-35" aria-label="Envoyer à ALGO"><Icon name={algoIsTyping ? "spark" : "send"} size={16}/></button></form><p className="mt-2 text-center text-[8px] text-white/30">ALGO CORE · règles explicables · connaissances vérifiées · mémoire Neon si connecté · sans fournisseur IA externe.</p></div>
               </div>
               <aside className="sociality-algo-context hidden w-[280px] shrink-0 flex-col gap-3 border-l border-white/[.07] bg-[#0e111c] p-4 xl:flex"><section className="rounded-2xl border border-white/[.08] bg-white/[.035] p-4"><div className="mb-3 flex items-center justify-between"><b className="text-[9px] font-black uppercase tracking-[.16em] text-white/75">My algorithm</b><Icon name="spark" size={15} className="text-[#c3b2ff]"/></div><p className="text-[9px] leading-4 text-white/40">Les sujets que tu apprécies guident les recommandations de ton fil.</p><div className="mt-4 space-y-3">{topInterests.slice(0,5).map(([name,value])=><div key={name}><div className="mb-1 flex justify-between gap-2 text-[8px]"><span className="text-white/65">{name}</span><b className="text-white/35">{Math.round(value)}</b></div><div className="h-1.5 overflow-hidden rounded-full bg-white/[.08]"><div className="h-full rounded-full bg-[#a78bfa]" style={{width:`${Math.max(3,Math.min(100,(Number(value||0)/12)*100))}%`}}/></div></div>)}{!topInterests.length&&<p className="text-[9px] text-white/35">Aucune préférence définie pour l'instant.</p>}</div><button onClick={()=>setShowAlgoTuning((value)=>!value)} className="mt-4 w-full rounded-xl border border-white/10 bg-white/[.05] px-3 py-2.5 text-[9px] font-bold text-white/65 hover:bg-white/[.09]">{showAlgoTuning?"Masquer les réglages":"Personnaliser l'algorithme"}</button></section><section className="rounded-2xl border border-white/[.08] bg-white/[.035] p-4"><div className="flex items-center justify-between"><b className="text-[9px] font-black uppercase tracking-[.16em] text-white/75">Bibliothèque</b><Icon name="bookmark" size={15} className="text-white/40"/></div><p className="mt-2 text-2xl font-black">{algoCollections.length}</p><p className="text-[8px] text-white/35">collection(s) sur cet appareil</p><button onClick={()=>{setShowAlgoInfo(false);goTo("Collections");}} className="mt-3 w-full rounded-xl bg-white/[.07] px-3 py-2.5 text-[9px] font-bold text-white/65 hover:bg-white/[.11]">Ouvrir la bibliothèque</button></section><section className="rounded-2xl border border-white/[.08] bg-white/[.035] p-4"><b className="text-[9px] font-black uppercase tracking-[.16em] text-white/75">Raccourcis</b><div className="mt-3 space-y-1">{[{label:"Trouver des contenus",text:"Trouve des vidéos sur "},{label:"Rencontrer des créateurs",text:"Cherche des comptes et communautés autour de "},{label:"Organiser mes idées",text:"Crée une collection "}].map((item)=><button key={item.label} onClick={()=>setAlgoInput(item.text)} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-[9px] text-white/55 hover:bg-white/[.05] hover:text-white">{item.label}<Icon name="arrow" size={12}/></button>)}</div></section></aside>
             </div>
+
+            {algoPanelTab === "brain" && <section className="sociality-algo-v44-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+              <header className="mb-4 rounded-2xl border border-violet-300/15 bg-gradient-to-br from-[#211b31] to-[#171c26] p-4 sm:p-5"><p className="text-[8px] font-black uppercase tracking-[.2em] text-violet-300">ALGO CORE · ARCHITECTURE</p><h3 className="mt-2 text-xl font-black text-white">Le moteur derrière ALGO</h3><p className="mt-2 max-w-2xl text-[10px] leading-5 text-slate-400">Un moteur procédural propriétaire : il classe les intentions, suit le contexte récent, retrouve des informations validées et compose une réponse explicable. Aucun fournisseur IA externe n'est appelé.</p><div className="mt-3 inline-flex rounded-full border border-emerald-300/15 bg-emerald-300/[.06] px-3 py-1.5 text-[8px] font-bold text-emerald-100/75">Version {"1.0.0-procedural"} · {algoCloudStatus === "synced" ? "mémoire synchronisée" : "mode local disponible"}</div></header>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{[
+                ["Language Engine","Normalise les variantes, accents et formulations françaises."],
+                ["Intent Engine","Classe les demandes : aide, vidéo, profil, messagerie, calcul, découverte…"],
+                ["Context Engine","Réutilise les sujets des derniers messages de la discussion active."],
+                ["Knowledge Base","Retrouve des connaissances officielles et celles validées par l'administration."],
+                ["Response Engine","Compose une réponse selon les sources, le contexte et le style choisi."],
+                ["Action Engine","Transmet les actions explicites au routeur local SOCIALITY, sans inventer leur exécution."],
+                ["Personality Engine","Adapte le ton et la longueur sans changer les faits ni les permissions."],
+                ["Feedback Engine","Collecte les retours utiles pour que l'équipe examine et améliore les connaissances."],
+                ["Recommendation Engine","Conserve le classement SOCIALITY existant : intérêts, fraîcheur, abonnements et diversité."],
+              ].map(([title,description],index)=><article key={title} className="rounded-2xl border border-white/[.08] bg-[#171a27] p-4"><span className="flex h-8 w-8 items-center justify-center rounded-xl border border-violet-300/15 bg-violet-300/[.07] text-[10px] font-black text-violet-200">0{index+1}</span><h4 className="mt-3 text-[11px] font-extrabold text-white">{title}</h4><p className="mt-1 text-[9px] leading-5 text-slate-400">{description}</p></article>)}</div>
+              <div className="mt-3 rounded-2xl border border-amber-300/15 bg-amber-300/[.045] p-4"><h4 className="text-[10px] font-extrabold text-amber-100">Limite actuelle, expliquée clairement</h4><p className="mt-1 text-[9px] leading-5 text-amber-100/60">ALGO CORE n'est pas un grand modèle de langage généraliste. Il est spécialisé dans SOCIALITY et ses connaissances chargées. Lorsqu'il manque une information fiable, il pose une question ou indique sa limite plutôt que d'inventer.</p></div>
+            </section>}
+
+            {algoPanelTab === "personality" && <section className="sociality-algo-v44-content min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+              <header className="mb-4 rounded-2xl border border-white/[.08] bg-[#171a27] p-4"><p className="text-[8px] font-black uppercase tracking-[.2em] text-violet-300">ALGO · PERSONALITY ENGINE</p><h3 className="mt-2 text-xl font-black text-white">Sa façon de te répondre</h3><p className="mt-1 text-[10px] leading-5 text-slate-400">Ces réglages modifient le ton et le niveau de détail. Ils n'autorisent pas ALGO à inventer des faits.</p></header>
+              <div className="grid gap-2 sm:grid-cols-2">{[{id:"friendly",label:"Amical",description:"Naturel, chaleureux et direct."},{id:"professional",label:"Professionnel",description:"Structuré, clair et mesuré."},{id:"playful",label:"Dynamique",description:"Plus expressif, sans perdre la précision."},{id:"calm",label:"Calme",description:"Posé, rassurant et sans précipitation."}].map((option)=><button key={option.id} type="button" onClick={()=>setAlgoPersonality(option.id)} aria-pressed={algoPersonality===option.id} className={`rounded-2xl border p-4 text-left transition ${algoPersonality===option.id?"border-violet-300/40 bg-violet-300/[.09]":"border-white/[.08] bg-[#171a27] hover:border-white/20"}`}><span className="flex items-center justify-between gap-2"><b className="text-[11px] text-white">{option.label}</b><span className={`h-2.5 w-2.5 rounded-full ${algoPersonality===option.id?"bg-violet-300 shadow-[0_0_12px_rgba(196,181,253,.8)]":"bg-white/15"}`}/></span><span className="mt-1 block text-[9px] leading-5 text-slate-400">{option.description}</span></button>)}</div>
+              <div className="mt-4 rounded-2xl border border-white/[.08] bg-[#171a27] p-4"><h4 className="text-[10px] font-extrabold text-white">Longueur des réponses</h4><div className="mt-3 grid grid-cols-3 gap-2">{[{id:"concise",label:"Courte"},{id:"balanced",label:"Équilibrée"},{id:"detailed",label:"Détaillée"}].map((option)=><button key={option.id} type="button" onClick={()=>setAlgoResponseLength(option.id)} aria-pressed={algoResponseLength===option.id} className={`rounded-xl px-3 py-2.5 text-[9px] font-bold ${algoResponseLength===option.id?"bg-violet-400/20 text-violet-100":"bg-white/[.05] text-white/50 hover:bg-white/[.09]"}`}>{option.label}</button>)}</div><p className="mt-3 text-[8px] text-slate-500">{algoCloudStatus === "synced" ? "Préférences enregistrées dans Neon." : "Préférences conservées localement jusqu'à la synchronisation."}</p></div>
+              <div className="mt-4 rounded-2xl border border-rose-300/15 bg-rose-300/[.035] p-4"><h4 className="text-[10px] font-extrabold text-rose-100">Historique et confidentialité</h4><p className="mt-1 text-[9px] leading-5 text-rose-100/55">L'historique synchronisé est associé à ton compte SOCIALITY. Effacer l'historique ALGO ne supprime pas tes publications, messages privés, photos ou autres données du réseau.</p><button type="button" onClick={()=>void clearAlgoHistory()} className="mt-3 rounded-full border border-rose-300/20 bg-rose-300/[.08] px-4 py-2.5 text-[9px] font-extrabold text-rose-100 hover:bg-rose-300/[.14]">Effacer mon historique ALGO</button></div>
+            </section>}
+
+            {algoPanelTab === "lab" && String(profile.role || "").toLowerCase().replace(/[\s-]+/g,"_") === "super_admin" && <SocialityAlgoLab/>}
           </div>
         </section>
       </>}

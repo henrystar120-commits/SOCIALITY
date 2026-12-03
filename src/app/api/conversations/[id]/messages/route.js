@@ -1,103 +1,100 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
+import { isUuid } from "../../../../../lib/server/sociality-storage.js";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-async function getConversationId(context) {
-  const params = await context.params;
-  return String(params?.id || "").trim();
-}
-
-async function requireConversationMember(client, conversationId, userId) {
-  const result = await client.query(
-    `SELECT 1
-       FROM sociality_conversation_members
-      WHERE conversation_id = $1 AND user_id = $2
-      LIMIT 1`,
-    [conversationId, userId],
-  );
-  return result.rows.length > 0;
-}
+export const runtime = "nodejs";
 
 export async function GET(request, context) {
-  const conversationId = await getConversationId(context);
-  if (!conversationId || conversationId.length > 80) {
-    return json({ ok: false, error: "Conversation invalide." }, 400);
-  }
-
   try {
+    const { id } = await context.params;
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      const isMember = await requireConversationMember(client, conversationId, user.id);
-      // Return the same status for unknown and non-member conversations to avoid enumeration.
-      if (!isMember) return json({ ok: false, error: "Conversation introuvable." }, 404);
+
+      const member = await client.query(
+        "SELECT 1 FROM sociality_conversation_members WHERE conversation_id=$1 AND user_id=$2",
+        [id, user.id],
+      );
+      if (!member.rows.length) return json({ ok: false, error: "Accès refusé." }, 403);
 
       const result = await client.query(
-        `SELECT * FROM (
-           SELECT message.id, message.conversation_id, message.sender_id,
-                  message.content, message.created_at,
-                  sender.username AS sender_username,
-                  sender.display_name AS sender_display_name,
-                  sender.avatar_url AS sender_avatar_url
-             FROM sociality_messages message
-             JOIN sociality_users sender ON sender.id = message.sender_id
-            WHERE message.conversation_id = $1
-            ORDER BY message.created_at DESC, message.id DESC
-            LIMIT 101
-         ) recent
-         ORDER BY recent.created_at ASC, recent.id ASC`,
-        [conversationId],
+        `SELECT m.id,m.conversation_id,m.sender_id,m.content,m.media_id,m.created_at,
+                a.content_type AS media_type, a.original_name AS media_name
+           FROM sociality_messages m
+           LEFT JOIN sociality_media_assets a ON a.id=m.media_id AND a.status='ready'
+          WHERE m.conversation_id=$1
+          ORDER BY m.created_at DESC LIMIT 100`,
+        [id],
       );
-      const hasMore = result.rows.length > 100;
-      const messages = hasMore ? result.rows.slice(-100) : result.rows;
-      return json({ ok: true, messages, hasMore });
+      return json({
+        ok: true,
+        messages: result.rows.reverse().map((message) => ({
+          ...message,
+          media_url: message.media_id && message.media_type ? `/api/media/${message.media_id}` : "",
+        })),
+      });
     });
   } catch (error) {
-    console.error("SOCIALITY_MESSAGES_GET_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
-    });
+    console.error("SOCIALITY_MESSAGES_READ_FAILED", error?.code || error?.message || "UNKNOWN");
     return json({ ok: false, error: "Messages indisponibles." }, 503);
   }
 }
 
 export async function POST(request, context) {
-  const conversationId = await getConversationId(context);
-  if (!conversationId || conversationId.length > 80) {
-    return json({ ok: false, error: "Conversation invalide." }, 400);
-  }
-
   let body;
   try {
     body = await request.json();
   } catch {
     return json({ ok: false, error: "Message invalide." }, 400);
   }
-  const content = String(body?.content || "").replace(/\r\n/g, "\n").trim();
-  if (!content || content.length > 5000) {
-    return json({ ok: false, error: "Le message doit contenir entre 1 et 5 000 caractères." }, 400);
+
+  const content = String(body?.content || "").trim();
+  const mediaId = body?.mediaId ? String(body.mediaId) : null;
+  if ((!content && !mediaId) || content.length > 4000 || (mediaId && !isUuid(mediaId))) {
+    return json({ ok: false, error: "Message invalide." }, 400);
   }
 
   try {
+    const { id } = await context.params;
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      const isMember = await requireConversationMember(client, conversationId, user.id);
-      if (!isMember) return json({ ok: false, error: "Conversation introuvable." }, 404);
+
+      const member = await client.query(
+        "SELECT 1 FROM sociality_conversation_members WHERE conversation_id=$1 AND user_id=$2",
+        [id, user.id],
+      );
+      if (!member.rows.length) return json({ ok: false, error: "Accès refusé." }, 403);
+
+      if (mediaId) {
+        const asset = await client.query(
+          `SELECT 1 FROM sociality_media_assets
+            WHERE id=$1::text AND owner_id=$2::text AND status='ready' AND kind IN ('message','asset')`,
+          [mediaId, String(user.id)],
+        );
+        if (!asset.rows.length) return json({ ok: false, error: "La pièce jointe n'est pas disponible." }, 403);
+      }
 
       const result = await client.query(
-        `INSERT INTO sociality_messages (id, conversation_id, sender_id, content)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, conversation_id, sender_id, content, created_at`,
-        [randomUUID(), conversationId, user.id, content],
+        `INSERT INTO sociality_messages(id,conversation_id,sender_id,content,media_id)
+         VALUES($1,$2,$3,$4,$5::text)
+         RETURNING id,conversation_id,sender_id,content,media_id,created_at`,
+        [randomUUID(), id, user.id, content, mediaId],
       );
-      return json({ ok: true, message: result.rows[0] }, 201);
+      return json({
+        ok: true,
+        message: {
+          ...result.rows[0],
+          media_url: mediaId ? `/api/media/${mediaId}` : "",
+        },
+      }, 201);
     });
   } catch (error) {
     console.error("SOCIALITY_MESSAGE_CREATE_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      code: error?.code || "UNKNOWN",
+      message: String(error?.message || error).slice(0, 250),
     });
-    return json({ ok: false, error: "Le message n'a pas pu être envoyé." }, 503);
+    return json({ ok: false, error: "Envoi impossible." }, 503);
   }
 }

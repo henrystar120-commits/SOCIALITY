@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { Buffer } from "node:buffer";
 
 /**
@@ -227,7 +227,6 @@ async function requestNeon(method, key, options = {}) {
 
   if (options.mimeType) headers.set("content-type", normalizeHeaderValue(options.mimeType));
   if (options.cacheControl) headers.set("cache-control", normalizeHeaderValue(options.cacheControl));
-  if (options.range) headers.set("range", normalizeHeaderValue(options.range));
   for (const [name, value] of Object.entries(cleanMetadata(options.metadata))) {
     headers.set(name, value);
   }
@@ -242,7 +241,7 @@ async function requestNeon(method, key, options = {}) {
       body: method === "PUT" ? body : undefined,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(Math.min(180_000, Math.max(30_000, Number(options.timeoutMs) || 120_000))),
+      signal: AbortSignal.timeout(30_000),
     });
   } catch (error) {
     throw new MediaStorageError(
@@ -266,187 +265,6 @@ async function requestNeon(method, key, options = {}) {
   return response;
 }
 
-function awsEncode(value) {
-  return encodeURIComponent(String(value)).replace(/[!'()*]/g, (character) =>
-    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-}
-
-function signingKey(config, dateStamp) {
-  const dateKey = hmac(`AWS4${config.secretAccessKey}`, dateStamp);
-  const regionKey = hmac(dateKey, config.region);
-  const serviceKey = hmac(regionKey, "s3");
-  return hmac(serviceKey, "aws4_request");
-}
-
-/**
- * Creates a short-lived, object-specific upload URL. The browser sends the
- * bytes directly to Neon Object Storage, avoiding Vercel's function-body cap.
- */
-export function createPresignedMediaUpload({ key, mimeType, expiresIn = 900 }) {
-  validateKey(key);
-  if (!mimeType || typeof mimeType !== "string") {
-    throw new MediaStorageError("Type MIME du média manquant.", "MEDIA_STORAGE_INVALID_MIME", 400);
-  }
-  const config = requireMediaBucket();
-  const url = makeObjectUrl(config, key);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const dateStamp = amzDate.slice(0, 8);
-  const scope = `${dateStamp}/${config.region}/s3/aws4_request`;
-  const safeExpiry = Math.min(900, Math.max(60, Math.floor(Number(expiresIn) || 900)));
-  const query = [
-    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
-    ["X-Amz-Credential", `${config.accessKeyId}/${scope}`],
-    ["X-Amz-Date", amzDate],
-    ["X-Amz-Expires", String(safeExpiry)],
-    ["X-Amz-SignedHeaders", "content-type;host"],
-  ].map(([name, value]) => [awsEncode(name), awsEncode(value)]);
-  const canonicalQuery = query
-    .sort(([aName, aValue], [bName, bValue]) => aName.localeCompare(bName) || aValue.localeCompare(bValue))
-    .map(([name, value]) => `${name}=${value}`)
-    .join("&");
-  const canonicalHeaders = `content-type:${normalizeHeaderValue(mimeType)}\nhost:${url.host}\n`;
-  const canonicalRequest = [
-    "PUT",
-    url.pathname,
-    canonicalQuery,
-    canonicalHeaders,
-    "content-type;host",
-    "UNSIGNED-PAYLOAD",
-  ].join("\n");
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    scope,
-    sha256(canonicalRequest),
-  ].join("\n");
-  const signature = hmac(signingKey(config, dateStamp), stringToSign, "hex");
-  url.search = `${canonicalQuery}&X-Amz-Signature=${signature}`;
-  return {
-    url: url.toString(),
-    method: "PUT",
-    headers: { "Content-Type": normalizeHeaderValue(mimeType) },
-    expiresAt: new Date(now.getTime() + safeExpiry * 1000).toISOString(),
-  };
-}
-
-/** Private, short-lived GET URL used to stream media from Neon without proxying
- * large files through a Vercel Function response. */
-export function createPresignedMediaDownload({ key, expiresIn = 3600 }) {
-  validateKey(key);
-  const config = requireMediaBucket();
-  const url = makeObjectUrl(config, key);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const dateStamp = amzDate.slice(0, 8);
-  const scope = `${dateStamp}/${config.region}/s3/aws4_request`;
-  const safeExpiry = Math.min(3600, Math.max(60, Math.floor(Number(expiresIn) || 3600)));
-  const query = [
-    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
-    ["X-Amz-Credential", `${config.accessKeyId}/${scope}`],
-    ["X-Amz-Date", amzDate],
-    ["X-Amz-Expires", String(safeExpiry)],
-    ["X-Amz-SignedHeaders", "host"],
-  ].map(([name, value]) => [awsEncode(name), awsEncode(value)]);
-  const canonicalQuery = query
-    .sort(([aName, aValue], [bName, bValue]) => aName.localeCompare(bName) || aValue.localeCompare(bValue))
-    .map(([name, value]) => `${name}=${value}`)
-    .join("&");
-  const canonicalRequest = [
-    "GET",
-    url.pathname,
-    canonicalQuery,
-    `host:${url.host}\n`,
-    "host",
-    "UNSIGNED-PAYLOAD",
-  ].join("\n");
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    scope,
-    sha256(canonicalRequest),
-  ].join("\n");
-  const signature = hmac(signingKey(config, dateStamp), stringToSign, "hex");
-  url.search = `${canonicalQuery}&X-Amz-Signature=${signature}`;
-  return { url: url.toString(), expiresAt: new Date(now.getTime() + safeExpiry * 1000).toISOString() };
-}
-
-/** Signed one-use ticket tying a staged upload to the authenticated member. */
-export function createMediaUploadTicket(payload) {
-  const secret = envValue("SOCIALITY_UPLOAD_TICKET_SECRET") || requireMediaBucket().secretAccessKey;
-  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = createHmac("sha256", secret).update(encoded).digest("base64url");
-  return `${encoded}.${signature}`;
-}
-
-export function verifyMediaUploadTicket(ticket) {
-  const secret = envValue("SOCIALITY_UPLOAD_TICKET_SECRET") || requireMediaBucket().secretAccessKey;
-  const [encoded, suppliedSignature, extra] = String(ticket || "").split(".");
-  if (!encoded || !suppliedSignature || extra) return null;
-  const expected = createHmac("sha256", secret).update(encoded).digest();
-  let supplied;
-  try { supplied = Buffer.from(suppliedSignature, "base64url"); } catch { return null; }
-  if (supplied.length !== expected.length || !timingSafeEqual(expected, supplied)) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (!payload || !payload.ownerId || !payload.finalKey || !payload.expiresAt) return null;
-    if (!Number.isFinite(Date.parse(payload.expiresAt)) || Date.parse(payload.expiresAt) <= Date.now()) return null;
-    return payload;
-  } catch {
-    return null;
-  }
-}
-
-/** Apply exact-origin CORS rules required for browser PUTs to the bucket. */
-export async function configureMediaBucketCors(origins = []) {
-  const config = requireMediaBucket();
-  const allowedOrigins = [...new Set((Array.isArray(origins) ? origins : [origins])
-    .map((value) => String(value || "").trim())
-    .filter((value) => /^https?:\/\/[^\s/]+$/i.test(value)))];
-  if (!allowedOrigins.length) {
-    throw new MediaStorageError("Ajoute au moins une origine HTTPS autorisée pour le téléversement.", "MEDIA_STORAGE_CORS_ORIGIN_REQUIRED", 400);
-  }
-  const xmlEscape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const originRules = allowedOrigins.map((origin) => `<AllowedOrigin>${xmlEscape(origin)}</AllowedOrigin>`).join("");
-  const body = Buffer.from(
-    `<CORSConfiguration><CORSRule>${originRules}<AllowedMethod>PUT</AllowedMethod><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds></CORSRule></CORSConfiguration>`,
-    "utf8",
-  );
-  const url = new URL(`${config.endpoint.replace(/\/$/, "")}/${encodeURIComponent(config.bucket)}`);
-  url.search = "cors=";
-  const headers = new Headers({ "content-type": "application/xml" });
-  signRequest({ config, method: "PUT", url, payloadHash: sha256(body), headers, now: new Date() });
-  let response;
-  try {
-    response = await fetch(url, { method: "PUT", headers, body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000) });
-  } catch (error) {
-    throw new MediaStorageError(`Configuration CORS Neon impossible (${error?.name || "réseau"}).`, "MEDIA_STORAGE_CORS_NETWORK_ERROR", 503);
-  }
-  if (!response.ok) {
-    throw new MediaStorageError(`Neon a refusé la configuration CORS (HTTP ${response.status}).`, "MEDIA_STORAGE_CORS_FAILED", 502);
-  }
-  return { bucket: config.bucket, origins: allowedOrigins };
-}
-
-export async function headMediaObject(key) {
-  if (!key) return null;
-  const response = await requestNeon("HEAD", key, { allowNotFound: true });
-  if (!response) return null;
-  return {
-    size: Number(response.headers.get("content-length")) || 0,
-    etag: response.headers.get("etag")?.replace(/^"|"$/g, "") || null,
-  };
-}
-
-export async function getMediaObjectPrefix(key, byteCount = 16) {
-  if (!key) return null;
-  const end = Math.max(0, Math.min(1024, Math.floor(byteCount)) - 1);
-  const response = await requestNeon("GET", key, { allowNotFound: true, range: `bytes=0-${end}` });
-  if (!response) return null;
-  return new Uint8Array(await response.arrayBuffer());
-}
-
 export async function putMediaObject({ key, bytes, mimeType, metadata = {} }) {
   if (!mimeType || typeof mimeType !== "string") {
     throw new MediaStorageError("Type MIME du média manquant.", "MEDIA_STORAGE_INVALID_MIME", 400);
@@ -461,7 +279,6 @@ export async function putMediaObject({ key, bytes, mimeType, metadata = {} }) {
     mimeType,
     cacheControl: "private, no-store, max-age=0",
     metadata,
-    timeoutMs: 180_000,
   });
   const etag = response.headers.get("etag")?.replace(/^"|"$/g, "") || null;
 

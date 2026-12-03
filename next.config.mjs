@@ -1,17 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // SOCIALITY needs dynamic Route Handlers for authenticated APIs.
-  // Keep PostgreSQL's native Node.js driver outside Next.js bundling.
+  // SOCIALITY utilise des routes API dynamiques et authentifiées.
+  // Le pilote PostgreSQL reste externe au bundling Next.js.
   serverExternalPackages: ['pg'],
+
+  // Configuration du cache Next.js.
   cacheComponents: false,
+
+  // Préservation de la navigation actuelle.
   partialPrefetching: false,
+
+  // Configuration native de Turbopack.
+  // Aucun loader CSS personnalisé : PostCSS gère Tailwind CSS.
   turbopack: {
-    rules: {
-      '*.css': {
-        loaders: ['@tailwindcss/turbopack'],
-        as: '*.css',
-      },
-    },
+    root: process.cwd(),
   },
 };
 

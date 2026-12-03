@@ -1,7 +1,7 @@
 import { db, json } from "../../../../lib/server/sociality.js";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 const USERNAME_PATTERN = /^[a-z0-9_.]{3,24}$/;
 
@@ -13,6 +13,7 @@ export async function GET(request) {
   if (!USERNAME_PATTERN.test(username)) {
     return json({ ok: false, error: "Pseudo invalide." }, 400);
   }
+
   let stage = "database-connect";
   try {
     return await db(async (client) => {
@@ -26,7 +27,7 @@ export async function GET(request) {
   } catch (error) {
     const code = typeof error?.code === "string" && /^[A-Z0-9]{5}$/.test(error.code)
       ? error.code
-      : (typeof error?.code === "string" ? error.code : "UNKNOWN");
+      : "UNKNOWN";
     console.error("SOCIALITY_USERNAME_CHECK_FAILED", {
       stage,
       code,

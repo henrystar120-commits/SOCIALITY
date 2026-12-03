@@ -6,6 +6,7 @@
 @import "./sociality-v26.css";
 @import "./sociality-control-center-v42.css";
 @import "./sociality-responsive-v43.css";
+@import "./sociality-algo-core-v44.css";
 
 :root {
   --background: #080808;

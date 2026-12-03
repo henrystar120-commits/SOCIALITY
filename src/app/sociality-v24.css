@@ -121,6 +121,11 @@
   filter: grayscale(1);
 }
 
+.sociality-shell[data-sociality-v24="true"] .sociality-crown-watermark {
+  color: currentColor;
+  opacity: .035;
+  pointer-events: none;
+}
 
 .sociality-shell[data-sociality-v24="true"][data-page="Réels"] {
   background: #000 !important;

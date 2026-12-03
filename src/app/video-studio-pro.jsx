@@ -92,7 +92,7 @@ function drawMedia(ctx, media, width, height, fit = "cover") {
   try { ctx.drawImage(media, x, y, drawWidth, drawHeight); } catch { /* Wait for the next frame. */ }
 }
 
-export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthenticated = false }) {
+export default function VideoStudioPro({ onClose, onNotify, isAuthenticated = false }) {
   const [step, setStep] = useState(1);
   const [projectId, setProjectId] = useState(() => makeId());
   const [projectName, setProjectName] = useState("Mon premier montage");
@@ -116,8 +116,6 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
   const [exportUrl, setExportUrl] = useState("");
   const [exportFile, setExportFile] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [publishProgress, setPublishProgress] = useState(0);
   const [error, setError] = useState("");
   const [previewIndex, setPreviewIndex] = useState(0);
   const [projectBytes, setProjectBytes] = useState(0);
@@ -402,38 +400,7 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
     }
   };
 
-  const publishExport = async () => {
-    if (publishing || busy) return;
-    if (!isAuthenticated) {
-      setError("Connecte-toi à SOCIALITY avant de publier une vidéo.");
-      return;
-    }
-    if (!exportFile) {
-      setError("Exporte d'abord ton montage WebM pour préparer le fichier à publier.");
-      return;
-    }
-    if (exportFile.size > 50 * 1024 * 1024) {
-      setError("La vidéo dépasse la limite serveur de 50 Mo. Réduis la qualité ou la durée puis réexporte.");
-      return;
-    }
-    if (typeof onPublish !== "function") {
-      setError("La publication serveur n'est pas reliée à l'application. Réessaie après actualisation.");
-      return;
-    }
-    setPublishing(true);
-    setPublishProgress(0);
-    setError("");
-    try {
-      await onPublish(exportFile, { caption, title, audience, category: "Créativité", comments }, (value) => setPublishProgress(Math.min(100, Math.max(0, Number(value) || 0))));
-      setPublishProgress(100);
-      setExportStatus("Publication confirmée par SOCIALITY · vidéo enregistrée dans Neon.");
-    } catch (publishError) {
-      setError(publishError?.message || "La publication n'a pas été confirmée par le serveur.");
-      setExportStatus("Publication non confirmée · le fichier exporté est conservé sur cet appareil.");
-    } finally {
-      setPublishing(false);
-    }
-  };
+  const canPublishServer = false; // No durable object-storage binding is configured in this project snapshot.
 
   return (
     <main className="svs-root">
@@ -495,10 +462,10 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
 
       {step === 3 && <section className="svs-step-grid">
         <div className="svs-panel"><span className="svs-kicker">03 · FINALISATION</span><h2>Prépare la publication</h2><label className="svs-field">Légende<textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={2200} rows={5} placeholder="Raconte ce qui se passe dans ta vidéo…" /></label><label className="svs-field">Audience<select value={audience} onChange={(event) => setAudience(event.target.value)}><option>Public</option><option>Abonnés</option><option>Privé</option></select></label><label className="svs-checkbox"><input type="checkbox" checked={comments} onChange={(event) => setComments(event.target.checked)} />Autoriser les commentaires</label><div className="svs-button-pair"><button type="button" className="svs-ghost" onClick={() => setStep(2)}>← Retour au montage</button><button type="button" className="svs-primary" onClick={() => void saveDraft(true)}>Enregistrer le projet</button></div></div>
-        <aside className="svs-panel svs-panel-dark"><span className="svs-kicker">EXPORT & PUBLICATION</span><h2>Ton fichier final</h2><div className="svs-summary"><strong>{formatTime(totalDuration)}</strong><span>{clips.length} média(s) · {format}</span></div><button type="button" className="svs-primary svs-wide" disabled={busy || !clips.length} onClick={() => void exportVideo()}>{busy ? "Export en cours…" : "Exporter le montage WebM"}</button>{busy && <div className="svs-progress"><span style={{ width: `${exportProgress}%` }} /></div>}{exportStatus && <p className="svs-muted">{exportStatus}</p>}{exportUrl && <a className="svs-download" href={exportUrl} download={exportFile?.name || "sociality-video.webm"}>Télécharger la vidéo exportée</a>}<div className="svs-server-note"><b>Publication sur SOCIALITY</b><p>{!isAuthenticated ? "Connecte-toi pour envoyer cette vidéo au serveur." : exportFile ? `Fichier exporté prêt · ${(exportFile.size / (1024 * 1024)).toFixed(1)} Mo · limite serveur 50 Mo. L'envoi sera confirmé après enregistrement dans Neon.` : "Exporte ton montage. Le fichier sera ensuite envoyé au serveur SOCIALITY et publié dans le fil après confirmation."}</p><button type="button" onClick={() => void publishExport()} disabled={!isAuthenticated || !exportFile || publishing || busy} aria-busy={publishing}>{publishing ? "Publication en cours…" : !isAuthenticated ? "Connexion requise" : !exportFile ? "Exporte ton montage d'abord" : "Publier sur SOCIALITY"}</button>{publishing && <div className="svs-progress" role="progressbar" aria-label="Téléversement vidéo vers Neon" aria-valuemin={0} aria-valuemax={100} aria-valuenow={publishProgress}><span style={{ width: `${publishProgress}%` }} /></div>}{publishing && <p className="svs-muted">Envoi direct vers Neon · {publishProgress}%</p>}</div>{error && <p role="alert" className="svs-error">{error}</p>}<p className="svs-tiny">Le fichier est envoyé directement vers Neon Object Storage, puis la publication est enregistrée et relue depuis PostgreSQL. Limite : 50 Mo.</p></aside>
+        <aside className="svs-panel svs-panel-dark"><span className="svs-kicker">EXPORT & PUBLICATION</span><h2>Ton fichier final</h2><div className="svs-summary"><strong>{formatTime(totalDuration)}</strong><span>{clips.length} média(s) · {format}</span></div><button type="button" className="svs-primary svs-wide" disabled={busy || !clips.length} onClick={() => void exportVideo()}>{busy ? "Export en cours…" : "Exporter le montage WebM"}</button>{busy && <div className="svs-progress"><span style={{ width: `${exportProgress}%` }} /></div>}{exportStatus && <p className="svs-muted">{exportStatus}</p>}{exportUrl && <a className="svs-download" href={exportUrl} download={exportFile?.name || "sociality-video.webm"}>Télécharger la vidéo exportée</a>}<div className="svs-server-note"><b>Publication sur SOCIALITY</b><p>{canPublishServer ? "Le stockage serveur est prêt." : "La publication serveur est volontairement désactivée : aucun stockage objet durable (R2/S3) n'est configuré dans l'environnement actuel. Le fichier n'est considéré comme publié qu'après l'ajout de ce stockage et la confirmation de l'API."}</p><button type="button" disabled title="Dépend de la configuration du stockage objet">Publication serveur · indisponible</button></div><p className="svs-tiny">Les brouillons sont enregistrés sur cet appareil via IndexedDB. Ils ne sont pas encore synchronisés entre appareils.</p></aside>
       </section>}
 
-      <footer className="svs-footer"><span>{saveStatus}</span><span>{isAuthenticated ? "Session SOCIALITY connectée" : "Connecte-toi pour publier sur SOCIALITY"} · Export local et publication serveur</span></footer>
+      <footer className="svs-footer"><span>{saveStatus}</span><span>{isAuthenticated ? "Session SOCIALITY connectée" : "Connecte-toi pour préparer un projet lié à ton compte"} · Export local uniquement</span></footer>
     </main>
   );
 }

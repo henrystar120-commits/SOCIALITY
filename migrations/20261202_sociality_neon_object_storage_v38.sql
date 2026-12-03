@@ -394,14 +394,17 @@ BEGIN
   END IF;
 END $$;
 
-CREATE TABLE IF NOT EXISTS public.sociality_schema_migrations (
-  version TEXT PRIMARY KEY,
+-- Do not reuse sociality_schema_migrations: older SOCIALITY databases may
+-- have its `version` column typed INTEGER. Keep named migrations in a dedicated
+-- ledger with a TEXT primary key, without altering the legacy ledger.
+CREATE TABLE IF NOT EXISTS public.sociality_neon_migration_ledger (
+  migration_key TEXT PRIMARY KEY,
   description TEXT NOT NULL,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-INSERT INTO public.sociality_schema_migrations (version, description)
+INSERT INTO public.sociality_neon_migration_ledger (migration_key, description)
 VALUES ('V38_NEON_OBJECT_STORAGE', 'GitHub V35 media schema bridged to Neon Object Storage; V37 legacy tables retained')
-ON CONFLICT (version) DO UPDATE
+ON CONFLICT (migration_key) DO UPDATE
   SET description=EXCLUDED.description, applied_at=NOW();
 
 COMMIT;
