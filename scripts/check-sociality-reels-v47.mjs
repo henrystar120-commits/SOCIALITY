@@ -21,7 +21,7 @@ requireText(route, "sociality_post_media", "Filtrage serveur sur les médias vid
 requireText(route, "p.visibility='public'", "Visibilité publique des Réels");
 requireText(route, "sociality_follows", "Contrôle des abonnements pour les Réels privés");
 requireText(route, "sociality_close_friends", "Contrôle des amis proches");
-requireText(page, 'socialityRequest("/api/reels"', "Chargement serveur du flux Réels");
+requireText(page, 'socialityRequest("/api/reels?limit=18"', "Chargement serveur paginé du flux Réels");
 requireText(page, "setReelsRetryToken", "Nouvelle tentative sans actualisation complète");
 requireText(page, "Cette vidéo ne peut pas être lue.", "État d'erreur local du lecteur vidéo");
 requireText(page, 'preload={index === activeReelIndex ? "auto" : index === activeReelIndex + 1 ? "metadata" : "none"}', "Préchargement du Réel actif et du suivant");

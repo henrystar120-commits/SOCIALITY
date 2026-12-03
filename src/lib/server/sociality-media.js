@@ -493,6 +493,36 @@ export async function getMediaObject(key) {
   };
 }
 
+/** Stream a complete media object without buffering it in application memory. */
+export async function getMediaObjectStream(key) {
+  if (!key) return null;
+  const response = await requestNeon("GET", key, { allowNotFound: true });
+  if (!response) return null;
+  return {
+    body: response.body,
+    status: response.status,
+    contentRange: response.headers.get("content-range") || null,
+    contentLength: Number(response.headers.get("content-length")) || null,
+    acceptRanges: response.headers.get("accept-ranges") || "bytes",
+    etag: response.headers.get("etag")?.replace(/^"|"$/g, "") || null,
+  };
+}
+
+/** Read an object using an HTTP byte range for efficient progressive video playback. */
+export async function getMediaObjectRange(key, range) {
+  if (!key || typeof range !== "string" || !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) return null;
+  const response = await requestNeon("GET", key, { allowNotFound: true, range });
+  if (!response) return null;
+  return {
+    body: response.body,
+    status: response.status,
+    contentRange: response.headers.get("content-range") || null,
+    contentLength: Number(response.headers.get("content-length")) || null,
+    acceptRanges: response.headers.get("accept-ranges") || "bytes",
+    etag: response.headers.get("etag")?.replace(/^"|"$/g, "") || null,
+  };
+}
+
 export async function deleteMediaObject(key) {
   if (!key) return;
   await requestNeon("DELETE", key);

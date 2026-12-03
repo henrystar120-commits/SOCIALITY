@@ -168,6 +168,7 @@ const iconPaths = {
   heart: <path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11a4.7 4.7 0 0 1 8.8-2.2 4.7 4.7 0 0 1 8.8 2.2Z"/>,
   comment: <path d="M20 11.5a7.5 7.5 0 0 1-7.8 7.5 8.5 8.5 0 0 1-3.6-.8L4 20l1.1-4a7.2 7.2 0 0 1-.8-3.5A7.5 7.5 0 0 1 12 5a7.5 7.5 0 0 1 8 6.5Z"/>,
   share: <><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></>,
+  download: <><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></>,
   video: <><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></>,
   send: <><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></>,
@@ -737,6 +738,20 @@ export default function Home() {
   const [reelsLoadStatus, setReelsLoadStatus] = useState("idle");
   const [reelsLoadError, setReelsLoadError] = useState("");
   const [reelsRetryToken, setReelsRetryToken] = useState(0);
+  const [reelsNextCursor, setReelsNextCursor] = useState(null);
+  const [reelsLoadingMore, setReelsLoadingMore] = useState(false);
+  const reelsLoadingMoreRef = useRef(false);
+  const reelsRequestVersionRef = useRef(0);
+  const [betaCategory, setBetaCategory] = useState("bug");
+  const [betaImpact, setBetaImpact] = useState("normal");
+  const [betaMessage, setBetaMessage] = useState("");
+  const [betaSubmitting, setBetaSubmitting] = useState(false);
+  const [betaSubmitted, setBetaSubmitted] = useState(false);
+  const [adminBetaData, setAdminBetaData] = useState(null);
+  const [adminBetaLoading, setAdminBetaLoading] = useState(false);
+  const [adminBetaError, setAdminBetaError] = useState("");
+  const [adminBetaFilter, setAdminBetaFilter] = useState("all");
+  const [adminBetaUpdating, setAdminBetaUpdating] = useState("");
   const [reelPlaybackErrors, setReelPlaybackErrors] = useState({});
   const reelVideoRefs = useRef({});
   const reelsFeedRef = useRef(null);
@@ -2096,6 +2111,56 @@ export default function Home() {
     }
   };
 
+  const openSocialityInstall = () => {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('sociality:pwa-install'));
+  };
+
+  const submitBetaFeedback = async (event) => {
+    event.preventDefault();
+    if (betaSubmitting) return;
+    if (serverAuthStatus !== 'authenticated') return notify('Connecte-toi pour envoyer un retour BETA.');
+    const message = betaMessage.trim();
+    if (message.length < 10 || message.length > 3000) return notify('Décris ton retour en 10 à 3 000 caractères.');
+    setBetaSubmitting(true);
+    setBetaSubmitted(false);
+    try {
+      await socialityRequest('/api/beta/feedback', {
+        method: 'POST',
+        body: { category: betaCategory, impact: betaImpact, message, pagePath: typeof window !== 'undefined' ? window.location.pathname : '' },
+      });
+      setBetaMessage('');
+      setBetaSubmitted(true);
+      notify('Merci ! Ton retour a été enregistré dans SOCIALITY BETA.');
+    } catch (error) {
+      notify(error?.message || 'Impossible d’enregistrer ton retour BETA.');
+    } finally { setBetaSubmitting(false); }
+  };
+
+  const loadAdminBeta = async () => {
+    setAdminBetaLoading(true);
+    setAdminBetaError('');
+    try {
+      const result = await socialityRequest('/api/admin/beta', { method: 'GET' });
+      setAdminBetaData(result);
+      return result;
+    } catch (error) {
+      setAdminBetaError(error?.message || 'Les retours BETA ne peuvent pas être chargés.');
+      return null;
+    } finally { setAdminBetaLoading(false); }
+  };
+
+  const updateAdminBetaStatus = async (feedbackId, status) => {
+    if (!feedbackId || !status || adminBetaUpdating) return;
+    setAdminBetaUpdating(feedbackId);
+    try {
+      await socialityRequest('/api/admin/beta', { method: 'POST', body: { feedbackId, status } });
+      await loadAdminBeta();
+      notify('Statut du retour BETA mis à jour et journalisé.');
+    } catch (error) {
+      notify(error?.message || 'La mise à jour du retour a échoué.');
+    } finally { setAdminBetaUpdating(''); }
+  };
+
   const loadAdminVideo = async () => {
     setAdminVideoLoading(true);
     setAdminVideoError("");
@@ -2175,6 +2240,13 @@ export default function Home() {
     if (page !== "Administration" || adminSection !== "video" || !adminEnabled || serverAuthStatus !== "authenticated") return;
     void loadAdminVideo();
     const timer = window.setInterval(() => void loadAdminVideo(), 10000);
+    return () => window.clearInterval(timer);
+  }, [page, adminSection, adminEnabled, serverAuthStatus]);
+
+  useEffect(() => {
+    if (page !== 'Administration' || adminSection !== 'beta' || !adminEnabled || serverAuthStatus !== 'authenticated') return;
+    void loadAdminBeta();
+    const timer = window.setInterval(() => void loadAdminBeta(), 20000);
     return () => window.clearInterval(timer);
   }, [page, adminSection, adminEnabled, serverAuthStatus]);
 
@@ -3615,23 +3687,27 @@ export default function Home() {
   useEffect(() => {
     if (page !== "Réels") return undefined;
     let active = true;
+    const requestVersion = ++reelsRequestVersionRef.current;
+    reelsLoadingMoreRef.current = false;
+    setReelsLoadingMore(false);
+    setReelsNextCursor(null);
+    setReelServerPosts([]);
     setReelsLoadStatus("loading");
     setReelsLoadError("");
 
-    socialityRequest("/api/reels", { method: "GET" })
+    socialityRequest("/api/reels?limit=18", { method: "GET" })
       .then((result) => {
-        if (!active) return;
-        const nextPosts = Array.isArray(result.posts)
-          ? result.posts.map((row) => mapServerPost(row, serverUserId))
-          : [];
+        if (!active || requestVersion !== reelsRequestVersionRef.current) return;
+        const nextPosts = Array.isArray(result.posts) ? result.posts.map((row) => mapServerPost(row, serverUserId)) : [];
         setReelServerPosts(nextPosts);
+        setReelsNextCursor(result.nextCursor || null);
         setReelPlaybackErrors({});
         setActiveReelIndex(0);
         setReelPaused(false);
         setReelsLoadStatus("ready");
       })
       .catch((error) => {
-        if (!active) return;
+        if (!active || requestVersion !== reelsRequestVersionRef.current) return;
         setReelsLoadError(error?.message || "Le flux vidéo est momentanément indisponible.");
         setReelsLoadStatus("error");
       });
@@ -3658,6 +3734,7 @@ export default function Home() {
       views: "Nouveau",
       image: mediaUrl,
       originalImage: videoMedia?.originalUrl || mediaUrl,
+      compatibleImage: videoMedia?.compatibleUrl || "",
       processingStatus: videoMedia?.processingStatus || "not_requested",
       mediaType: "video",
       category: post.category,
@@ -3714,6 +3791,29 @@ export default function Home() {
     }
   }, [page, activeReelIndex, currentVisibleReel?.id, reelFeedTab, reelCategory, reelsLoadStatus, posts.length]);
 
+  const loadMoreReels = async () => {
+    if (!reelsNextCursor || reelsLoadingMoreRef.current || page !== 'Réels') return;
+    reelsLoadingMoreRef.current = true;
+    setReelsLoadingMore(true);
+    setReelsLoadError("");
+    const requestVersion = reelsRequestVersionRef.current;
+    try {
+      const result = await socialityRequest(`/api/reels?limit=18&cursor=${encodeURIComponent(reelsNextCursor)}`, { method: 'GET' });
+      if (requestVersion !== reelsRequestVersionRef.current || page !== 'Réels') return;
+      const morePosts = Array.isArray(result.posts) ? result.posts.map((row) => mapServerPost(row, serverUserId)) : [];
+      setReelServerPosts((current) => {
+        const seen = new Set(current.map((post) => String(post.id)));
+        return [...current, ...morePosts.filter((post) => !seen.has(String(post.id)))];
+      });
+      setReelsNextCursor(result.nextCursor || null);
+    } catch (error) {
+      if (requestVersion === reelsRequestVersionRef.current) setReelsLoadError(error?.message || 'La suite du flux n’a pas pu être chargée.');
+    } finally {
+      reelsLoadingMoreRef.current = false;
+      setReelsLoadingMore(false);
+    }
+  };
+
   const handleReelsScroll = (event) => {
     const container = event.currentTarget;
     const nextIndex = Math.max(0, Math.min(filteredReels.length - 1, Math.round(container.scrollTop / Math.max(1, container.clientHeight))));
@@ -3721,6 +3821,7 @@ export default function Home() {
       setActiveReelIndex(nextIndex);
       setReelPaused(false);
     }
+    if (nextIndex >= filteredReels.length - 3 && reelsNextCursor) void loadMoreReels();
   };
 
   const retryReelPlayback = (reelId) => {
@@ -4908,8 +5009,8 @@ export default function Home() {
                   {title:"Explorer",hint:"Le fil et la communauté",items:[{label:"Accueil",detail:"Ton fil personnalisé",icon:"home",target:"Accueil"},{label:"Découvrir",detail:"Tendances et créateurs",icon:"explore",target:"Découvrir"},{label:"Réels",detail:"Vidéos courtes",icon:"play",target:"Réels"},{label:"Messages",detail:"Tes conversations",icon:"message",target:"Messages"},{label:"Communautés",detail:"Tes groupes",icon:"users",target:"Communautés"},{label:"Événements",detail:"Rendez-vous et activités",icon:"calendar",target:"Événements"}]},
                   {title:"Créer",hint:"Tes outils de création",items:[{label:"Creator Space",detail:"Ton espace créateur",icon:"spark",target:"Creator Space"},{label:"Studio vidéo",detail:"Monter et publier",icon:"videoCamera",target:"Studio vidéo"},{label:"Brouillons",detail:"Reprendre un projet",icon:"edit",target:"Brouillons"},{label:"Collections",detail:"Tes collections",icon:"layers",target:"Collections"}]},
                   {title:"Mon espace",hint:"Tes contenus et ton identité",items:[{label:"Mes favoris",detail:"Publications enregistrées",icon:"bookmark",target:"Enregistrés"},{label:"Souvenirs",detail:"Stories et archives",icon:"image",target:"Souvenirs"},{label:"Historique",detail:"Ton activité récente",icon:"clock",target:"Historique"},{label:"Identité",detail:"Ton profil SOCIALITY",icon:"user",target:"Identité"},{label:"F&T ID",detail:"Identité connectée F&T",icon:"user",target:"F&T ID"}]},
-                  {title:"Contrôle",hint:"Réglages et assistance",items:[{label:"Ton Centre",detail:"Vue d'ensemble du compte",icon:"grid",target:"Centre"},{label:"ALGO",detail:"Préférences et recommandations",icon:"spark",target:"ALGO Control"},{label:"Personnalisation",detail:"Fonds et apparence",icon:"sliders",target:"Personnalisation"},{label:"Paramètres",detail:"Préférences du compte",icon:"settings",target:"Paramètres"},{label:"Sécurité",detail:"Confidentialité et accès",icon:"shield",target:"Sécurité"},{label:"Sociality Premium",detail:"Fonctions et avantages",icon:"crown",target:"Sociality Premium"},...(adminEnabled ? [{label:"Administration",detail:"Outils d'administration",icon:"shield",target:"Administration"}] : [])]},
-                ].map((group) => <section key={group.title} className="rounded-[22px] border border-white/10 bg-white/[.025] p-3 sm:p-4"><div className="mb-3 px-1"><h3 className="text-[11px] font-black uppercase tracking-[.16em] text-white/85">{group.title}</h3><p className="mt-1 text-[9px] text-white/35">{group.hint}</p></div><div className="space-y-1">{group.items.map((item) => <button key={item.target} onClick={() => goTo(item.target)} className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[.075]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[.08] bg-white/[.035] text-white/55 transition group-hover:border-white/20 group-hover:text-white"><Icon name={item.icon} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px] font-bold text-white/85">{item.label}</b><small className="mt-0.5 block truncate text-[8px] text-white/35">{item.detail}</small></span><Icon name="arrow" size={12} className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"/></button>)}</div></section>)}
+                  {title:"Contrôle",hint:"Réglages et assistance",items:[{label:"Ton Centre",detail:"Vue d'ensemble du compte",icon:"grid",target:"Centre"},{label:"ALGO",detail:"Préférences et recommandations",icon:"spark",target:"ALGO Control"},{label:"Personnalisation",detail:"Fonds et apparence",icon:"sliders",target:"Personnalisation"},{label:"Paramètres",detail:"Préférences du compte",icon:"settings",target:"Paramètres"},{label:"Sécurité",detail:"Confidentialité et accès",icon:"shield",target:"Sécurité"},{label:"Bêta & retours",detail:"Signaler un bug et suivre la bêta",icon:"spark",target:"Bêta"},{label:"Installer SOCIALITY",detail:"Ajouter l’application à cet appareil",icon:"download",target:"__install_sociality",action:"install"},{label:"Sociality Premium",detail:"Fonctions et avantages",icon:"crown",target:"Sociality Premium"},...(adminEnabled ? [{label:"Administration",detail:"Outils d'administration",icon:"shield",target:"Administration"}] : [])]},
+                ].map((group) => <section key={group.title} className="rounded-[22px] border border-white/10 bg-white/[.025] p-3 sm:p-4"><div className="mb-3 px-1"><h3 className="text-[11px] font-black uppercase tracking-[.16em] text-white/85">{group.title}</h3><p className="mt-1 text-[9px] text-white/35">{group.hint}</p></div><div className="space-y-1">{group.items.map((item) => <button key={item.target} onClick={() => item.action === "install" ? (setUniverseMenuOpen(false), openSocialityInstall()) : goTo(item.target)} className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[.075]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[.08] bg-white/[.035] text-white/55 transition group-hover:border-white/20 group-hover:text-white"><Icon name={item.icon} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px] font-bold text-white/85">{item.label}</b><small className="mt-0.5 block truncate text-[8px] text-white/35">{item.detail}</small></span><Icon name="arrow" size={12} className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"/></button>)}</div></section>)}
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-black/15 px-5 py-3 sm:px-8"><span className="text-[9px] text-white/35">SOCIALITY · Un univers, tous tes espaces.</span><button onClick={() => goTo("Sociality Premium")} className="rounded-full border border-white/15 bg-white/[.06] px-3.5 py-2 text-[9px] font-extrabold text-white/80 transition hover:bg-white/[.12]">Explorer SOCIALITY Premium <Icon name="arrow" size={11} className="ml-1 inline"/></button></div>
@@ -5004,11 +5105,15 @@ export default function Home() {
                 {reel.mediaType === "video" ? <SocialityReelVideo
                   mediaRef={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }}
                   src={reel.image}
+                  compatibleSrc={reel.compatibleImage}
                   fallbackSrc={reel.originalImage || reel.image}
                   muted={reelsMuted}
                   autoPlay={index === activeReelIndex && !reelPaused}
+                  controls
                   playsInline
                   loop
+                  onPlay={() => { if (index === activeReelIndex) setReelPaused(false); }}
+                  onPause={() => { if (index === activeReelIndex && page === 'Réels') setReelPaused(true); }}
                   preload={index === activeReelIndex ? "auto" : index === activeReelIndex + 1 ? "metadata" : "none"}
                   onLoadedData={() => setReelPlaybackErrors((current) => {
                     if (!current[reel.id]) return current;
@@ -5021,9 +5126,8 @@ export default function Home() {
                   className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-contain shadow-[0_20px_80px_rgba(0,0,0,.42)]"
                 /> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
                 {reelPlaybackErrors[reel.id] && <div className="absolute inset-x-8 top-1/2 z-20 mx-auto flex max-w-[320px] -translate-y-1/2 flex-col items-center rounded-2xl border border-white/15 bg-black/75 p-5 text-center shadow-2xl backdrop-blur-xl" role="alert"><p className="text-sm font-extrabold text-white">Cette vidéo ne peut pas être lue.</p><p className="mt-1 text-[10px] leading-4 text-white/65">Vérifie la connexion ou réessaie le chargement du média.</p><button type="button" onClick={(event) => { event.stopPropagation(); retryReelPlayback(reel.id); }} className="mt-3 rounded-full bg-white px-4 py-2 text-[10px] font-extrabold text-black">Réessayer</button></div>}
-                <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-gradient-to-b from-black/45 via-black/5 to-black/75"/>
-                <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-[radial-gradient(ellipse_at_50%_35%,transparent_25%,rgba(0,0,0,.24)_100%)]"/>
-                <button aria-label={reelPaused ? "Reprendre la lecture" : "Mettre en pause"} onClick={() => { if (reel.mediaType === "video") setReelPaused((value) => !value); }} className="absolute inset-0 z-[1] cursor-pointer" />
+                <div className="reel-media-shade pointer-events-none absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-gradient-to-b from-black/45 via-black/5 to-black/75"/>
+                <div className="reel-media-shade pointer-events-none absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-[radial-gradient(ellipse_at_50%_35%,transparent_25%,rgba(0,0,0,.24)_100%)]"/>
 
                 <div className="reels-topbar absolute inset-x-0 top-0 z-10 px-4 pt-[max(18px,env(safe-area-inset-top))] sm:px-6">
                   <div className="flex items-center justify-between gap-3">
@@ -5064,6 +5168,8 @@ export default function Home() {
               {filteredReels.length === 0 && (reelsLoadStatus === "idle" || reelsLoadStatus === "loading") && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80" role="status" aria-live="polite"><div><div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white"/><b>Chargement des Réels…</b><p className="mt-2 text-xs text-white/55">Récupération des vidéos disponibles.</p></div></div>}
               {filteredReels.length === 0 && reelsLoadStatus === "error" && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80" role="alert"><div className="max-w-[320px]"><div className="mb-3 text-3xl">⚠</div><b>Le flux Réels n'a pas pu être chargé.</b><p className="mt-2 text-xs leading-5 text-white/60">{reelsLoadError || "Le service vidéo est momentanément indisponible."}</p><button type="button" onClick={() => { setActiveReelIndex(0); setReelsRetryToken((value) => value + 1); }} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Réessayer</button></div></div>}
               {filteredReels.length === 0 && reelsLoadStatus === "ready" && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80"><div><div className="mb-3 text-3xl">🎬</div><b>Aucun Réel disponible pour le moment.</b><p className="mt-2 text-xs text-white/60">Les vidéos publiées apparaîtront ici dès qu'elles seront disponibles.</p><button onClick={openVideoStudio} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Créer un Réel</button></div></div>}
+              {filteredReels.length > 0 && reelsLoadingMore && <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-[9px] text-white/75">Chargement de la suite…</div>}
+              {filteredReels.length > 0 && reelsLoadError && !reelsLoadingMore && <div className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full border border-amber-200/20 bg-black/80 px-3 py-2 text-center text-[9px] text-white shadow-xl"><span>{reelsLoadError}</span><button type="button" onClick={()=>void loadMoreReels()} className="ml-2 font-black underline">Réessayer</button></div>}
             </div>
             {!filteredReels.length ? null : <div className="pointer-events-none absolute bottom-[106px] left-1/2 z-10 -translate-x-1/2 text-[8px] font-semibold uppercase tracking-[.22em] text-white/40">Glisse pour la suite</div>}
           </section>}
@@ -5164,6 +5270,17 @@ export default function Home() {
             <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex items-center justify-between"><h2 className="text-sm font-black">Temps sur cette session</h2><span className="text-xs font-bold text-[#cbbaff]">{Math.floor(sessionSeconds/3600)} h {Math.floor((sessionSeconds%3600)/60)} min</span></div><p className="mt-2 text-[10px] text-[#9daabc]">Mesure locale de l'onglet actuel. Elle repart à zéro lorsque tu actualises la page ; rien n'est envoyé à un serveur.</p><button onClick={()=>setSessionSeconds(0)} className="mt-3 rounded-full border border-[#424b5a] px-3 py-2 text-[9px] font-bold">Réinitialiser le compteur</button></section>
           </>}
 
+          {page === "Bêta" && <>
+            <SectionTitle eyebrow="SOCIALITY · EARLY ACCESS" title="SOCIALITY BETA" subtitle="Participe à la première phase de test. Tes retours permettent de corriger les problèmes avant l’ouverture plus large." action={<span className="rounded-full border border-white/15 bg-white/[.05] px-3 py-2 text-[9px] font-black text-white/70">VERSION BETA 1.0</span>}/>
+            <section className="mb-4 overflow-hidden rounded-[26px] border border-white/10 bg-[radial-gradient(circle_at_85%_10%,rgba(167,139,250,.22),transparent_34%),linear-gradient(125deg,#0d1119,#20202b_55%,#101116)] p-5 text-white sm:p-7"><div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.06] px-3 py-1.5 text-[9px] font-black uppercase tracking-[.18em]"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/> Accès anticipé</span><h2 className="mt-4 text-2xl font-black tracking-tight sm:text-3xl">Aide-nous à fiabiliser SOCIALITY.</h2><p className="mt-2 text-[11px] leading-6 text-white/60">Signale un bug, un problème vidéo ou une idée. Les retours sont enregistrés côté serveur et consultables par l’équipe d’administration.</p></div><button type="button" onClick={openSocialityInstall} className="flex items-center gap-2 rounded-full bg-white px-5 py-3 text-[10px] font-black text-[#11131a] shadow-lg transition hover:bg-white/85"><span className="text-base">＋</span> Installer SOCIALITY</button></div></section>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,.8fr)]">
+              <section className="rounded-[22px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)] sm:p-5"><div className="mb-4"><p className="text-[9px] font-black uppercase tracking-[.18em] text-[var(--adaptive-muted)]">COMMUNAUTÉ BÊTA</p><h2 className="mt-1 text-base font-black">Envoyer un retour</h2><p className="mt-1 text-[10px] text-[var(--adaptive-muted)]">Ne partage pas de mot de passe ni d’information privée dans ton message.</p></div>
+                {serverAuthStatus !== 'authenticated' ? <div className="rounded-xl border border-dashed border-[var(--adaptive-border)] p-5 text-center"><p className="text-xs font-bold">Connexion requise</p><p className="mt-1 text-[10px] text-[var(--adaptive-muted)]">Connecte-toi pour associer ton signalement à ton compte.</p><a href="/connexion" className="mt-3 inline-flex rounded-full bg-[var(--ui-text)] px-4 py-2 text-[10px] font-black text-[var(--ui-bg)]">Se connecter</a></div> : <form onSubmit={submitBetaFeedback} className="space-y-3"><label className="block text-[10px] font-bold">Catégorie<select value={betaCategory} onChange={(event)=>setBetaCategory(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3 py-3 text-xs"><option value="bug">Bug général</option><option value="video">Vidéo / Réels</option><option value="connection">Connexion / compte</option><option value="display">Affichage / interface</option><option value="idea">Idée d’amélioration</option><option value="other">Autre</option></select></label><label className="block text-[10px] font-bold">Impact<select value={betaImpact} onChange={(event)=>setBetaImpact(event.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3 py-3 text-xs"><option value="normal">Normal</option><option value="blocking">Bloque une fonctionnalité importante</option></select></label><label className="block text-[10px] font-bold">Description<textarea value={betaMessage} onChange={(event)=>{setBetaMessage(event.target.value);setBetaSubmitted(false);}} minLength={10} maxLength={3000} rows={5} required placeholder="Décris ce qui s’est passé, les étapes pour reproduire le problème et le résultat attendu…" className="mt-1.5 w-full resize-y rounded-xl border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3 py-3 text-xs leading-5 outline-none focus:ring-2 focus:ring-violet-300"/><span className="mt-1 block text-right text-[9px] text-[var(--adaptive-muted)]">{betaMessage.length}/3000</span></label><button type="submit" disabled={betaSubmitting||betaMessage.trim().length<10} className="w-full rounded-full bg-[var(--ui-text)] px-4 py-3 text-[10px] font-black text-[var(--ui-bg)] disabled:cursor-not-allowed disabled:opacity-40">{betaSubmitting?'Envoi…':'Envoyer mon retour'}</button>{betaSubmitted&&<p role="status" className="rounded-xl bg-emerald-500/10 p-3 text-[10px] text-emerald-700">Ton retour a été enregistré. Merci de participer à la bêta !</p>}</form>}
+              </section>
+              <div className="space-y-4"><section className="rounded-[22px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><h2 className="text-sm font-black">Nouveautés · BETA 1.0</h2><ul className="mt-3 space-y-2 text-[10px] leading-5 text-[var(--adaptive-muted)]"><li>• Flux Réels alimenté par l’API serveur avec pagination.</li><li>• Lecture progressive MP4 H.264/AAC pour les navigateurs PC après traitement vidéo.</li><li>• Contrôles natifs de lecture, volume et plein écran.</li><li>• Installation PWA plus facile à trouver depuis le menu et les paramètres.</li><li>• Signalement BETA relié à l’administration.</li></ul></section><section className="rounded-[22px] border border-amber-300/20 bg-amber-300/[.06] p-4 text-white"><h2 className="text-sm font-black">Limites et problèmes connus</h2><p className="mt-2 text-[10px] leading-5 text-white/65">Les tests réels sur Chrome, Edge, Firefox, Safari, Android, iOS et avec ton stockage Neon doivent encore être exécutés sur l’environnement déployé. Les vidéos déjà traitées avant V49 n’ont pas de MP4 de compatibilité tant qu’elles ne sont pas retraitées.</p></section><section className="rounded-[22px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><h2 className="text-sm font-black">Installation selon l’appareil</h2><p className="mt-2 text-[10px] leading-5 text-[var(--adaptive-muted)]">Chrome / Edge : menu du navigateur puis « Installer SOCIALITY ». Sur iPhone/iPad : Safari → Partager → Sur l’écran d’accueil. Sur les autres navigateurs, le guide intégré indique les étapes possibles.</p><button type="button" onClick={openSocialityInstall} className="mt-3 w-full rounded-full border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-4 py-2.5 text-[10px] font-black">Ouvrir le guide d’installation</button></section></div>
+            </div>
+          </>}
+
           {page === "Sociality Premium" && <>
             <SectionTitle eyebrow="SOCIALITY · MEMBERSHIP" title="Sociality Premium" subtitle="Plus de liberté pour personnaliser, créer et développer ton univers." action={<span className="sociality-premium-page-badge rounded-full border border-white/20 bg-white/[.05] px-3 py-2 text-[9px] font-black text-white/70">APERÇU DU PROGRAMME</span>}/>
             <section className="sociality-premium-hero relative mb-5 overflow-hidden rounded-[26px] border border-white/15 bg-[radial-gradient(circle_at_78%_15%,rgba(255,255,255,.14),transparent_28%),linear-gradient(125deg,#0b0b0c,#242427_52%,#09090a)] p-5 sm:p-7"><div className="absolute -right-12 -top-16 h-52 w-52 rounded-full border border-white/10"/><div className="absolute -right-5 -top-9 h-40 w-40 rounded-full border border-white/10"/><div className="relative max-w-xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.06] px-3 py-1.5 text-[9px] font-black uppercase tracking-[.18em] text-white/70"><Icon name="crown" size={13}/> SOCIALITY PREMIUM</span><h2 className="mt-4 text-3xl font-black leading-tight tracking-[-1.2px] text-white sm:text-4xl">Ton univers.<br/><span className="text-white/55">Sans compromis.</span></h2><p className="mt-3 max-w-md text-xs leading-6 text-white/55">Une formule pensée pour celles et ceux qui veulent aller plus loin dans la personnalisation, la création et les outils professionnels.</p><div className="mt-5 flex flex-wrap items-center gap-3"><button onClick={()=>{setPremiumInterestSaved(true);notify("Ton intérêt pour Sociality Premium est enregistré sur cet appareil.");}} className="rounded-full bg-white px-5 py-3 text-[10px] font-black text-black transition hover:bg-white/85">{premiumInterestSaved?"Intérêt enregistré ✓":"Être informé du lancement"}</button><span className="text-[9px] text-white/35">Aucun achat · Aucun paiement dans cette version</span></div></div></section>
@@ -5183,7 +5300,7 @@ export default function Home() {
                 <aside className="sociality-admin-sidebar border-b border-white/[.07] p-3 lg:border-b-0 lg:border-r lg:p-4">
                   <p className="px-3 pb-2 pt-1 text-[8px] font-black uppercase tracking-[.2em] text-white/30">Espace de gestion</p>
                   <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Navigation de l'administration">
-                    {[{id:"overview",label:"Vue d'ensemble",icon:"grid"},{id:"members",label:"Membres",icon:"users"},{id:"content",label:"Publications",icon:"image"},{id:"video",label:"Centre vidéo",icon:"videoCamera"},{id:"identities",label:"Identités & badges",icon:"badge"},{id:"audit",label:"Journal d'audit",icon:"history"},{id:"system",label:"Système",icon:"settings"}].map((item)=><button key={item.id} onClick={()=>{setAdminSection(item.id);if(item.id==="identities"&&!identityAdminUsers.length)void loadIdentityAdminUsers("");}} aria-current={adminSection===item.id?"page":undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-[10px] font-bold transition lg:w-full ${adminSection===item.id?"bg-white text-[#11151d] shadow-lg":"text-white/55 hover:bg-white/[.06] hover:text-white"}`}><Icon name={item.icon} size={16}/><span>{item.label}</span>{item.id==="identities"&&<span className={`ml-auto hidden rounded-full px-2 py-0.5 text-[8px] lg:block ${adminSection===item.id?"bg-black/10 text-black/60":"bg-white/[.06] text-white/40"}`}>SIS</span>}</button>)}
+                    {[{id:"overview",label:"Vue d'ensemble",icon:"grid"},{id:"members",label:"Membres",icon:"users"},{id:"content",label:"Publications",icon:"image"},{id:"video",label:"Centre vidéo",icon:"videoCamera"},{id:"beta",label:"Bêta & retours",icon:"spark"},{id:"identities",label:"Identités & badges",icon:"badge"},{id:"audit",label:"Journal d'audit",icon:"history"},{id:"system",label:"Système",icon:"settings"}].map((item)=><button key={item.id} onClick={()=>{setAdminSection(item.id);if(item.id==="identities"&&!identityAdminUsers.length)void loadIdentityAdminUsers("");}} aria-current={adminSection===item.id?"page":undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-[10px] font-bold transition lg:w-full ${adminSection===item.id?"bg-white text-[#11151d] shadow-lg":"text-white/55 hover:bg-white/[.06] hover:text-white"}`}><Icon name={item.icon} size={16}/><span>{item.label}</span>{item.id==="identities"&&<span className={`ml-auto hidden rounded-full px-2 py-0.5 text-[8px] lg:block ${adminSection===item.id?"bg-black/10 text-black/60":"bg-white/[.06] text-white/40"}`}>SIS</span>}</button>)}
                   </nav>
                   <div className="mt-5 hidden rounded-2xl border border-white/[.08] bg-white/[.035] p-3 lg:block"><p className="text-[8px] font-black uppercase tracking-[.16em] text-white/35">Protection</p><p className="mt-2 text-[10px] font-bold text-white/80">Permissions vérifiées côté serveur</p><p className="mt-1 text-[9px] leading-4 text-white/40">Les badges ne remplacent jamais les rôles d'administration.</p></div>
                 </aside>
@@ -5213,6 +5330,16 @@ export default function Home() {
                   {adminSection==="members" && <section><div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">SOCIAL GRAPH</p><h2 className="mt-1 text-xl font-black">Membres</h2><p className="mt-1 text-[10px] text-white/40">Comptes chargés depuis Neon. Les adresses privées ne sont jamais affichées.</p></div><button onClick={()=>{setAdminSection("identities");void loadIdentityAdminUsers(identityAdminQuery);}} className="rounded-xl bg-white px-4 py-2.5 text-[9px] font-black text-[#11151d]">Gérer les identités</button></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{[{key:"users",label:"Comptes"},{key:"activeUsers",label:"Comptes actifs"},{key:"newUsers7d",label:"Nouveaux · 7 jours"}].map((item)=><div key={item.key} className="rounded-xl border border-white/[.08] bg-[#151a23] p-3"><b className="text-xl">{adminOverview?.summary?.[item.key]==null?"—":Number(adminOverview.summary[item.key]).toLocaleString("fr-FR")}</b><p className="mt-1 text-[9px] text-white/40">{item.label}</p></div>)}</div><div className="mt-4 overflow-hidden rounded-2xl border border-white/[.08] bg-[#151a23]"><div className="grid grid-cols-[minmax(0,1fr)_100px_90px] gap-2 border-b border-white/[.07] px-4 py-3 text-[8px] font-black uppercase tracking-wider text-white/35"><span>Membre</span><span>Catégorie</span><span>Statut</span></div>{adminOverview?.recentUsers?.map((user)=><div key={user.id} className="grid grid-cols-[minmax(0,1fr)_100px_90px] items-center gap-2 border-b border-white/[.05] px-4 py-3 last:border-0"><span className="flex min-w-0 items-center gap-2.5"><Avatar person={{name:user.displayName,avatar:user.avatarUrl}} size="h-8 w-8"/><span className="min-w-0"><b className="block truncate text-[10px]">{user.displayName}</b><small className="block truncate text-[8px] text-white/35">@{user.username} · {user.role}</small></span></span><span className="truncate text-[9px] text-white/55">{user.accountType}</span><span className="text-[9px] text-white/55">{user.status}</span></div>)}</div><p className="mt-3 text-[9px] text-white/30">Affichage des 8 comptes les plus récents. Utilise Identités & badges pour rechercher un compte précis.</p></section>}
 
                   {adminSection==="content" && <section><div className="mb-5"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">CONTENT OPERATIONS</p><h2 className="mt-1 text-xl font-black">Publications</h2><p className="mt-1 text-[10px] text-white/40">Suivi des publications réellement enregistrées. Les actions de retrait sont volontairement absentes tant qu'une API de modération dédiée n'est pas en place.</p></div><div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{[{key:"posts",label:"Publications"},{key:"publishedPosts",label:"Publiées"},{key:"videoMedia",label:"Médias vidéo"},{key:"stories",label:"Stories"}].map((item)=><div key={item.key} className="rounded-xl border border-white/[.08] bg-[#151a23] p-3"><b className="text-xl">{adminOverview?.summary?.[item.key]==null?"—":Number(adminOverview.summary[item.key]).toLocaleString("fr-FR")}</b><p className="mt-1 text-[9px] text-white/40">{item.label}</p></div>)}</div><div className="space-y-2">{adminOverview?.recentPosts?.map((post)=><article key={post.id} className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="flex items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[.06]"><Icon name={post.videoCount?"play":"image"} size={18}/></span><div className="min-w-0 flex-1"><p className="text-[11px] font-bold">{post.content||"Publication média"}</p><p className="mt-1 text-[9px] text-white/40">@{post.username} · {post.postType} · {post.visibility} · {post.status}</p><p className="mt-1 text-[8px] text-white/30">{post.createdAt?new Date(post.createdAt).toLocaleString("fr-FR"):"Date inconnue"} · {post.mediaCount} média(s), dont {post.videoCount} vidéo(s)</p></div></div></article>)}{!adminOverview?.recentPosts?.length&&<p className="rounded-xl border border-dashed border-white/10 p-5 text-center text-[9px] text-white/40">Aucune publication à afficher.</p>}</div></section>}
+
+                  {adminSection==="beta" && <section>
+                    <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">BETA OPERATIONS</p><h2 className="mt-1 text-xl font-black">Retours des bêta-testeurs</h2><p className="mt-1 text-[10px] text-white/40">Données enregistrées dans Neon. Chaque changement de statut est ajouté au journal d’audit administrateur.</p></div><button type="button" onClick={()=>void loadAdminBeta()} disabled={adminBetaLoading} className="rounded-xl border border-white/10 bg-white/[.06] px-3 py-2.5 text-[9px] font-bold disabled:opacity-50">{adminBetaLoading?'Actualisation…':'Actualiser'}</button></div>
+                    {adminBetaError && <div role="alert" className="mb-4 rounded-xl border border-rose-300/20 bg-rose-300/[.07] p-3 text-[10px] text-rose-100">{adminBetaError} <button onClick={()=>void loadAdminBeta()} className="ml-2 underline">Réessayer</button></div>}
+                    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{[{key:'feedback',label:'Retours reçus'},{key:'open',label:'À traiter'},{key:'blocking',label:'Bloquants ouverts'},{key:'resolved',label:'Résolus'},{key:'contributors',label:'Contributeurs'},{key:'activeAccounts',label:'Comptes actifs'},{key:'newAccounts7d',label:'Nouveaux comptes · 7 j'}].map((item)=><article key={item.key} className="rounded-2xl border border-white/[.08] bg-[#151a23] p-3"><b className="text-xl">{adminBetaData?.summary?.[item.key] == null ? '—' : Number(adminBetaData.summary[item.key]).toLocaleString('fr-FR')}</b><p className="mt-1 text-[9px] text-white/40">{item.label}</p></article>)}</div>
+                    <section className="mb-4 rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="mb-3"><h3 className="text-[10px] font-black">Répartition des retours</h3><p className="mt-1 text-[8px] text-white/35">Comptes réels enregistrés dans la base BETA.</p></div>{(()=>{const bars=[{key:"bug",label:"Bug"},{key:"video",label:"Vidéo / Réels"},{key:"connection",label:"Connexion"},{key:"display",label:"Affichage"},{key:"idea",label:"Idée"},{key:"other",label:"Autre"}];const max=Math.max(1,...bars.map((item)=>Number(adminBetaData?.summary?.[item.key]||0)));return <div className="space-y-2.5">{bars.map((item)=><div key={item.key} className="grid grid-cols-[90px_minmax(0,1fr)_30px] items-center gap-2"><span className="text-[8px] text-white/50">{item.label}</span><div className="h-2 overflow-hidden rounded-full bg-white/[.07]"><div className="h-full rounded-full bg-gradient-to-r from-violet-300 to-sky-200" style={{width:`${(Number(adminBetaData?.summary?.[item.key]||0)/max)*100}%`}}/></div><b className="text-right text-[8px] text-white/70">{Number(adminBetaData?.summary?.[item.key]||0)}</b></div>)}</div>})()}</section>
+                    <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[{key:"videoJobs",label:"Jobs vidéo"},{key:"videoQueued",label:"En attente"},{key:"videoProcessing",label:"En traitement"},{key:"videoFailed",label:"Échecs vidéo"}].map((item)=><div key={item.key} className="rounded-xl border border-white/[.08] bg-[#151a23] p-3"><b className="text-lg">{adminBetaData?.summary?.[item.key] == null ? "—" : Number(adminBetaData.summary[item.key]).toLocaleString("fr-FR")}</b><p className="mt-1 text-[8px] text-white/40">{item.label}</p></div>)}</div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] text-white/45">{adminBetaData?.feedback?.length || 0} retours récents affichés · maximum 100</p><select value={adminBetaFilter} onChange={(event)=>setAdminBetaFilter(event.target.value)} className="rounded-xl border border-white/10 bg-[#151a23] px-3 py-2 text-[9px] text-white"><option value="all">Tous les statuts</option><option value="new">Nouveaux</option><option value="in_progress">En cours</option><option value="resolved">Résolus</option><option value="closed">Clôturés</option></select></div>
+                    <div className="space-y-2">{(adminBetaData?.feedback || []).filter((item)=>adminBetaFilter==='all'||item.status===adminBetaFilter).map((item)=><article key={item.id} className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><b className="text-[11px]">{item.displayName} · @{item.username}</b><span className={`rounded-full px-2 py-1 text-[8px] font-black ${item.impact==='blocking'?'bg-rose-400/15 text-rose-200':'bg-white/[.07] text-white/50'}`}>{item.impact==='blocking'?'BLOQUANT':'NORMAL'}</span><span className="rounded-full bg-white/[.07] px-2 py-1 text-[8px] text-white/55">{({bug:'Bug',video:'Vidéo',connection:'Connexion',display:'Affichage',idea:'Idée',other:'Autre'})[item.category] || item.category}</span></div><p className="mt-2 whitespace-pre-wrap break-words text-[10px] leading-5 text-white/75">{item.message}</p><p className="mt-2 text-[8px] text-white/30">{item.createdAt?new Date(item.createdAt).toLocaleString('fr-FR'):'Date inconnue'}{item.pagePath?` · ${item.pagePath}`:''} · ${item.appVersion}</p></div><label className="flex items-center gap-2 text-[8px] text-white/45">Statut<select value={item.status} disabled={adminBetaUpdating===item.id||!adminBetaData?.permissions?.canManage} onChange={(event)=>void updateAdminBetaStatus(item.id,event.target.value)} className="rounded-lg border border-white/10 bg-[#222934] px-2 py-2 text-[9px] text-white disabled:opacity-50"><option value="new">Nouveau</option><option value="in_progress">En cours</option><option value="resolved">Résolu</option><option value="closed">Clôturé</option></select></label></div></article>)}{!adminBetaLoading && !(adminBetaData?.feedback || []).length && <p className="rounded-2xl border border-dashed border-white/10 p-7 text-center text-[10px] text-white/40">Aucun retour BETA enregistré pour le moment.</p>}</div>
+                  </section>}
 
                   {adminSection==="identities" && <>
                     <div className="mb-5"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">SIS · SOCIALITY IDENTITY SYSTEM</p><h2 className="mt-1 text-xl font-black">Centre des identités</h2><p className="mt-1 text-[10px] font-bold text-white/65">Identités & badges</p><p className="mt-1 text-[10px] text-white/40">Catégorie, abonnement, vérification et distinctions publiques. Les permissions techniques restent séparées.</p></div>
@@ -5310,6 +5437,8 @@ export default function Home() {
 
           {page === "Paramètres" && <>
             <SectionTitle eyebrow="PREFERENCES" title="Paramètres" subtitle="Préférences d'interface locales. Les notifications persistantes et leur distribution nécessitent encore leur service serveur."/>
+            <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(120deg,#151a23,#242330)] p-4 text-white"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[.06] text-lg">＋</span><span className="min-w-0 flex-1"><b className="block text-sm">Installer SOCIALITY</b><small className="mt-1 block text-[10px] text-white/55">Accède à l’application depuis ton ordinateur ou ton écran d’accueil. Les instructions s’adaptent à ton navigateur.</small></span><button type="button" onClick={openSocialityInstall} className="rounded-full bg-white px-4 py-2.5 text-[10px] font-black text-[#101116]">Installer</button></section>
+            <button type="button" onClick={()=>goTo('Bêta')} className="mb-3 flex w-full items-center justify-between rounded-[18px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-left text-[var(--adaptive-ink)]"><span><b className="block text-xs">SOCIALITY BETA · Centre de retours</b><small className="mt-1 block text-[10px] text-[var(--adaptive-muted)]">Signaler un problème et consulter les nouveautés.</small></span><Icon name="arrow" size={16}/></button>
             <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><span className="min-w-0 flex-1"><b className="block text-sm">Session du compte</b><small className="mt-1 block text-[11px] text-[var(--adaptive-muted)]">{serverAuthStatus === "authenticated" ? `Connecté en tant que ${profile.handle || profile.name}.` : "Aucune session active."}</small></span>{serverAuthStatus === "authenticated" ? <div className="flex flex-wrap gap-2"><button onClick={()=>{if(window.confirm("Fermer la session actuelle et revenir à la connexion pour utiliser un autre compte ?")) logoutSociality();}} className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Changer de compte</button><button onClick={logoutSociality} className="rounded-full border border-red-500/40 px-4 py-2.5 text-xs font-bold text-red-600">Se déconnecter</button></div> : <a href="/connexion" className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Se connecter</a>}</section>
             <section className="mb-3 rounded-[20px] border border-[#e3e5eb] bg-white/90 p-4"><div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eee9fb] text-[#7959ca]"><Icon name="image" size={19}/></span><div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#303441]">Fond d'écran</h3><p className="mt-1 text-[10px] text-[#777d89]">Ambiance actuelle : {{city:"City — ville en construction",minimal:"Minimal — blanc architectural",night:"City Night — ville nocturne","blue-depth":"Blue Depth — profondeur bleue","golden-hour":"Golden Hour — lumière urbaine"}[wallpaperStyle]}.</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#eee9fb] px-4 py-2.5 text-[10px] font-extrabold text-[#684bb3]">Changer</button></div></section>
             <section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Notifications</h3>{[{key:"likes",label:"J'aime et réactions"},{key:"comments",label:"Commentaires et réponses"},{key:"follows",label:"Nouveaux abonnés"},{key:"messages",label:"Messages"},{key:"groups",label:"Communautés et événements"}].map((item)=><div key={item.key} className="mt-3 flex items-center justify-between border-b border-[#303743] pb-3 last:border-0"><span className="text-xs text-[#c5cbd7]">{item.label}</span><button onClick={()=>setNotificationSettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${notificationSettings[item.key] ? "bg-[#2b2442] text-[#c9b7ff]" : "bg-[#222934] text-[#8995a8]"}`}>{notificationSettings[item.key] ? "Activé" : "Désactivé"}</button></div>)}</section>

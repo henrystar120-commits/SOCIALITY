@@ -9,7 +9,7 @@ import pg from 'pg';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 const { Pool } = pg;
-const VERSION = 'SOCIALITY_VIDEO_WORKER_V48';
+const VERSION = 'SOCIALITY_VIDEO_WORKER_V49';
 const workerId = process.env.SOCIALITY_VIDEO_WORKER_ID || `video-${randomUUID()}`;
 const pollMs = Math.max(1000, Math.min(30000, Number(process.env.SOCIALITY_VIDEO_POLL_MS) || 4000));
 const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
@@ -48,7 +48,25 @@ function safeObjectKey(value) {
 function contentType(path) {
   if (path.endsWith('.m3u8')) return 'application/vnd.apple.mpegurl';
   if (path.endsWith('.ts')) return 'video/mp2t';
+  if (path.endsWith('.mp4')) return 'video/mp4';
+  if (path.endsWith('.m4s')) return 'video/iso.segment';
   return 'application/octet-stream';
+}
+async function transcodeCompatibleMp4(input, outputPath, metadata, mode, job) {
+  const preset = mode === 'premium' ? 'medium' : 'veryfast';
+  const vf = "scale=w='min(3840,iw)':h='min(3840,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
+  await updateJob(job, { stage: 'encoding_pc_compatibility', progress: 68, sourceMetadata: metadata });
+  await run(ffmpegPath, [
+    '-hide_banner','-loglevel','error','-y','-i',input,
+    '-map','0:v:0','-map','0:a:0?', '-vf',vf,
+    '-c:v','libx264','-preset',preset,'-crf',mode === 'premium' ? '20' : '23',
+    '-profile:v','high','-level','5.1','-pix_fmt','yuv420p','-tag:v','avc1',
+    '-c:a','aac','-b:a','160k','-ac','2','-movflags','+faststart',
+    '-max_muxing_queue_size','2048','-progress','pipe:1','-nostats',outputPath,
+  ], { maxOutput: 64 * 1024 });
+  const info = await stat(outputPath);
+  if (!info.size) throw new Error('Le fichier MP4 compatible est vide.');
+  return { sizeBytes: info.size, codec: 'h264/aac', container: 'mp4', maxDimension: 3840 };
 }
 function run(command, args, { maxOutput = 2 * 1024 * 1024, onProgressLine } = {}) {
   return new Promise((resolveRun, rejectRun) => {
@@ -340,9 +358,14 @@ async function processJob(job) {
     if (await isCancellationRequested(job.id)) return await markCancelled(job);
 
     const prefix = `processed/${job.owner_id}/${job.post_id}/${job.media_id}/${job.id}`;
+    const compatibilityDir = join(outputDir, 'compatibility');
+    await mkdir(compatibilityDir, { recursive: true });
+    const playbackPath = join(compatibilityDir, 'playback.mp4');
+    const compatibility = await transcodeCompatibleMp4(input, playbackPath, metadata, job.mode, job);
+    const playbackKey = `${prefix}/compatibility/playback.mp4`;
     const manifest = masterPlaylist(variants);
     await writeFile(join(outputDir, 'master.m3u8'), manifest, 'utf8');
-    await updateJob(job, { stage: 'uploading_hls', progress: 72, sourceMetadata: metadata });
+    await updateJob(job, { stage: 'uploading_video_variants', progress: 74, sourceMetadata: metadata });
     const upload = await uploadDirectory(outputDir, prefix);
     const manifestKey = `${prefix}/master.m3u8`;
     const commitClient = await pool.connect();
@@ -361,8 +384,10 @@ async function processJob(job) {
       }
       const outputMetadata = {
         mode: job.mode,
-        container: 'HLS',
+        container: 'HLS + progressive MP4',
         manifestKey,
+        playbackKey,
+        compatibility,
         source: metadata,
         variants: variants.map(({ edge, label, width, height, bitrate, upscaled }) => ({ edge, label, width, height, bitrate, upscaled })),
         outputBytes: upload.totalBytes,
@@ -382,7 +407,7 @@ async function processJob(job) {
       await commitClient.query('ROLLBACK').catch(() => {});
       throw error;
     } finally { commitClient.release(); }
-    console.log(JSON.stringify({ event: 'video_job_completed', jobId: job.id, mediaId: job.media_id, variants: variants.length, outputBytes: upload.totalBytes }));
+    console.log(JSON.stringify({ event: 'video_job_completed', jobId: job.id, mediaId: job.media_id, variants: variants.length, playback: compatibility, outputBytes: upload.totalBytes }));
   } catch (error) {
     const code = String(error?.code || 'VIDEO_WORKER_FAILED').slice(0, 80);
     const message = String(error?.message || 'Échec du traitement vidéo').slice(0, 1200);

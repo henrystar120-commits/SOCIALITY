@@ -102,6 +102,7 @@ export function mapServerPost(row, currentUserId) {
       id: String(media.id || ""),
       url: media.url || media.media_url || "",
       originalUrl: media.original_url || media.originalUrl || media.url || media.media_url || "",
+      compatibleUrl: media.compatible_url || media.compatibleUrl || "",
       processingStatus: media.processing_status || media.processingStatus || "not_requested",
       type: media.mime_type || media.mimeType || (String(media.type || media.media_type || "").toLowerCase() === "video" ? "video/mp4" : "image/jpeg"),
       kind: media.type || media.media_type || (String(media.mime_type || "").startsWith("video/") ? "video" : "image"),

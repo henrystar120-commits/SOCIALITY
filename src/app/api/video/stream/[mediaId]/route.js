@@ -1,5 +1,5 @@
 import { db, json } from '../../../../../lib/server/sociality.js';
-import { getMediaObject } from '../../../../../lib/server/sociality-media.js';
+import { getMediaObject, getMediaObjectRange, getMediaObjectStream, headMediaObject } from '../../../../../lib/server/sociality-media.js';
 import { getVisibleVideo } from '../../../../../lib/server/sociality-video.js';
 
 export const runtime = 'nodejs';
@@ -50,6 +50,27 @@ export async function GET(request, context) {
       const objectKey = `${prefix}/${file}`;
       if (!objectKey.startsWith(`${prefix}/`)) return json({ ok: false, error: 'Chemin vidéo hors périmètre.' }, 400);
 
+      if (file === 'compatibility/playback.mp4') {
+        const range = request.headers.get('range');
+        if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) {
+          return new Response(null, { status: 416, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes */*' } });
+        }
+        const stored = range ? await getMediaObjectRange(objectKey, range) : await getMediaObjectStream(objectKey);
+        if (!stored || !stored.body) return json({ ok: false, error: 'Vidéo MP4 compatible introuvable.' }, 404);
+        const headers = new Headers({
+          'Content-Type': 'video/mp4',
+          'Accept-Ranges': stored.acceptRanges || 'bytes',
+          'Cache-Control': 'private, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+          'Cross-Origin-Resource-Policy': 'same-site',
+          'Content-Disposition': 'inline; filename="sociality-video.mp4"',
+        });
+        if (stored.contentRange) headers.set('Content-Range', stored.contentRange);
+        if (stored.contentLength != null) headers.set('Content-Length', String(stored.contentLength));
+        if (stored.etag) headers.set('ETag', `"${stored.etag}"`);
+        return new Response(stored.body, { status: stored.status || (range ? 206 : 200), headers });
+      }
+
       if (file.endsWith('.m3u8')) {
         const stored = await getMediaObject(objectKey);
         if (!stored || stored.bytes.byteLength > 512 * 1024) return json({ ok: false, error: 'Playlist vidéo introuvable.' }, 404);
@@ -76,5 +97,28 @@ export async function GET(request, context) {
   } catch (error) {
     console.error('SOCIALITY_VIDEO_STREAM_FAILED', { code: error?.code || 'UNKNOWN' });
     return json({ ok: false, error: 'Flux vidéo indisponible pour le moment.' }, 503);
+  }
+}
+
+export async function HEAD(request, context) {
+  const { mediaId } = await context.params;
+  try {
+    return await db(async (client) => {
+      const { row } = await getVisibleVideo(client, request, mediaId);
+      if (!row || row.job_status !== 'completed' || !row.manifest_key) return new Response(null, { status: 404 });
+      const marker = '/master.m3u8';
+      if (!row.manifest_key.endsWith(marker)) return new Response(null, { status: 503 });
+      const prefix = row.manifest_key.slice(0, -marker.length);
+      const info = await headMediaObject(`${prefix}/compatibility/playback.mp4`);
+      if (!info) return new Response(null, { status: 404 });
+      return new Response(null, { status: 200, headers: {
+        'Content-Type': 'video/mp4', 'Content-Length': String(info.size || 0),
+        'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-site',
+      }});
+    });
+  } catch (error) {
+    console.error('SOCIALITY_VIDEO_STREAM_HEAD_FAILED', { code: error?.code || 'UNKNOWN' });
+    return new Response(null, { status: 503 });
   }
 }

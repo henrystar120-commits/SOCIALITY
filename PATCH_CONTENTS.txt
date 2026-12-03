@@ -1,55 +1,15 @@
-SOCIALITY — PATCH GITHUB COMBINÉ V47 + V48
+SOCIALITY BETA V49 — PATCH CUMULATIF GITHUB
 
-PÉRIMÈTRE
-- Correctif de plantage React du flux Réels et récupération serveur réelle.
-- Chargement/état vide/erreur/retry du flux Réels, visibilité PostgreSQL.
-- Lecteur vidéo avec HLS natif lorsque pris en charge et repli sur l'original.
-- File de traitements vidéo persistante PostgreSQL.
-- Worker FFmpeg / FFprobe asynchrone avec débruitage léger Standard et traitement Pro renforcé.
-- Variantes HLS 480p, 720p, 1080p, 1440p et 2160p selon la source/les paramètres.
-- Original conservé, résultats écrits sous processed/.
-- Choix Standard / ALGO Pro lors de la publication et action d'amélioration depuis les vidéos du compte.
-- Suivi créateur avec progression et relance des jobs échoués.
-- Video Control Center : statistiques, workers, stockage, configuration super-admin, relance/annulation des jobs et audit append-only.
-- Permissions Premium et commandes admin vérifiées côté serveur.
+Ce patch inclut uniquement les fichiers nouveaux ou modifiés par rapport à l'archive SOCIALITY-main (2).zip fournie pour ce chantier.
 
-FICHIERS
-- README-SOCIALITY-REELS-V47-FR.md
-- README-SOCIALITY-VIDEO-ENGINE-V48-FR.md
-- migrations/20261203_sociality_video_engine_v48.sql
-- scripts/check-sociality-reels-v47.mjs
-- scripts/check-sociality-video-v48.mjs
-- scripts/sociality-video-worker.mjs
-- src/app/api/admin/video/route.js
-- src/app/api/posts/video-upload/route.js
-- src/app/api/reels/route.js
-- src/app/api/video/enhance/route.js
-- src/app/api/video/jobs/[jobId]/route.js
-- src/app/api/video/jobs/route.js
-- src/app/api/video/stream/[mediaId]/route.js
-- src/app/page.js
-- src/app/sociality-reel-video.jsx
-- src/app/video-studio-pro.css
-- src/app/video-studio-pro.jsx
-- src/lib/client/sociality-api.js
-- src/lib/server/sociality-video.js
-- package.json
+Ordre SQL : migration V38 existante si absente, puis migrations/20261203_sociality_video_engine_v48.sql si V48 absente, puis migrations/20261203_sociality_beta_center_v49.sql.
 
-INSTALLATION
-1. Extraire à la racine du dépôt et conserver les chemins.
-2. Exécuter d'abord la migration SQL V48 sur la base Neon de SOCIALITY (après sauvegarde).
-3. Envoyer les fichiers du correctif via GitHub Add file > Upload files et commit.
-4. Installer les dépendances et déployer l'application.
-5. Sur un hôte Node 22 persistant avec FFmpeg/FFprobe, configurer les variables de stockage/DB, puis lancer `npm run video:worker`.
+Worker vidéo : processus Node persistant avec FFmpeg/FFprobe. Variables secrètes décrites dans README-SOCIALITY-BETA-V49-FR.md. Commande : npm run video:worker.
 
-LIMITES CONNUES — À LIRE
-- Le moteur fourni est un vrai traitement FFmpeg avec filtres de débruitage, netteté, correction légère et transcodage, mais PAS un modèle neuronal d'IA. Aucun poids Real-ESRGAN ou serveur GPU n'est fourni. Ne pas appeler cela une restauration IA neuronale.
-- Une variante 2160p depuis Full HD est un rééchantillonnage Lanczos et doit être considérée comme estimée, pas comme une 4K native. La 4K est native uniquement lorsque la source dispose déjà des détails/résolution requis.
-- HLS est lu nativement par Safari/iOS. Chromium/Firefox utilisent actuellement l'URL progressive originale, car hls.js n'est pas inclus dans le projet.
-- Ce patch ajoute le centre de contrôle vidéo et complète les espaces admin existants. Il ne déploie pas toutes les fonctions non reliées du cahier des charges (modération complète, commandes générales comptes/paiements, notifications et support).
-- Les contrôles statiques et un encodage HLS de test ont réussi. Le build Next.js complet, les requêtes sur la vraie base, et les essais authentifiés sur appareils doivent être exécutés après installation/déploiement : l'environnement de préparation ne contient pas node_modules (`next: not found`).
+LIMITES CONNUES :
+- Le pipeline vidéo utilise FFmpeg et filtres, pas de modèle neuronal d'IA.
+- HLS natif sur les navigateurs compatibles (notamment Safari) ; MP4 progressif H.264/AAC sur navigateurs sans HLS natif. Pas de HLS.js/ABR dans Chromium/Firefox.
+- Les anciens jobs V48 doivent être retraités pour générer playback.mp4.
+- Build Next.js et tests de vrais navigateurs/production à exécuter après installation des dépendances et déploiement.
 
-SÉCURITÉ
-- Ne pas inclure .env, .env.local, clés Neon/S3 ou node_modules dans GitHub.
-- Le worker doit accéder à la base et au stockage depuis un hôte de confiance.
-- Le traitement ne supprime jamais l'objet source original.
+Voir README-SOCIALITY-BETA-V49-FR.md pour les instructions détaillées.
