@@ -148,6 +148,7 @@ const algoFacePresets = [
 const initialStories = [];
 const initialPosts = [];
 const initialNotes = [];
+let activeSocialityFeedVideo = null;
 const initialMessages = {};
 
 const iconPaths = {
@@ -201,6 +202,9 @@ const iconPaths = {
   members: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v1"/></>,
   align: <><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></>,
   volume: <><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11"/></>,
+  volumeOff: <><path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="m17 9 5 6m0-6-5 6"/></>,
+  pause: <><path d="M8 5v14M16 5v14"/></>,
+  expand: <><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
 };
 
@@ -216,6 +220,154 @@ function Avatar({ person, size = "h-10 w-10", ring = false, online = false, imag
       {person?.avatar ? <img src={person.avatar} alt={name} loading="lazy" style={imageStyle} className={`h-full w-full rounded-full object-cover ${ring ? "border-2 border-white" : ""}`} /> : <span aria-label={name} className={`flex h-full w-full items-center justify-center rounded-full bg-[linear-gradient(145deg,#192b43,#293a5d_55%,#6d62a8)] text-[.36em] font-black tracking-wide text-white ${ring ? "border-2 border-white" : ""}`}>{initials}</span>}
       {online && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-400" />}
     </span>
+  );
+}
+
+
+function formatVideoClock(value) {
+  const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function SocialityFeedVideo({ src, title, filter = "none" }) {
+  const stageRef = useRef(null);
+  const videoRef = useRef(null);
+  const mutedRef = useRef(true);
+  const [muted, setMuted] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const video = videoRef.current;
+    if (!stage || !video || typeof IntersectionObserver === "undefined") return undefined;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reducedMotion) return undefined;
+
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+        if (activeSocialityFeedVideo && activeSocialityFeedVideo !== video) {
+          activeSocialityFeedVideo.pause();
+        }
+        activeSocialityFeedVideo = video;
+        video.muted = mutedRef.current;
+        const attempt = video.play();
+        if (attempt && typeof attempt.catch === "function") {
+          attempt.catch(async () => {
+            // Browsers may reject audible autoplay after a user changes the sound setting.
+            video.muted = true;
+            mutedRef.current = true;
+            setMuted(true);
+            try { await video.play(); } catch { setPlaying(false); }
+          });
+        }
+      } else {
+        video.pause();
+        if (activeSocialityFeedVideo === video) activeSocialityFeedVideo = null;
+      }
+    }, { threshold: [0, 0.25, 0.6, 0.85] });
+
+    observer.observe(stage);
+    return () => {
+      observer.disconnect();
+      video.pause();
+      if (activeSocialityFeedVideo === video) activeSocialityFeedVideo = null;
+    };
+  }, [src]);
+
+  const togglePlayback = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      try { await video.play(); } catch { setPlaying(false); }
+    } else {
+      video.pause();
+    }
+  };
+
+  const toggleSound = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const nextMuted = !mutedRef.current;
+    mutedRef.current = nextMuted;
+    video.muted = nextMuted;
+    setMuted(nextMuted);
+  };
+
+  const seek = (event) => {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const nextTime = (Number(event.target.value) / 100) * video.duration;
+    video.currentTime = nextTime;
+    setCurrentTime(nextTime);
+  };
+
+  const openFullscreen = () => {
+    const target = stageRef.current;
+    const request = target?.requestFullscreen || target?.webkitRequestFullscreen;
+    if (request) Promise.resolve(request.call(target)).catch(() => {});
+  };
+
+  const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div ref={stageRef} className="sociality-feed-video-stage group" data-video-playing={playing ? "true" : "false"}>
+      <video
+        ref={videoRef}
+        src={src}
+        muted
+        playsInline
+        loop
+        preload="metadata"
+        controls={false}
+        aria-label={title || "Vidéo publiée sur SOCIALITY"}
+        style={{ filter: filter || "none" }}
+        className="sociality-feed-video"
+        onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+        onDurationChange={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      <div className="sociality-feed-video-topline" aria-hidden="true">
+        <span className="sociality-feed-video-label"><span/> VIDÉO</span>
+        <span className="sociality-feed-video-loop-label">SOCIALITY · VIDEO</span>
+      </div>
+      {!playing && (
+        <button type="button" onClick={togglePlayback} className="sociality-feed-video-play" aria-label="Lire la vidéo">
+          <Icon name="play" size={26}/>
+        </button>
+      )}
+      <div className="sociality-feed-video-controls">
+        <button type="button" onClick={togglePlayback} className="sociality-feed-video-control" aria-label={playing ? "Mettre en pause" : "Lire la vidéo"}>
+          <Icon name={playing ? "pause" : "play"} size={16}/>
+        </button>
+        <span className="sociality-feed-video-time">{formatVideoClock(currentTime)}</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="0.1"
+          value={progress}
+          onChange={seek}
+          className="sociality-feed-video-progress"
+          style={{ "--video-progress": `${progress}%` }}
+          aria-label="Position dans la vidéo"
+        />
+        <span className="sociality-feed-video-time">{formatVideoClock(duration)}</span>
+        <button type="button" onClick={toggleSound} className="sociality-feed-video-control" aria-label={muted ? "Activer le son" : "Couper le son"} title={muted ? "Activer le son" : "Couper le son"}>
+          <Icon name={muted ? "volumeOff" : "volume"} size={16}/>
+        </button>
+        <button type="button" onClick={openFullscreen} className="sociality-feed-video-control" aria-label="Agrandir la vidéo" title="Plein écran">
+          <Icon name="expand" size={16}/>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -3177,7 +3329,7 @@ export default function Home() {
   const interestTotal = Math.max(1, Object.values(interestScores).reduce((sum, value) => sum + Math.max(0, value || 0), 0));
   const topInterests = Object.entries(interestScores).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const visibleStories = stories.filter((story) => algorithmNow === 0 || !story.createdAt || algorithmNow - story.createdAt < 24 * 60 * 60 * 1000);
-  const uploadedReels = posts.filter((post) => post.mediaType === "video" && post.image).map((post) => ({ id: `post-${post.id}`, author: post.author, title: post.text || "Nouveau Réel", views: "Nouveau", image: post.image, mediaType: "video", category: post.category, filter: post.mediaFilter, music: post.musicLabel, audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`, playbackSpeed: post.playbackSpeed }));
+  const uploadedReels = posts.filter((post) => post.mediaType === "video" && (post.image || post.mediaItems?.[0]?.url)).map((post) => ({ id: `post-${post.id}`, author: post.author, title: post.text || "Nouveau Réel", views: "Nouveau", image: post.image || post.mediaItems?.[0]?.url, mediaType: "video", category: post.category, filter: post.mediaFilter, music: post.musicLabel, audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`, playbackSpeed: post.playbackSpeed }));
   useEffect(() => {
     if (page === "Réels" && showAlgoInfo) setShowAlgoInfo(false);
   }, [page, showAlgoInfo]);
@@ -4349,7 +4501,7 @@ export default function Home() {
           {page === "Réels" && <section className="reels-fullscreen relative h-[100dvh] w-screen max-w-none overflow-hidden bg-[#050505] text-white">
             <div ref={reelsFeedRef} className="reels-snap-feed absolute inset-0 h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain" onScroll={handleReelsScroll}>
               {filteredReels.map((reel, index) => <article key={reel.id} className="reel-canvas-card group relative h-[100dvh] min-h-[100dvh] w-full snap-start snap-always overflow-hidden bg-transparent text-white">
-                {reel.mediaType === "video" ? <video ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }} src={reel.image} muted={reelsMuted} autoPlay={index === activeReelIndex} playsInline loop preload={index === activeReelIndex ? "auto" : "metadata"} style={{ filter: reel.filter || "none" }} className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
+                {reel.mediaType === "video" ? <video ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }} src={reel.image} muted={reelsMuted} autoPlay={index === activeReelIndex} playsInline loop preload={index === activeReelIndex ? "auto" : "metadata"} style={{ filter: reel.filter || "none" }} className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-contain shadow-[0_20px_80px_rgba(0,0,0,.42)]"/> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
                 <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-gradient-to-b from-black/45 via-black/5 to-black/75"/>
                 <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-[radial-gradient(ellipse_at_50%_35%,transparent_25%,rgba(0,0,0,.24)_100%)]"/>
                 <button aria-label={reelPaused ? "Reprendre la lecture" : "Mettre en pause"} onClick={() => { if (reel.mediaType === "video") setReelPaused((value) => !value); }} className="absolute inset-0 z-[1] cursor-pointer" />
@@ -4632,20 +4784,23 @@ export default function Home() {
 
           {page === "Enregistrés" && <><SectionTitle eyebrow="COLLECTION PERSONNELLE · SOCIALITY" title="Mes favoris" subtitle="Toutes les publications que tu as choisi de garder, réunies dans leur propre espace."/><div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] px-4 py-3"><div><p className="text-[10px] font-black uppercase tracking-[.14em] text-[var(--adaptive-muted)]">Ta collection</p><p className="mt-1 text-sm font-extrabold text-[var(--adaptive-ink)]">{visiblePosts.length} publication(s) enregistrée(s)</p></div><button onClick={() => goTo("Découvrir")} className="rounded-full border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3.5 py-2 text-[10px] font-bold text-[var(--adaptive-ink)]">Découvrir du contenu <Icon name="arrow" size={12} className="ml-1 inline"/></button></div>{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2b2442] text-[#a78bfa]"><Icon name="bookmark" size={22}/></span><p className="mt-4 font-extrabold">Aucun favori pour le moment</p><p className="mt-1 text-sm text-[#9eabbd]">Enregistre une publication pour la retrouver ici.</p><button onClick={() => goTo("Accueil")} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</>}
 
-          {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => <article key={post.id} className="overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49]">
+          {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => { const primaryPostMedia = post.image || post.mediaItems?.[0]?.url || ""; return <article key={post.id} data-post-media={post.mediaType === "video" ? "video" : "standard"} className={`sociality-feed-post overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49] ${post.mediaType === "video" ? "sociality-video-post" : ""}`}>
             {page === "Enregistrés" && <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[.025] px-4 py-2.5 sm:px-5"><span className="text-[9px] font-black uppercase tracking-[.13em] text-[#9daabc]">Dans tes favoris</span><button type="button" onClick={() => { setProfilePostDetail(post); setModal("profile-post"); }} className="rounded-full border border-white/10 px-3 py-1.5 text-[9px] font-bold text-[#d7ccff] transition hover:bg-white/10">Ouvrir la publication d'origine <Icon name="arrow" size={11} className="ml-1 inline"/></button></div>}
             <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span>{post.author.verified && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button><button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
-            {post.text && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
-            {post.location && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
-            {((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
-            {post.image && <div className="relative mx-3 overflow-hidden rounded-[17px] bg-[#2e3440] sm:mx-4">{post.mediaType === "video" ? <video src={post.image} controls playsInline style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full bg-black object-contain"/> : <img src={post.image} alt={`Publication de ${post.author.name}`} loading="lazy" style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full object-cover"/>}</div>}
-            {(post.mediaItems || []).length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto px-3 sm:px-4">{post.mediaItems.slice(1).map((media,index) => <div key={`${post.id}-${index}`} className="w-28 shrink-0 overflow-hidden rounded-xl bg-[#222934]">{media.type?.startsWith("video/") ? <video src={media.url} controls playsInline className="h-24 w-full object-cover"/> : <img src={media.url} alt="Média supplémentaire" className="h-24 w-full object-cover"/>}</div>)}</div>}
+            {post.text && post.mediaType !== "video" && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
+            {post.location && post.mediaType !== "video" && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
+            {post.mediaType !== "video" && ((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
+            {primaryPostMedia && (post.mediaType === "video" ? <div className="sociality-post-video-wrap"><SocialityFeedVideo key={`${post.id}-video-player`} src={primaryPostMedia} title={`Vidéo publiée par ${post.author?.nickname || post.author?.name || "un membre"}`} filter={post.mediaFilter || "none"}/></div> : <div className="relative mx-3 overflow-hidden rounded-[17px] bg-[#2e3440] sm:mx-4"><img src={primaryPostMedia} alt={`Publication de ${post.author?.name || "un membre"}`} loading="lazy" style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full object-cover"/></div>)}
+            {(post.mediaItems || []).length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto px-3 sm:px-4">{post.mediaItems.slice(1).map((media,index) => <div key={`${post.id}-${index}`} className="w-28 shrink-0 overflow-hidden rounded-xl bg-[#222934]">{media.type?.startsWith("video/") ? <video src={media.url} muted playsInline preload="metadata" className="h-24 w-full object-cover"/> : <img src={media.url} alt="Média supplémentaire" className="h-24 w-full object-cover"/>}</div>)}</div>}
+            {post.mediaType === "video" && post.text && <p className="px-4 pt-3 text-[13px] leading-[1.65] text-[#c5cbd7] sm:px-5">{post.text}</p>}
+            {post.mediaType === "video" && post.location && <p className="px-4 pt-2 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
+            {post.mediaType === "video" && ((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pt-2 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
             {post.poll && <div className="mx-4 my-3 rounded-2xl border border-[#343b48] bg-[#131923] p-3 sm:mx-5"><p className="mb-2 text-xs font-extrabold">{post.poll.question}</p>{post.poll.options.map((option) => { const votes = Object.values(post.poll.votes || {}).reduce((sum,n) => sum+n,0); const count = (post.poll.votes || {})[option] || 0; return <button key={option} disabled={post.poll.voted} onClick={() => votePoll(post.id,option)} className="relative mb-1.5 flex w-full items-center justify-between overflow-hidden rounded-xl border border-[#394152] px-3 py-2 text-left text-[11px] font-bold"><span className="absolute inset-y-0 left-0 bg-[#a78bfa]/15" style={{width: `${votes ? (count/votes)*100 : 0}%`}}/><span className="relative">{option}</span><span className="relative text-[#9ba8ba]">{count}</span></button>; })}<p className="mt-1 text-[9px] text-[#8290a4]">{Object.values(post.poll.votes || {}).reduce((sum,n) => sum+n,0)} vote(s) · {post.poll.voted ? "Ton vote est enregistré" : "Choisis une réponse"}</p></div>}
             {post.repostOf && <p className="px-4 pb-2 text-[10px] text-[#8f9bad]">↻ Partagé à partir de {post.repostOf}</p>}
             <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3 sm:px-5"><div className="flex items-center gap-3 sm:gap-4"><button onClick={() => toggleLike(post)} className={`flex items-center gap-1.5 text-xs font-bold transition ${(liked[post.id] ?? post.likedByMe) ? "text-[var(--adaptive-ink)]" : "text-[var(--adaptive-muted)] hover:text-[var(--adaptive-ink)]"}`} aria-label="Aimer"><Icon name="heart" size={19} className={(liked[post.id] ?? post.likedByMe) ? "fill-current" : ""}/>{wellbeingSettings.hideLikeCounts ? "J’aime" : formatCount(post.likes || 0)}</button><span className="text-[9px] text-[#9ba8ba]" title="Statistiques de republication non disponibles">↻</span><button onClick={() => { const opening = !commentsOpen[post.id]; setCommentsOpen((current) => ({ ...current, [post.id]: opening })); if (opening) loadPostComments(post.id); }} className="flex items-center gap-1.5 text-xs font-bold text-[#aab4c4] transition hover:text-[#a78bfa]"><Icon name="comment" size={18}/>{formatCount(post.comments || 0)}</button><button onClick={() => sharePost(post)} className="flex items-center gap-1.5 text-xs font-bold text-[#aab4c4] transition hover:text-[#a78bfa]" aria-label="Partager"><Icon name="share" size={17}/><span className="hidden sm:inline">Partager</span></button></div><button onClick={() => toggleSave(post)} className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${saved[post.id] ? "bg-[#2b2442] text-[#a78bfa]" : "text-[#aab4c4] hover:bg-[#202631]"}`} aria-label={saved[post.id] ? "Retirer des favoris" : "Ajouter aux favoris"} title={saved[post.id] ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={18}/></button></div>
             <div className="px-4 pb-3 sm:px-5"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); }} className="text-[10px] font-semibold text-[#9ba8ba] transition hover:text-[#a78bfa]">Pourquoi ce contenu ?</button></div>
             {commentsOpen[post.id] && <div className="border-t border-[#303743] bg-[#141923] p-4 sm:px-5">{commentsLoading[post.id] && <p className="py-3 text-center text-[10px] text-[#aab5c5]">Chargement des commentaires…</p>}{!commentsLoading[post.id] && !(comments[post.id] || []).length && <p className="py-3 text-center text-[10px] text-[#aab5c5]">Aucun commentaire pour le moment.</p>}{(comments[post.id] || []).map((comment) => <div key={comment.id} className="mb-2 rounded-xl bg-[#1a202b] p-2.5"><p className="text-xs leading-5"><b>{comment.author} :</b> {comment.text}</p>{(comment.replies || []).map((reply) => <p key={reply.id} className="ml-4 mt-1 text-[10px] text-[#aab5c5]">↳ <b>{reply.author} :</b> {reply.text}</p>)}</div>)}<form onSubmit={(event) => { event.preventDefault(); publishComment(post); }} className="mt-2 flex gap-2"><input value={commentDraft[post.id] || ""} onChange={(event) => setCommentDraft((current) => ({ ...current, [post.id]: event.target.value }))} placeholder="Écris un commentaire..." className="min-w-0 flex-1 rounded-full bg-[#171c26] px-4 py-2.5 text-xs outline-none ring-1 ring-[#343b48] focus:ring-2 focus:ring-violet-100"/><button type="submit" className="rounded-full bg-[#a78bfa] px-4 text-[10px] font-extrabold text-white">Envoyer</button></form></div>}
-          </article>)}{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><p className="font-extrabold">Aucune publication à afficher.</p><p className="mt-1 text-xs text-[#9eabbd]">Essaie un autre filtre ou reviens dans le fil principal.</p><button onClick={() => { setCategory("Tout"); setFeedTab("Pour toi"); goTo("Accueil"); }} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</div>}
+          </article>; })}{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><p className="font-extrabold">Aucune publication à afficher.</p><p className="mt-1 text-xs text-[#9eabbd]">Essaie un autre filtre ou reviens dans le fil principal.</p><button onClick={() => { setCategory("Tout"); setFeedTab("Pour toi"); goTo("Accueil"); }} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</div>}
         </main>
 
       </div>
@@ -4822,7 +4977,7 @@ export default function Home() {
 
       {modal === "reel-comments" && activeReel && <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setModal("")}><section onClick={(event) => event.stopPropagation()} className="flex max-h-[78dvh] w-full max-w-[560px] flex-col rounded-t-[26px] border border-white/10 bg-[#171923] p-4 text-white shadow-2xl sm:rounded-[26px]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-white/45">Conversation sur le Réel</p><h3 className="mt-1 text-base font-black">Commentaires</h3></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></div><p className="mb-3 line-clamp-1 text-xs text-white/60">{activeReel.title} · {activeReel.author?.name}</p><div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-white/[.04] p-3">{(reelComments[activeReel.id] || []).length ? reelComments[activeReel.id].map((comment, index) => <div key={`${activeReel.id}-comment-${index}`} className="flex items-start gap-2.5"><Avatar person={profile} size="h-8 w-8"/><p className="min-w-0 flex-1 rounded-2xl bg-white/[.07] px-3 py-2 text-xs leading-5"><b className="mr-1 text-white">{profile.name}</b>{comment}</p></div>) : <p className="py-8 text-center text-xs text-white/45">Sois le premier à commenter ce Réel.</p>}</div><form onSubmit={(event) => { event.preventDefault(); if (!reelCommentDraft.trim()) return; notify("Les commentaires des Réels ne sont pas encore reliés au serveur."); }} className="mt-3 flex items-center gap-2"><input value={reelCommentDraft} onChange={(event) => setReelCommentDraft(event.target.value)} placeholder="Ajouter un commentaire..." className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[.07] px-4 py-3 text-xs text-white outline-none placeholder:text-white/40"/><button disabled={!reelCommentDraft.trim()} className="rounded-full bg-[#a78bfa] px-4 py-3 text-xs font-extrabold text-white disabled:opacity-40">Envoyer</button></form></section></div>}
 
-      {modal === "reel" && activeReel && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex aspect-[9/16] max-h-[88vh] w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#17151f] text-white shadow-2xl">{activeReel.mediaType === "video" ? <video src={activeReel.image} autoPlay muted loop controls playsInline className="absolute inset-0 h-full w-full object-cover"/> : <img src={activeReel.image} alt="Aperçu du réel" className="absolute inset-0 h-full w-full object-cover opacity-80"/>}<div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/75"/><div className="relative flex items-center justify-between p-4"><span className="rounded-full bg-black/25 px-3 py-1.5 text-[10px] font-bold backdrop-blur">Réels · Pour toi</span><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/30"><Icon name="close" size={19}/></button></div><div className="relative flex flex-1 items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 bg-[#171c26]/15 backdrop-blur"><Icon name="play" size={29}/></span></div><div className="relative flex items-end justify-between gap-4 p-5"><div><p className="text-base font-black">{activeReel.title}</p><p className="mt-1 text-xs text-white/80">{activeReel.author.handle} · {activeReel.category}</p><p className="mt-2 max-w-[250px] text-[10px] leading-4 text-white/75">Contenu publié sur SOCIALITY.</p></div><div className="flex flex-col items-center gap-4"><button onClick={() => notify("Les réactions aux Réels ne sont pas encore raccordées au serveur.")} className={`flex flex-col items-center gap-1 ${reelLikes[activeReel.id] ? "text-[#f05b68]" : ""}`}><Icon name="heart" size={24}/><small className="text-[9px]">{reelLikes[activeReel.id] ? "Aimé" : "J'aime"}</small></button><button onClick={() => notify("Les commentaires des Réels ne sont pas encore raccordés au serveur.")} className="flex flex-col items-center gap-1"><Icon name="comment" size={23}/><small className="text-[9px]">{(reelComments[activeReel.id]||[]).length} Comm.</small></button><button onClick={() => { setModal(""); sharePost(activeReel); }} className="flex flex-col items-center gap-1"><Icon name="share" size={20}/><small className="text-[9px]">Partager</small></button></div></div></div></div>}
+      {modal === "reel" && activeReel && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex aspect-[9/16] max-h-[88vh] w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#17151f] text-white shadow-2xl">{activeReel.mediaType === "video" ? <video src={activeReel.image} autoPlay muted loop controls playsInline className="absolute inset-0 h-full w-full bg-black object-contain"/> : <img src={activeReel.image} alt="Aperçu du réel" className="absolute inset-0 h-full w-full object-cover opacity-80"/>}<div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/75"/><div className="relative flex items-center justify-between p-4"><span className="rounded-full bg-black/25 px-3 py-1.5 text-[10px] font-bold backdrop-blur">Réels · Pour toi</span><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/30"><Icon name="close" size={19}/></button></div><div className="relative flex flex-1 items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 bg-[#171c26]/15 backdrop-blur"><Icon name="play" size={29}/></span></div><div className="relative flex items-end justify-between gap-4 p-5"><div><p className="text-base font-black">{activeReel.title}</p><p className="mt-1 text-xs text-white/80">{activeReel.author.handle} · {activeReel.category}</p><p className="mt-2 max-w-[250px] text-[10px] leading-4 text-white/75">Contenu publié sur SOCIALITY.</p></div><div className="flex flex-col items-center gap-4"><button onClick={() => notify("Les réactions aux Réels ne sont pas encore raccordées au serveur.")} className={`flex flex-col items-center gap-1 ${reelLikes[activeReel.id] ? "text-[#f05b68]" : ""}`}><Icon name="heart" size={24}/><small className="text-[9px]">{reelLikes[activeReel.id] ? "Aimé" : "J'aime"}</small></button><button onClick={() => notify("Les commentaires des Réels ne sont pas encore raccordés au serveur.")} className="flex flex-col items-center gap-1"><Icon name="comment" size={23}/><small className="text-[9px]">{(reelComments[activeReel.id]||[]).length} Comm.</small></button><button onClick={() => { setModal(""); sharePost(activeReel); }} className="flex flex-col items-center gap-1"><Icon name="share" size={20}/><small className="text-[9px]">Partager</small></button></div></div></div></div>}
 
       {callPreview && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-4 backdrop-blur-lg"><div className="w-full max-w-[390px] rounded-[28px] border border-white/10 bg-[#171c26] p-6 text-center shadow-2xl"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#2b2442] text-2xl text-[#c9b7ff]"><Icon name={callPreview.kind === "audio" ? "phone" : "videoCamera"} size={28}/></span><h3 className="mt-4 text-xl font-black">Aperçu d'appel {callPreview.kind}</h3><p className="mt-2 text-sm text-[#a3afc0]">Avec {callPreview.contact}</p><p className="mt-4 rounded-xl bg-[#222934] p-3 text-[11px] leading-5 text-[#9daabc]">L'interface d'appel est prête pour la bêta locale. Les appels réels nécessitent une signalisation temps réel, un serveur et l'autorisation des appareils.</p><button onClick={()=>setCallPreview(null)} className="mt-4 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Fermer l'aperçu</button></div></div>}
 
