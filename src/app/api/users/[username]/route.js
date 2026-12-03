@@ -63,6 +63,10 @@ function mapPerson(row) {
     profileLinks: cleanPublicLinks(row.profile_links),
     profileSections: cleanPublicSections(row.profile_sections),
     role: row.role || "user",
+    accountType: row.account_type || "personal",
+    subscriptionTier: row.subscription_tier || "free",
+    verificationStatus: row.verification_status || "none",
+    identityBadges: Array.isArray(row.identity_badges) ? row.identity_badges : [],
     serverBacked: true,
   };
 }
@@ -82,6 +86,10 @@ export async function GET(request, context) {
         accountResult = await client.query(
           `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization,
                   u.profile_banner_media_id, u.profile_links, u.profile_sections, u.role,
+                  u.account_type,u.subscription_tier,u.verification_status,
+                  COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                    FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                      AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                   (SELECT COUNT(*)::int FROM sociality_posts p
                     WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
@@ -121,7 +129,7 @@ export async function GET(request, context) {
         client.query(
           `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
                   p.category,p.hashtags,p.mentions,p.location,
-                  u.username, u.display_name, u.avatar_url,
+                  u.username, u.display_name, u.avatar_url,u.role,
                   (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id = p.id) AS reactions_count,
                   (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id = p.id) AS comments_count,
                   (SELECT r.reaction FROM sociality_reactions r
@@ -169,7 +177,14 @@ export async function GET(request, context) {
           following: Number(row.following_count || 0),
         },
         followingByMe: row.following_by_me === true,
-        posts: postsResult.rows,
+        posts: postsResult.rows.map((post) => ({
+          ...post,
+          account_type: row.account_type || "personal",
+          subscription_tier: row.subscription_tier || "free",
+          verification_status: row.verification_status || "none",
+          identity_badges: Array.isArray(row.identity_badges) ? row.identity_badges : [],
+          role: row.role || "user",
+        })),
         followers: followersResult.rows.map(mapPerson),
         following: followingResult.rows.map(mapPerson),
       });

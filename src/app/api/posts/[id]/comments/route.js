@@ -1,3 +1,4 @@
+export const runtime = "nodejs";
 import {db,json,currentUser} from "../../../../../lib/server/sociality.js";
 export const dynamic = "force-dynamic";
 

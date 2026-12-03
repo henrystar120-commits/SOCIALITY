@@ -86,7 +86,10 @@ async function selectPost(client, postId, viewerId) {
   const result = await client.query(
     `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
             p.category,p.hashtags,p.mentions,p.location,
-            u.username,u.display_name,u.avatar_url,
+            u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+            COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+              FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
             (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
             (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
             (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$2 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
@@ -111,7 +114,10 @@ export async function GET(request) {
       const result = await client.query(
         `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
                 p.category,p.hashtags,p.mentions,p.location,
-                u.username,u.display_name,u.avatar_url,
+                u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+                COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                    AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
                 (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
                 (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,

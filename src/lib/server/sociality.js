@@ -129,7 +129,11 @@ export async function currentUser(request, client) {
   const tokenHash = await hashSessionToken(token);
   const result = await client.query(
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
-            u.bio, u.role, u.status, u.created_at
+            u.bio, u.role, u.status, u.created_at,
+            u.account_type, u.subscription_tier, u.verification_status,
+            COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+              FROM sociality_user_identity_badges b
+              WHERE b.user_id = u.id AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
        FROM sociality_sessions s
        JOIN sociality_users u ON u.id = s.user_id
       WHERE s.token_hash = $1
@@ -152,6 +156,10 @@ export function safeUser(user) {
     role: user.role,
     status: user.status,
     createdAt: user.created_at,
+    accountType: user.account_type || "personal",
+    subscriptionTier: user.subscription_tier || "free",
+    verificationStatus: user.verification_status || "none",
+    identityBadges: Array.isArray(user.identity_badges) ? user.identity_badges : [],
   };
 }
 

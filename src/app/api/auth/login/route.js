@@ -35,10 +35,14 @@ export async function POST(request) {
     return await db(async (client) => {
       stage = "find-user";
       const result = await client.query(
-        `SELECT id, email, username, display_name, avatar_url, bio,
-                role, status, created_at, password_hash
-           FROM sociality_users
-          WHERE LOWER(username) = $1 OR ($1 LIKE '%@%' AND LOWER(email) = $1)
+        `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url, u.bio,
+                u.role, u.status, u.created_at, u.password_hash,
+                u.account_type, u.subscription_tier, u.verification_status,
+                COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                  FROM sociality_user_identity_badges b
+                  WHERE b.user_id = u.id AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
+           FROM sociality_users u
+          WHERE LOWER(u.username) = $1 OR ($1 LIKE '%@%' AND LOWER(u.email) = $1)
           LIMIT 1`,
         [identifier],
       );

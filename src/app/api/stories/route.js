@@ -94,7 +94,10 @@ export async function GET(request) {
       const result = archiveMode ? await client.query(
         `SELECT s.id, s.author_id, s.content, s.created_at, s.expires_at,
                 s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
-                u.username, u.display_name, u.avatar_url,
+                u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+                COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                    AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text) AS views_count,
                 TRUE AS seen_by_me
            FROM sociality_stories s JOIN sociality_users u ON u.id=s.author_id
@@ -102,7 +105,10 @@ export async function GET(request) {
           ORDER BY s.created_at DESC LIMIT 100`, [viewerId]) : await client.query(
         `SELECT s.id, s.author_id, s.content, s.created_at, s.expires_at,
                 s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
-                u.username, u.display_name, u.avatar_url,
+                u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+                COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                    AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 CASE WHEN s.author_id::text = $1 THEN
                   (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text)
                 ELSE 0 END AS views_count,

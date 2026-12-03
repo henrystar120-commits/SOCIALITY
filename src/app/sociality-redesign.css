@@ -407,3 +407,113 @@
 @media (prefers-reduced-motion: reduce) {
   .sociality-feed-video-play, .sociality-feed-video-control { transition: none !important; }
 }
+
+/* SOCIALITY Identity System — distinct public recognition, independent from permissions. */
+.sociality-shell .sis-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  vertical-align: middle;
+}
+.sociality-shell .sis-badge {
+  --sis-ink: #eaf0ff;
+  --sis-accent: #8aa7ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 3px 8px 3px 5px;
+  border: 1px solid color-mix(in srgb, var(--sis-accent) 42%, transparent);
+  border-radius: 999px;
+  color: var(--sis-ink);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sis-accent) 18%, #11151d), rgba(17,21,29,.84));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 3px 12px rgba(0,0,0,.12);
+  white-space: nowrap;
+  line-height: 1;
+}
+.sociality-shell .sis-badge--compact { width: 23px; height: 23px; min-height: 23px; justify-content: center; padding: 3px; }
+.sociality-shell .sis-badge__glyph { display: inline-grid; flex: 0 0 auto; place-items: center; width: 16px; height: 16px; }
+.sociality-shell .sis-badge__glyph svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sociality-shell .sis-badge__label { overflow: hidden; text-overflow: ellipsis; font-size: 9px; font-weight: 850; letter-spacing: .015em; }
+.sociality-shell .sis-badge--compact .sis-badge__glyph { width: 15px; height: 15px; }
+
+/* Founder — blue crown. */
+.sociality-shell .sis-badge--founder { --sis-ink: #eaf5ff; --sis-accent: #258cff; background: linear-gradient(135deg, rgba(24,119,242,.34), rgba(10,33,65,.9)); border-color: rgba(81,169,255,.72); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 14px rgba(32,130,255,.16); }
+/* Cofounder — polished white / silver crown. */
+.sociality-shell .sis-badge--cofounder { --sis-ink: #f7f9ff; --sis-accent: #d9e1ee; color: #fff; background: linear-gradient(135deg, #596170, #202631 70%); border-color: rgba(235,241,250,.72); }
+/* Tester — violet signal / pulse ring. */
+.sociality-shell .sis-badge--tester { --sis-ink: #eee7ff; --sis-accent: #a78bfa; background: linear-gradient(135deg, rgba(111,73,190,.32), rgba(34,25,57,.92)); border-color: rgba(183,153,255,.55); }
+.sociality-shell .sis-badge--tester .sis-badge__glyph svg { stroke-width: 1.55; }
+/* Premium tester — iridescent Nova starburst, distinct from the standard tester badge. */
+.sociality-shell .sis-badge--tester-premium { --sis-ink: #e7fbff; --sis-accent: #55dcf1; background: linear-gradient(110deg, rgba(42,198,218,.22), rgba(126,92,236,.34), rgba(22,43,73,.92)); border-color: rgba(111,225,255,.72); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 0 15px rgba(74,187,255,.16); }
+.sociality-shell .sis-badge--tester-premium .sis-badge__glyph { filter: drop-shadow(0 0 4px rgba(101,226,255,.52)); }
+/* Ambassador — red crown. */
+.sociality-shell .sis-badge--ambassador { --sis-ink: #fff0f1; --sis-accent: #e34d62; background: linear-gradient(135deg, rgba(196,36,62,.35), rgba(53,17,27,.94)); border-color: rgba(255,116,133,.62); }
+/* Partner — black crown on a pale satin token so the mark remains visible in dark UI. */
+.sociality-shell .sis-badge--partner { --sis-ink: #17191e; --sis-accent: #c8cbd2; color: #17191e; background: linear-gradient(135deg, #fff, #c7cbd3 72%, #f3f4f6); border-color: rgba(255,255,255,.85); box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(0,0,0,.2); }
+/* Official account — restrained grey crown. */
+.sociality-shell .sis-badge--official { --sis-ink: #f1f3f6; --sis-accent: #929aa8; background: linear-gradient(135deg, rgba(122,132,148,.32), rgba(37,42,51,.94)); border-color: rgba(181,190,203,.66); }
+.sociality-shell .sis-badge--verified { --sis-ink: #eaf6ff; --sis-accent: #3098ff; background: rgba(25,115,210,.2); border-color: rgba(80,171,255,.6); }
+
+/* Subscription marks are subtle diamond / crystal emblems, not authority crowns. */
+.sociality-shell .sis-badge--premium,
+.sociality-shell .sis-badge--creator-premium,
+.sociality-shell .sis-badge--business-premium,
+.sociality-shell .sis-badge--advertiser-premium { --sis-ink: #e9f4ff; --sis-accent: #93b9e8; background: linear-gradient(135deg, rgba(88,137,190,.25), rgba(23,35,54,.92)); border-color: rgba(160,199,239,.52); }
+.sociality-shell .sis-badge--creator-premium { --sis-accent: #ad9aff; }
+.sociality-shell .sis-badge--business-premium { --sis-accent: #d3c5a0; }
+.sociality-shell .sis-badge--advertiser-premium { --sis-accent: #83c7c4; }
+.sociality-shell .sis-badge--creator-elite { --sis-ink: #fff5dd; --sis-accent: #e6c36d; background: linear-gradient(125deg, rgba(190,143,53,.27), rgba(49,36,17,.94)); border-color: rgba(239,204,122,.68); }
+
+.sociality-shell .sis-type-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--adaptive-border, rgba(255,255,255,.14));
+  border-radius: 999px;
+  color: var(--adaptive-muted, #aab2c0);
+  background: color-mix(in srgb, var(--adaptive-surface, #15191f) 82%, transparent);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .035em;
+  line-height: 1.1;
+}
+.sociality-shell .sis-admin-panel { position: relative; overflow: hidden; }
+.sociality-shell .sis-admin-panel::before { content: ""; position: absolute; inset: -40% -20% auto 42%; height: 250px; pointer-events: none; background: radial-gradient(ellipse, rgba(77,139,217,.12), transparent 68%); }
+.sociality-shell .sis-admin-panel > * { position: relative; }
+.sociality-shell .sis-admin-panel input:focus-visible,
+.sociality-shell .sis-admin-panel select:focus-visible,
+.sociality-shell .sis-admin-panel button:focus-visible { outline: 2px solid rgba(148,190,255,.9); outline-offset: 2px; }
+@media (max-width: 520px) {
+  .sociality-shell .sis-badges { gap: 3px; }
+  .sociality-shell .sis-badge--compact { width: 21px; height: 21px; min-height: 21px; }
+  .sociality-shell .sis-type-pill { font-size: 7px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sociality-shell .sis-badge--tester .sis-badge__glyph { animation: sis-tester-signal 2.8s ease-in-out infinite; }
+  .sociality-shell .sis-badge--tester-premium .sis-badge__glyph { animation: sis-nova-glint 3.6s ease-in-out infinite; }
+  @keyframes sis-tester-signal { 0%, 100% { transform: scale(1); opacity: .86; } 50% { transform: scale(1.08); opacity: 1; } }
+  @keyframes sis-nova-glint { 0%, 100% { filter: drop-shadow(0 0 1px rgba(101,226,255,.18)); } 50% { filter: drop-shadow(0 0 5px rgba(101,226,255,.6)); } }
+}
+
+/* Server-derived staff markers. These are displays only; backend roles remain the authority. */
+.sociality-shell .sis-badge--admin { --sis-ink: #edf6ff; --sis-accent: #398cf2; background: linear-gradient(135deg, rgba(41,128,230,.34), rgba(13,37,69,.94)); border-color: rgba(103,177,255,.7); }
+.sociality-shell .sis-badge--super-admin { --sis-ink: #f0f7ff; --sis-accent: #1679ee; background: linear-gradient(135deg, rgba(25,119,230,.44), rgba(5,25,54,.96)); border-color: rgba(119,190,255,.86); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 16px rgba(31,130,240,.2); }
+.sociality-shell .sis-badge--semi-admin { --sis-ink: #edfff5; --sis-accent: #35be7c; background: linear-gradient(135deg, rgba(37,158,99,.33), rgba(14,49,36,.95)); border-color: rgba(96,220,158,.66); }
+
+/* Account-type pills use their own restrained accents; personal accounts stay visually neutral. */
+.sociality-shell .sis-type-pill--creator { color: #f5d9ff; border-color: rgba(184,125,255,.48); background: rgba(126,74,170,.18); }
+.sociality-shell .sis-type-pill--artist { color: #e7dcff; border-color: rgba(172,143,255,.5); background: rgba(121,83,190,.18); }
+.sociality-shell .sis-type-pill--professional { color: #e9eef6; border-color: rgba(180,195,214,.48); background: rgba(112,129,152,.17); }
+.sociality-shell .sis-type-pill--business { color: #d9efff; border-color: rgba(85,169,235,.5); background: rgba(42,111,166,.18); }
+.sociality-shell .sis-type-pill--advertiser { color: #d8faf4; border-color: rgba(90,202,186,.5); background: rgba(42,139,124,.18); }
+.sociality-shell .sis-type-pill--media { color: #ffe4e8; border-color: rgba(227,103,122,.48); background: rgba(151,51,69,.18); }
+.sociality-shell .sis-type-pill--organization { color: #def8e9; border-color: rgba(100,201,143,.45); background: rgba(45,127,81,.17); }
+.sociality-shell .sis-type-pill--institution { color: #eff1f5; border-color: rgba(192,199,211,.56); background: rgba(111,120,137,.2); }
+.sociality-shell .sis-type-pill--public_figure { color: #fff0d8; border-color: rgba(224,184,117,.52); background: rgba(142,100,43,.18); }
+.sociality-shell .sis-type-pill--official { color: #f0f2f5; border-color: rgba(174,183,195,.6); background: rgba(91,101,116,.23); }

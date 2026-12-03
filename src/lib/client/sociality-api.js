@@ -49,6 +49,10 @@ export function mapServerUser(user) {
     role: user.role || "user",
     status: user.status || "active",
     createdAt: user.createdAt || user.created_at || null,
+    accountType: user.accountType || user.account_type || "personal",
+    subscriptionTier: user.subscriptionTier || user.subscription_tier || "free",
+    verificationStatus: user.verificationStatus || user.verification_status || "none",
+    identityBadges: Array.isArray(user.identityBadges) ? user.identityBadges : Array.isArray(user.identity_badges) ? user.identity_badges : [],
   };
 }
 
@@ -74,7 +78,14 @@ export function mapServerPost(row, currentUserId) {
   const content = String(row.content || "");
   return {
     id: String(row.id),
-    author: { id: authorId, username: String(username).replace(/^@/, ""), name, handle: `@${String(username).replace(/^@/, "")}`, avatar: row.avatar_url || row.avatarUrl || "" },
+    author: {
+      id: authorId, username: String(username).replace(/^@/, ""), name, role: row.role || row.author_role || "user",
+      handle: `@${String(username).replace(/^@/, "")}`, avatar: row.avatar_url || row.avatarUrl || "",
+      accountType: row.account_type || row.accountType || "personal",
+      subscriptionTier: row.subscription_tier || row.subscriptionTier || "free",
+      verificationStatus: row.verification_status || row.verificationStatus || "none",
+      identityBadges: Array.isArray(row.identity_badges) ? row.identity_badges : Array.isArray(row.identityBadges) ? row.identityBadges : [],
+    },
     authorId,
     text: content,
     title: content.slice(0, 80) || "Publication",
@@ -120,6 +131,11 @@ export function mapServerStory(row) {
     displayName: name,
     handle: `@${String(username).replace(/^@/, "")}`,
     avatar: row.avatar_url || row.avatarUrl || "",
+    role: row.role || row.author_role || "user",
+    accountType: row.account_type || row.accountType || "personal",
+    subscriptionTier: row.subscription_tier || row.subscriptionTier || "free",
+    verificationStatus: row.verification_status || row.verificationStatus || "none",
+    identityBadges: Array.isArray(row.identity_badges) ? row.identity_badges : Array.isArray(row.identityBadges) ? row.identityBadges : [],
     text: String(row.content || ""),
     media: row.media_url || row.mediaUrl || "",
     mediaType: row.media_type || row.mediaType || (row.media_url ? "image" : "text"),

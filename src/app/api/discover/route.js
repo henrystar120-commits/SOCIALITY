@@ -39,7 +39,10 @@ export async function GET(request) {
       const postsResult = await client.query(
         `WITH candidates AS (
           SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
-                 u.username, u.display_name, u.avatar_url,
+                 u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                   FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                     AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                  (SELECT COUNT(*)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
                  (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
                  CASE WHEN $1<>'' AND EXISTS (
@@ -79,13 +82,17 @@ export async function GET(request) {
 
       const creatorsResult = await client.query(
         `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
+                u.role,u.account_type,u.subscription_tier,u.verification_status,
+                COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                    AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 COUNT(f.follower_id)::int AS followers_count,
                 CASE WHEN $1<>'' THEN EXISTS (SELECT 1 FROM sociality_follows mine WHERE mine.follower_id::text=$1 AND mine.following_id::text=u.id::text) ELSE FALSE END AS is_following
            FROM sociality_users u
            LEFT JOIN sociality_follows f ON f.following_id=u.id
           WHERE u.status='active' AND ($1='' OR u.id::text<>$1)
             AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2)
-          GROUP BY u.id, u.username, u.display_name, u.avatar_url, u.bio, u.created_at
+          GROUP BY u.id, u.username, u.display_name, u.avatar_url, u.bio, u.role, u.created_at
           ORDER BY followers_count DESC, u.created_at DESC LIMIT 12`, [viewerId, pattern]);
 
       const contentRows = await client.query(

@@ -137,7 +137,8 @@ export async function POST(request) {
              (id, email, username, display_name, password_hash, role, status)
            VALUES ($1, $2, $3, $4, $5, 'user', 'active')
            RETURNING id, email, username, display_name, avatar_url, bio,
-                     role, status, created_at`,
+                     role, status, created_at, account_type, subscription_tier, verification_status,
+                     '[]'::json AS identity_badges`,
           [createRecordId(), email, username, displayName, passwordHash],
         );
         if (!inserted.rows[0]) throw new Error("User insert returned no row");

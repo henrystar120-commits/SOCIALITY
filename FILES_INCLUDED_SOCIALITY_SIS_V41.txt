@@ -1,0 +1,25 @@
+SOCIALITY SIS V41 — FICHIERS DU PATCH
+
+README-SOCIALITY-SIS-V41-FR.md
+SOCIALITY_IDENTITY_SYSTEM_OVERVIEW_V41_FR.md
+migrations/20261203_sociality_identity_system_v41.sql
+package.json
+scripts/apply-sociality-identity-v41.mjs
+scripts/bootstrap-sociality-super-admin-v41.mjs
+scripts/check-sociality-identity-v41.mjs
+src/app/api/admin/identity/route.js
+src/app/api/auth/login/route.js
+src/app/api/auth/register/route.js
+src/app/api/auth/status/route.js
+src/app/api/discover/route.js
+src/app/api/identity/route.js
+src/app/api/posts/[id]/comments/route.js
+src/app/api/posts/route.js
+src/app/api/stories/route.js
+src/app/api/users/[username]/route.js
+src/app/page.js
+src/app/sociality-identity.jsx
+src/app/sociality-redesign.css
+src/lib/client/sociality-api.js
+src/lib/server/sociality.js
+src/lib/sociality-identity.js

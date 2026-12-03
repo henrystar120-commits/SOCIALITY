@@ -8,12 +8,13 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs",
+    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "check:vercel": "node scripts/check-vercel-runtime.mjs",
-    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs"
+    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs",
+    "check:sis": "node scripts/check-sociality-identity-v41.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",
