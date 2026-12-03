@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { hasPremiumVideoAccess } from "../../../../lib/server/sociality-video.js";
 import {
   createMediaUploadTicket,
   createPresignedMediaUpload,
@@ -128,6 +129,13 @@ export async function POST(request) {
   const content = String(body.content || "").trim().slice(0, 5000);
   const category = String(body.category || "Créativité").trim().slice(0, 40) || "Créativité";
   const visibility = normalizeVisibility(body.visibility);
+  const enhancementMode = String(body.enhancementMode || "standard").trim().toLowerCase();
+  if (!new Set(["none", "standard", "premium"]).has(enhancementMode)) {
+    return json({ ok: false, error: "Profil ALGO vidéo invalide." }, 400);
+  }
+  if (enhancementMode === "premium" && !hasPremiumVideoAccess(user)) {
+    return json({ ok: false, error: "ALGO Video Enhancement Pro est réservé aux comptes Premium et aux administrateurs autorisés." }, 403);
+  }
   let commitAttempted = false;
 
   try {
@@ -148,6 +156,15 @@ export async function POST(request) {
       }
       await client.query("BEGIN");
       try {
+        let maxAttempts = 3;
+        if (enhancementMode !== "none") {
+          const configured = await client.query("SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1");
+          const engineSettings = configured.rows[0]?.settings || {};
+          if (engineSettings.enabled === false) throw Object.assign(new Error("Le traitement vidéo est temporairement désactivé par l’administration."), { code: "VIDEO_ENGINE_DISABLED", status: 503 });
+          if (enhancementMode === "premium" && engineSettings.premiumEnabled === false) throw Object.assign(new Error("ALGO Pro est temporairement désactivé par l’administration."), { code: "VIDEO_PRO_DISABLED", status: 503 });
+          const configuredAttempts = Number(engineSettings.maxAttempts);
+          maxAttempts = Number.isInteger(configuredAttempts) ? Math.max(1, Math.min(10, configuredAttempts)) : 3;
+        }
         const existingMedia = await client.query(
           "SELECT post_id FROM sociality_post_media WHERE id=$1 AND storage_key=$2 AND owner_id::text=$3 LIMIT 1",
           [ticket.mediaId, ticket.finalKey, String(user.id)],
@@ -155,9 +172,13 @@ export async function POST(request) {
         if (existingMedia.rows[0]) {
           const existingPost = await selectPost(client, existingMedia.rows[0].post_id, user.id);
           if (!existingPost) throw Object.assign(new Error("La vidéo existe déjà, mais sa publication ne peut pas être relue."), { code: "POST_READBACK_FAILED" });
+          const existingJob = await client.query(
+            `SELECT id,status,mode,progress,stage FROM public.sociality_video_jobs
+              WHERE media_id=$1 ORDER BY created_at DESC LIMIT 1`, [ticket.mediaId],
+          );
           commitAttempted = true;
           await client.query("COMMIT");
-          return existingPost;
+          return { post: existingPost, videoJob: existingJob.rows[0] || null };
         }
         await client.query(
           `INSERT INTO sociality_posts (id,author_id,content,post_type,visibility,status,category,hashtags,mentions,location)
@@ -169,20 +190,35 @@ export async function POST(request) {
            VALUES ($1,$2,$3,'video',$4,$5,'r2',$6,$7,$8,0)`,
           [ticket.mediaId, ticket.postId, String(user.id), ticket.mimeType, ticket.fileName, ticket.finalKey, stored.etag, Number(ticket.sizeBytes)],
         );
+        let videoJob = null;
+        if (enhancementMode !== "none") {
+          const jobId = randomUUID();
+          const jobResult = await client.query(
+            `INSERT INTO sociality_video_jobs(id,media_id,post_id,owner_id,requested_by,mode,status,stage,max_attempts)
+             VALUES($1,$2,$3,$4,$4,$5,'queued','queued',$6)
+             RETURNING id,status,mode,progress,stage`,
+            [jobId, ticket.mediaId, ticket.postId, String(user.id), enhancementMode === "premium" ? "premium" : "standard", maxAttempts],
+          );
+          videoJob = jobResult.rows[0] || null;
+          await client.query(
+            `UPDATE sociality_post_media SET processing_status='queued',active_video_job_id=$2 WHERE id=$1`,
+            [ticket.mediaId, jobId],
+          );
+        }
         const savedPost = await selectPost(client, ticket.postId, user.id);
         if (!savedPost || !Array.isArray(savedPost.media_items) || !savedPost.media_items.length) {
           throw Object.assign(new Error("SOCIALITY n'a pas pu relire la publication vidéo après son enregistrement."), { code: "POST_READBACK_FAILED" });
         }
         commitAttempted = true;
         await client.query("COMMIT");
-        return savedPost;
+        return { post: savedPost, videoJob };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
       }
     });
 
-    return json({ ok: true, post }, 201);
+    return json({ ok: true, post: post.post, videoJob: post.videoJob, processingQueued: Boolean(post.videoJob) }, 201);
   } catch (error) {
     // A dropped response while COMMIT is in flight is ambiguous: PostgreSQL may
     // already have committed. Keep the object in that case to avoid dangling rows.

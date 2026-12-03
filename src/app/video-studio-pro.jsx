@@ -92,7 +92,7 @@ function drawMedia(ctx, media, width, height, fit = "cover") {
   try { ctx.drawImage(media, x, y, drawWidth, drawHeight); } catch { /* Wait for the next frame. */ }
 }
 
-export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthenticated = false }) {
+export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthenticated = false, isPremium = false }) {
   const [step, setStep] = useState(1);
   const [projectId, setProjectId] = useState(() => makeId());
   const [projectName, setProjectName] = useState("Mon premier montage");
@@ -108,6 +108,7 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
   const [titleColor, setTitleColor] = useState("#ffffff");
   const [audience, setAudience] = useState("Public");
   const [comments, setComments] = useState(true);
+  const [enhancementMode, setEnhancementMode] = useState("standard");
   const [drafts, setDrafts] = useState([]);
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState("Brouillon local prêt");
@@ -431,6 +432,7 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
         category: "Créativité",
         comments,
         title,
+        enhancementMode,
       }, (value) => {
         const progress = Math.max(0, Math.min(100, Number(value) || 0));
         setPublishProgress(progress);
@@ -440,8 +442,9 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
         throw new Error("SOCIALITY n'a pas confirmé l'enregistrement de cette vidéo.");
       }
       setPublishProgress(100);
-      setPublishStatus("Vidéo publiée et confirmée dans le fil SOCIALITY.");
-      onNotify?.("Ta vidéo a été publiée sur SOCIALITY.");
+      setPublishStatus(result.videoJob?.id
+        ? `Vidéo publiée · ALGO ${result.videoJob.mode === "premium" ? "Pro" : "Standard"} en file de traitement.`
+        : "Vidéo publiée et confirmée dans le fil SOCIALITY.");
     } catch (publishError) {
       setError(publishError?.message || "La publication vidéo a échoué. Ton export reste disponible sur cet appareil.");
       setPublishStatus("Publication non confirmée · ton export est conservé.");
@@ -509,7 +512,18 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
       </section>}
 
       {step === 3 && <section className="svs-step-grid">
-        <div className="svs-panel"><span className="svs-kicker">03 · FINALISATION</span><h2>Prépare la publication</h2><label className="svs-field">Légende<textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={2200} rows={5} placeholder="Raconte ce qui se passe dans ta vidéo…" /></label><label className="svs-field">Audience<select value={audience} onChange={(event) => setAudience(event.target.value)}><option>Public</option><option>Abonnés</option><option>Privé</option></select></label><label className="svs-checkbox"><input type="checkbox" checked={comments} onChange={(event) => setComments(event.target.checked)} />Autoriser les commentaires</label><div className="svs-button-pair"><button type="button" className="svs-ghost" onClick={() => setStep(2)}>← Retour au montage</button><button type="button" className="svs-primary" onClick={() => void saveDraft(true)}>Enregistrer le projet</button></div></div>
+        <div className="svs-panel"><span className="svs-kicker">03 · FINALISATION</span><h2>Prépare la publication</h2><label className="svs-field">Légende<textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={2200} rows={5} placeholder="Raconte ce qui se passe dans ta vidéo…" /></label><label className="svs-field">Audience<select value={audience} onChange={(event) => setAudience(event.target.value)}><option>Public</option><option>Abonnés</option><option>Privé</option></select></label><label className="svs-checkbox"><input type="checkbox" checked={comments} onChange={(event) => setComments(event.target.checked)} />Autoriser les commentaires</label>
+          <section className="svs-enhancement-card" aria-labelledby="svs-enhancement-title">
+            <div className="svs-enhancement-heading"><span className="svs-enhancement-icon">✦</span><div><span className="svs-kicker">ALGO · VIDEO ENGINE</span><h3 id="svs-enhancement-title">Améliorer ma vidéo</h3></div></div>
+            <label className="svs-field">Profil de traitement<select value={enhancementMode} onChange={(event) => setEnhancementMode(event.target.value)}>
+              <option value="none">Aucun traitement supplémentaire</option>
+              <option value="standard">Standard · inclus</option>
+              <option value="premium" disabled={!isPremium}>ALGO Pro · Premium {!isPremium ? "(accès requis)" : ""}</option>
+            </select></label>
+            <p className="svs-enhancement-copy">{enhancementMode === "premium" ? "Débruitage et netteté renforcés, corrections visuelles avancées et variantes jusqu'à 2160p lorsque la source le permet." : enhancementMode === "standard" ? "Nettoyage léger, netteté modérée et création de versions adaptées à la diffusion. Le fichier original est conservé." : "La vidéo sera publiée sans traitement additionnel ; l'original reste disponible."}</p>
+            <p className="svs-enhancement-footnote">Le traitement démarre après confirmation du serveur. Les filtres actuellement disponibles sont calculés par FFmpeg ; ils ne constituent pas un modèle neuronal génératif. Une sortie 2160p rééchantillonnée n'ajoute pas de détails natifs perdus.</p>
+          </section>
+          <div className="svs-button-pair"><button type="button" className="svs-ghost" onClick={() => setStep(2)}>← Retour au montage</button><button type="button" className="svs-primary" onClick={() => void saveDraft(true)}>Enregistrer le projet</button></div></div>
         <aside className="svs-panel svs-panel-dark"><span className="svs-kicker">EXPORT & PUBLICATION</span><h2>Ton fichier final</h2><div className="svs-summary"><strong>{formatTime(totalDuration)}</strong><span>{clips.length} média(s) · {format}</span></div><button type="button" className="svs-primary svs-wide" disabled={busy || publishing || !clips.length} onClick={() => void exportVideo()}>{busy ? "Export en cours…" : "Exporter le montage WebM"}</button>{busy && <div className="svs-progress"><span style={{ width: `${exportProgress}%` }} /></div>}{exportStatus && <p className="svs-muted">{exportStatus}</p>}{exportUrl && <a className="svs-download" href={exportUrl} download={exportFile?.name || "sociality-video.webm"}>Télécharger la vidéo exportée</a>}
           <div className="svs-server-note svs-server-note-ready"><b>Publication sur SOCIALITY</b><p>{!isAuthenticated ? "Connecte-toi à ton compte pour publier. Ton export local reste téléchargeable." : !exportFile ? "Exporte d'abord ton montage. Le bouton de publication s'activera avec le fichier final." : "L'envoi direct vers Neon Object Storage et la confirmation PostgreSQL seront vérifiés pendant la publication. SOCIALITY ne considérera la vidéo publiée qu'après confirmation du serveur."}</p><button type="button" className="svs-publish-button" disabled={!canPublishServer || !exportFile || busy || publishing} onClick={() => void publishExport()}>{publishing ? "Publication en cours…" : "Publier sur SOCIALITY"}</button>{publishing && <div className="svs-progress"><span style={{ width: `${publishProgress}%` }} /></div>}{publishStatus && <p className="svs-publish-status" role="status">{publishStatus}</p>}</div>
           <p className="svs-tiny">Les brouillons sont enregistrés sur cet appareil via IndexedDB. Le fichier vidéo est transféré vers Neon uniquement lorsque tu confirmes la publication.</p></aside>

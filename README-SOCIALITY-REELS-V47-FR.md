@@ -49,6 +49,8 @@ Ne téléverser aucun `.env`, `.env.local`, secret ou dossier `node_modules`.
 
 Le build Next.js complet et les essais dans un navigateur authentifié n'ont pas pu être exécutés dans l'environnement de préparation : l'installation des dépendances a dépassé le délai disponible. Le correctif ne doit donc pas être présenté comme validé en production avant le déploiement et les essais réels après connexion, actualisation, navigation depuis l'accueil, et sur mobile.
 
-## Périmètre de cette livraison
+## Extension V48 incluse dans le ZIP combiné
 
-Ce ZIP traite la priorité critique du chargement des Réels. Il ne prétend pas activer un traitement IA vidéo, un véritable upscaling 4K, un transcodage HLS/DASH, ni les nombreuses commandes administratives décrites dans la demande. Ces fonctions exigent un moteur de traitement et des services/API de stockage, de tâches, de facturation et de modération vérifiés ; aucune commande factice n'a été ajoutée.
+Le ZIP combiné ne se limite pas au correctif Reels : il inclut maintenant le moteur de traitement FFmpeg asynchrone, les variantes HLS, les profils Standard et Pro, le suivi des jobs créateur ainsi que le Video Control Center décrit dans `README-SOCIALITY-VIDEO-ENGINE-V48-FR.md`.
+
+Limite à retenir : les améliorations exécutées sont des filtres vidéo FFmpeg, pas un modèle neuronal d'IA. Le 2160p peut être natif si la source est déjà 4K, ou rééchantillonné en Pro depuis une source Full HD ; dans ce dernier cas, il ne recrée pas les détails perdus. Le ZIP ne prétend pas non plus avoir activé toutes les fonctions de modération, de paiement et de communication du vaste cahier des charges initial.

@@ -101,6 +101,8 @@ export function mapServerPost(row, currentUserId) {
     mediaItems: (Array.isArray(row.media_items) ? row.media_items : Array.isArray(row.mediaItems) ? row.mediaItems : []).map((media) => ({
       id: String(media.id || ""),
       url: media.url || media.media_url || "",
+      originalUrl: media.original_url || media.originalUrl || media.url || media.media_url || "",
+      processingStatus: media.processing_status || media.processingStatus || "not_requested",
       type: media.mime_type || media.mimeType || (String(media.type || media.media_type || "").toLowerCase() === "video" ? "video/mp4" : "image/jpeg"),
       kind: media.type || media.media_type || (String(media.mime_type || "").startsWith("video/") ? "video" : "image"),
       mimeType: media.mime_type || media.mimeType || "",

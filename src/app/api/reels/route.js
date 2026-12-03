@@ -19,9 +19,19 @@ export async function GET(request) {
                 (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
                 (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
                 CASE WHEN $1='' THEN FALSE ELSE EXISTS (SELECT 1 FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1) END AS liked_by_me,
-                COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
+                COALESCE((SELECT json_agg(json_build_object('id',m.id,
+                  'url',CASE WHEN latest_job.status='completed' AND latest_job.manifest_key IS NOT NULL
+                    THEN '/api/video/stream/' || m.id || '?file=master.m3u8' ELSE '/api/posts/media/' || m.id END,
+                  'original_url','/api/posts/media/' || m.id,
+                  'processing_status',COALESCE(latest_job.status,m.processing_status,'not_requested'),
                   'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
-                  ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
+                  ORDER BY m.position,m.created_at)
+                  FROM sociality_post_media m
+                  LEFT JOIN LATERAL (
+                    SELECT vj.status,vj.manifest_key FROM sociality_video_jobs vj
+                    WHERE vj.media_id=m.id ORDER BY vj.created_at DESC LIMIT 1
+                  ) latest_job ON TRUE
+                  WHERE m.post_id=p.id::text),'[]'::json) AS media_items
            FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
           WHERE p.status='published' AND u.status='active'
             AND EXISTS (

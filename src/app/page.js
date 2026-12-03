@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { socialityRequest, mapServerUser, mapServerPost, mapServerStory, mapServerConversation, mapServerMessage } from "../lib/client/sociality-api.js";
 import VideoStudioPro from "./video-studio-pro.jsx";
+import SocialityReelVideo from "./sociality-reel-video.jsx";
 import { IdentityBadgeList, IdentityTypePill } from "./sociality-identity.jsx";
 import { ACCOUNT_TYPES, SUBSCRIPTION_TIERS, IDENTITY_BADGES } from "../lib/sociality-identity.js";
 import SocialityAlgoLab from "./sociality-algo-lab.jsx";
@@ -792,6 +793,14 @@ export default function Home() {
   const [adminOverview, setAdminOverview] = useState(null);
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
   const [adminOverviewError, setAdminOverviewError] = useState("");
+  const [adminVideoData, setAdminVideoData] = useState(null);
+  const [adminVideoLoading, setAdminVideoLoading] = useState(false);
+  const [adminVideoError, setAdminVideoError] = useState("");
+  const [adminVideoActionBusy, setAdminVideoActionBusy] = useState("");
+  const [adminVideoSettingsDraft, setAdminVideoSettingsDraft] = useState({ enabled: true, premiumEnabled: true, maxOutputHeight: 2160, segmentSeconds: 6, maxAttempts: 3 });
+  const [creatorVideoJobs, setCreatorVideoJobs] = useState([]);
+  const [creatorVideoJobsLoading, setCreatorVideoJobsLoading] = useState(false);
+  const [creatorVideoJobsError, setCreatorVideoJobsError] = useState("");
   const [savedThemes, setSavedThemes] = useState([]);
   const [subscriptionTier, setSubscriptionTier] = useState("Free");
   const [ftIdentity, setFtIdentity] = useState({ shareAvatar: true, shareHandle: true, shareBio: false, verified: false });
@@ -2087,11 +2096,94 @@ export default function Home() {
     }
   };
 
+  const loadAdminVideo = async () => {
+    setAdminVideoLoading(true);
+    setAdminVideoError("");
+    try {
+      const result = await socialityRequest("/api/admin/video", { method: "GET" });
+      setAdminVideoData(result);
+      setAdminVideoSettingsDraft({ enabled: result.settings?.enabled !== false, premiumEnabled: result.settings?.premiumEnabled !== false, maxOutputHeight: Number(result.settings?.maxOutputHeight || 2160), segmentSeconds: Number(result.settings?.segmentSeconds || 6), maxAttempts: Number(result.settings?.maxAttempts || 3) });
+      return result;
+    } catch (error) {
+      setAdminVideoError(error?.message || "Le centre de contrôle vidéo n'a pas pu charger les données serveur.");
+      return null;
+    } finally { setAdminVideoLoading(false); }
+  };
+
+  const loadCreatorVideoJobs = async () => {
+    setCreatorVideoJobsLoading(true);
+    setCreatorVideoJobsError("");
+    try {
+      const result = await socialityRequest("/api/video/jobs", { method: "GET" });
+      setCreatorVideoJobs(Array.isArray(result.jobs) ? result.jobs : []);
+      return result;
+    } catch (error) {
+      setCreatorVideoJobsError(error?.message || "Les traitements vidéo ne peuvent pas être chargés.");
+      return null;
+    } finally { setCreatorVideoJobsLoading(false); }
+  };
+
+  const retryCreatorVideoJob = async (job) => {
+    try {
+      await socialityRequest(`/api/video/jobs/${encodeURIComponent(job.id)}`, { method: "POST", body: { action: "retry" } });
+      notify("La demande de traitement a été remise en file.");
+      await loadCreatorVideoJobs();
+    } catch (error) { notify(error?.message || "Impossible de relancer ce traitement."); }
+  };
+
+  const requestAlgoVideoEnhancement = async (post, mode = "standard") => {
+    const media = (post?.mediaItems || []).find((item) => String(item.kind || item.mediaType || "").toLowerCase() === "video" || String(item.mimeType || item.type || "").toLowerCase().startsWith("video/"));
+    if (!post?.serverBacked || !post?.own || !media?.id) {
+      notify("ALGO peut traiter uniquement une vidéo publiée sur ton compte SOCIALITY.");
+      return;
+    }
+    setOpenPostMenu(null);
+    try {
+      const result = await socialityRequest("/api/video/enhance", { method: "POST", body: { mediaId: media.id, mode } });
+      const job = result.job || {};
+      notify(result.alreadyCompleted
+        ? `Cette vidéo possède déjà une version ${mode === "premium" ? "ALGO Pro" : "Standard"}.`
+        : result.alreadyQueued
+          ? "Cette vidéo est déjà dans la file ALGO."
+          : `ALGO ${mode === "premium" ? "Pro" : "Standard"} a ajouté la vidéo à la file de traitement.`);
+      if (job.id) void loadCreatorVideoJobs();
+      void refreshServerFeed();
+    } catch (error) {
+      notify(error?.message || "ALGO n'a pas pu ajouter cette vidéo au traitement.");
+    }
+  };
+
+  const runAdminVideoAction = async (action, jobId = "", settings = null) => {
+    const key = `${action}:${jobId || "settings"}`;
+    setAdminVideoActionBusy(key);
+    try {
+      await socialityRequest("/api/admin/video", { method: "POST", body: { action, jobId, settings } });
+      notify(action === "retry" ? "Traitement vidéo remis en file." : action === "cancel" ? "Annulation du traitement demandée." : "Configuration vidéo enregistrée.");
+      await loadAdminVideo();
+    } catch (error) {
+      notify(error?.message || "La commande administrative n'a pas abouti.");
+    } finally { setAdminVideoActionBusy(""); }
+  };
+
   useEffect(() => {
     if (page !== "Administration" || !adminEnabled || serverAuthStatus !== "authenticated") return;
     void loadIdentityAdminUsers("");
     void loadAdminOverview();
   }, [page, adminEnabled, serverAuthStatus]);
+
+  useEffect(() => {
+    if (page !== "Administration" || adminSection !== "video" || !adminEnabled || serverAuthStatus !== "authenticated") return;
+    void loadAdminVideo();
+    const timer = window.setInterval(() => void loadAdminVideo(), 10000);
+    return () => window.clearInterval(timer);
+  }, [page, adminSection, adminEnabled, serverAuthStatus]);
+
+  useEffect(() => {
+    if (page !== "Creator Space" || serverAuthStatus !== "authenticated") return;
+    void loadCreatorVideoJobs();
+    const timer = window.setInterval(() => void loadCreatorVideoJobs(), 10000);
+    return () => window.clearInterval(timer);
+  }, [page, serverAuthStatus]);
 
   const chooseWallpaper = (requestedStyle) => {
     const style = requestedStyle === "crown" ? "night" : requestedStyle;
@@ -2581,6 +2673,7 @@ export default function Home() {
           content: String(metadata.caption || "").trim().slice(0, 5000),
           visibility: ({ Public: "public", "Abonnés": "followers", "Privé": "private" })[metadata.audience] || "public",
           category: String(metadata.category || "Créativité").slice(0, 40),
+          enhancementMode: ["none", "standard", "premium"].includes(String(metadata.enhancementMode || "standard")) ? String(metadata.enhancementMode || "standard") : "standard",
         },
       });
       const row = published?.post;
@@ -2601,9 +2694,10 @@ export default function Home() {
       setPage("Accueil");
       setFeedTab("Pour toi");
       setFeedMode("Pour toi");
-      notify("Vidéo publiée et relue depuis Neon. Elle est disponible dans le fil SOCIALITY.");
       void refreshServerFeed();
-      return { ok: true, post };
+      if (published.videoJob?.id) notify(`Vidéo publiée. ALGO ${published.videoJob.mode === "premium" ? "Pro" : "Standard"} est en file de traitement.`);
+      else notify("Vidéo publiée et relue depuis Neon. Elle est disponible dans le fil SOCIALITY.");
+      return { ok: true, post, videoJob: published.videoJob || null };
     } catch (error) {
       // Only delete an upload when finalization was never sent. If the network
       // drops after complete starts, PostgreSQL may already have committed it.
@@ -3532,6 +3626,8 @@ export default function Home() {
           : [];
         setReelServerPosts(nextPosts);
         setReelPlaybackErrors({});
+        setActiveReelIndex(0);
+        setReelPaused(false);
         setReelsLoadStatus("ready");
       })
       .catch((error) => {
@@ -3543,7 +3639,7 @@ export default function Home() {
     return () => { active = false; };
   }, [page, reelsRetryToken, serverAuthStatus, serverUserId]);
 
-  const reelsSourcePosts = reelsLoadStatus === "ready" ? reelServerPosts : posts;
+  const reelsSourcePosts = reelsLoadStatus === "ready" ? reelServerPosts : [];
   const uploadedReels = reelsSourcePosts.flatMap((post) => {
     const mediaItems = Array.isArray(post.mediaItems) ? post.mediaItems : [];
     const videoMedia = mediaItems.find((media) => {
@@ -3561,6 +3657,8 @@ export default function Home() {
       description: post.text || "",
       views: "Nouveau",
       image: mediaUrl,
+      originalImage: videoMedia?.originalUrl || mediaUrl,
+      processingStatus: videoMedia?.processingStatus || "not_requested",
       mediaType: "video",
       category: post.category,
       filter: post.mediaFilter,
@@ -4903,9 +5001,10 @@ export default function Home() {
           {page === "Réels" && <section className="reels-fullscreen relative h-[100dvh] w-screen max-w-none overflow-hidden bg-[#050505] text-white">
             <div ref={reelsFeedRef} className="reels-snap-feed absolute inset-0 h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain" onScroll={handleReelsScroll}>
               {filteredReels.map((reel, index) => <article key={reel.id} className="reel-canvas-card group relative h-[100dvh] min-h-[100dvh] w-full snap-start snap-always overflow-hidden bg-transparent text-white">
-                {reel.mediaType === "video" ? <video
-                  ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }}
+                {reel.mediaType === "video" ? <SocialityReelVideo
+                  mediaRef={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }}
                   src={reel.image}
+                  fallbackSrc={reel.originalImage || reel.image}
                   muted={reelsMuted}
                   autoPlay={index === activeReelIndex && !reelPaused}
                   playsInline
@@ -5084,7 +5183,7 @@ export default function Home() {
                 <aside className="sociality-admin-sidebar border-b border-white/[.07] p-3 lg:border-b-0 lg:border-r lg:p-4">
                   <p className="px-3 pb-2 pt-1 text-[8px] font-black uppercase tracking-[.2em] text-white/30">Espace de gestion</p>
                   <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Navigation de l'administration">
-                    {[{id:"overview",label:"Vue d'ensemble",icon:"grid"},{id:"members",label:"Membres",icon:"users"},{id:"content",label:"Publications",icon:"image"},{id:"identities",label:"Identités & badges",icon:"badge"},{id:"audit",label:"Journal d'audit",icon:"history"},{id:"system",label:"Système",icon:"settings"}].map((item)=><button key={item.id} onClick={()=>{setAdminSection(item.id);if(item.id==="identities"&&!identityAdminUsers.length)void loadIdentityAdminUsers("");}} aria-current={adminSection===item.id?"page":undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-[10px] font-bold transition lg:w-full ${adminSection===item.id?"bg-white text-[#11151d] shadow-lg":"text-white/55 hover:bg-white/[.06] hover:text-white"}`}><Icon name={item.icon} size={16}/><span>{item.label}</span>{item.id==="identities"&&<span className={`ml-auto hidden rounded-full px-2 py-0.5 text-[8px] lg:block ${adminSection===item.id?"bg-black/10 text-black/60":"bg-white/[.06] text-white/40"}`}>SIS</span>}</button>)}
+                    {[{id:"overview",label:"Vue d'ensemble",icon:"grid"},{id:"members",label:"Membres",icon:"users"},{id:"content",label:"Publications",icon:"image"},{id:"video",label:"Centre vidéo",icon:"videoCamera"},{id:"identities",label:"Identités & badges",icon:"badge"},{id:"audit",label:"Journal d'audit",icon:"history"},{id:"system",label:"Système",icon:"settings"}].map((item)=><button key={item.id} onClick={()=>{setAdminSection(item.id);if(item.id==="identities"&&!identityAdminUsers.length)void loadIdentityAdminUsers("");}} aria-current={adminSection===item.id?"page":undefined} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-[10px] font-bold transition lg:w-full ${adminSection===item.id?"bg-white text-[#11151d] shadow-lg":"text-white/55 hover:bg-white/[.06] hover:text-white"}`}><Icon name={item.icon} size={16}/><span>{item.label}</span>{item.id==="identities"&&<span className={`ml-auto hidden rounded-full px-2 py-0.5 text-[8px] lg:block ${adminSection===item.id?"bg-black/10 text-black/60":"bg-white/[.06] text-white/40"}`}>SIS</span>}</button>)}
                   </nav>
                   <div className="mt-5 hidden rounded-2xl border border-white/[.08] bg-white/[.035] p-3 lg:block"><p className="text-[8px] font-black uppercase tracking-[.16em] text-white/35">Protection</p><p className="mt-2 text-[10px] font-bold text-white/80">Permissions vérifiées côté serveur</p><p className="mt-1 text-[9px] leading-4 text-white/40">Les badges ne remplacent jamais les rôles d'administration.</p></div>
                 </aside>
@@ -5133,6 +5232,17 @@ export default function Home() {
                   {adminSection==="audit" && <section><div className="mb-5"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">SECURITY & TRACEABILITY</p><h2 className="mt-1 text-xl font-black">Journal d'audit SIS</h2><p className="mt-1 text-[10px] text-white/40">Historique des changements de catégories, abonnements et distinctions, écrit côté serveur.</p></div><div className="space-y-2">{adminOverview?.identityAudit?.map((entry)=><article key={entry.id} className="flex items-start gap-3 rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[.06]"><Icon name="history" size={16}/></span><div className="min-w-0 flex-1"><b className="block text-[10px]">{entry.action==="badge_granted"?"Distinction attribuée":entry.action==="badge_revoked"?"Distinction retirée":entry.action==="bootstrap_owner"?"Initialisation du fondateur":"Identité mise à jour"}</b><p className="mt-1 text-[9px] text-white/55">Par @{entry.actorUsername} · sur @{entry.targetUsername}</p><small className="mt-1 block text-[8px] text-white/30">{entry.createdAt?new Date(entry.createdAt).toLocaleString("fr-FR"):"Date inconnue"}</small></div><span className="rounded-full bg-white/[.05] px-2 py-1 text-[8px] font-bold text-white/45">AUDIT</span></article>)}{!adminOverview?.identityAudit?.length&&<p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-[9px] text-white/40">Aucune entrée d'audit disponible.</p>}</div></section>}
 
                   {adminSection==="system" && <section><div className="mb-5"><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">INFRASTRUCTURE</p><h2 className="mt-1 text-xl font-black">État du système</h2><p className="mt-1 text-[10px] text-white/40">Contrôles de connectivité et présence des tables requises.</p></div><div className="grid gap-3 sm:grid-cols-2">{[{title:"Neon PostgreSQL",ok:adminOverview?.system?.database?.connected,detail:`Schéma ${adminOverview?.system?.database?.schema||"—"} · ${adminOverview?.system?.database?.latencyMs??"—"} ms`},{title:"SOCIALITY Identity System",ok:adminOverview?.system?.sis?.ready,detail:`Badges : ${adminOverview?.system?.sis?.badgesTable?"présent":"absent"} · Audit : ${adminOverview?.system?.sis?.auditTable?"présent":"absent"}`},{title:"Neon Object Storage",ok:adminOverview?.system?.objectStorage?.ready,detail:adminOverview?.system?.objectStorage?.ready?"Écriture, lecture et suppression testées":adminOverview?.system?.objectStorage?.note|| (adminOverview?.system?.objectStorage?.configured?"Configuration présente":"Variables serveur manquantes")},{title:"API Vercel",ok:adminOverview?.ok,detail:"API de statistiques protégée par le rôle serveur"}].map((item)=><article key={item.title} className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="flex items-center justify-between gap-2"><b className="text-[11px]">{item.title}</b><span className={`rounded-full px-2.5 py-1 text-[8px] font-black ${item.ok?"bg-emerald-300/10 text-emerald-200":"bg-amber-300/10 text-amber-200"}`}>{item.ok?"OPÉRATIONNEL":"À VÉRIFIER"}</span></div><p className="mt-2 text-[9px] leading-5 text-white/45">{item.detail}</p></article>)}</div><div className="mt-4 rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Tables suivies</h3><div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(adminOverview?.system?.availableTables||{}).map(([name,ready])=><div key={name} className="flex min-w-0 items-center gap-2 rounded-lg bg-black/10 px-2.5 py-2"><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${ready?"bg-emerald-300":"bg-amber-300"}`}/><span className="truncate text-[8px] text-white/55">{name.replace("sociality_","")}</span></div>)}</div></div><button onClick={()=>void loadAdminOverview({probeStorage:true})} disabled={adminOverviewLoading} className="mt-4 rounded-xl bg-white px-4 py-3 text-[9px] font-black text-[#11151d] disabled:opacity-50">{adminOverviewLoading?"Vérification…":"Relancer les vérifications Neon"}</button></section>}
+                  {adminSection==="video" && <section>
+                    <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">ALGO VIDEO ENGINE · V48</p><h2 className="mt-1 text-xl font-black">Video Control Center</h2><p className="mt-1 text-[10px] text-white/45">File de traitement persistante, diffusion HLS et commandes contrôlées côté serveur.</p></div><button onClick={()=>void loadAdminVideo()} disabled={adminVideoLoading} className="rounded-xl border border-white/10 bg-white/[.06] px-3 py-2 text-[9px] font-black text-white">{adminVideoLoading?"Actualisation…":"Actualiser les métriques"}</button></div>
+                    {adminVideoError && <div role="alert" className="mb-4 rounded-xl border border-rose-300/20 bg-rose-300/[.07] p-3 text-[10px] text-rose-100">{adminVideoError} <button onClick={()=>void loadAdminVideo()} className="ml-2 font-black underline">Réessayer</button></div>}
+                    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{[{key:"total",label:"Traitements"},{key:"queued",label:"En attente"},{key:"processing",label:"En cours"},{key:"completed",label:"Terminés"},{key:"failed",label:"Échecs"},{key:"cancelled",label:"Annulés"},{key:"average_seconds",label:"Durée moyenne · s"},{key:"output_bytes",label:"Octets générés"}].map((item)=><article key={item.key} className="rounded-xl border border-white/[.08] bg-[#151a23] p-3"><b className="block text-lg font-black">{adminVideoData?.metrics?.[item.key]==null?"—":Number(adminVideoData.metrics[item.key]).toLocaleString("fr-FR")}</b><small className="mt-1 block text-[8px] text-white/40">{item.label}</small></article>)}</div>
+                    <div className="mb-4 grid gap-3 sm:grid-cols-2"><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Workers de transcodage</h3><div className="mt-3 space-y-2">{adminVideoData?.workers?.map(worker=><div key={worker.worker_id} className="flex items-center justify-between gap-2 rounded-xl bg-black/15 p-2.5"><span className="min-w-0"><b className="block truncate text-[9px]">{worker.worker_id}</b><small className="text-[8px] text-white/40">{worker.current_job_id?`Job ${worker.current_job_id}`:"Au repos"} · {worker.version}</small></span><span className={`rounded-full px-2 py-1 text-[8px] font-black ${worker.online?"bg-emerald-300/10 text-emerald-200":"bg-amber-300/10 text-amber-200"}`}>{worker.online?worker.status:"HORS LIGNE"}</span></div>)}{!adminVideoData?.workers?.length&&<p className="text-[9px] text-white/40">Aucun worker enregistré. Installe et démarre le processus scripts/sociality-video-worker.mjs pour traiter la file.</p>}</div></article>
+                    <article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Stockage média</h3><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-black/15 p-3"><b className="text-sm">{(Number(adminVideoData?.storage?.original_bytes||0)/1048576).toFixed(1)} Mo</b><small className="mt-1 block text-[8px] text-white/40">Originaux conservés</small></div><div className="rounded-xl bg-black/15 p-3"><b className="text-sm">{(Number(adminVideoData?.storage?.derived_bytes||0)/1048576).toFixed(1)} Mo</b><small className="mt-1 block text-[8px] text-white/40">Playlists dérivées suivies</small></div></div><p className="mt-3 text-[8px] leading-4 text-white/35">Le calcul des dérivés est basé sur les playlists enregistrées. Les segments HLS restent dans le stockage objet et ne sont jamais confondus avec les originaux.</p></article></div>
+                    {adminVideoData?.permissions?.canManageSettings && <article className="mb-4 rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="mb-3"><h3 className="text-[11px] font-black">Configuration du moteur</h3><p className="mt-1 text-[8px] text-white/40">Réservée au super-administrateur. Les changements sont journalisés.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="flex items-center justify-between gap-2 text-[9px] text-white/70">Moteur actif<input type="checkbox" checked={adminVideoSettingsDraft.enabled} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,enabled:e.target.checked}))} className="accent-white"/></label><label className="flex items-center justify-between gap-2 text-[9px] text-white/70">ALGO Pro actif<input type="checkbox" checked={adminVideoSettingsDraft.premiumEnabled} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,premiumEnabled:e.target.checked}))} className="accent-white"/></label><label className="text-[9px] text-white/60">Résolution maximale<select value={adminVideoSettingsDraft.maxOutputHeight} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,maxOutputHeight:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white">{[480,720,1080,1440,2160].map(x=><option key={x} value={x}>{x}p</option>)}</select></label><label className="text-[9px] text-white/60">Durée des segments HLS<select value={adminVideoSettingsDraft.segmentSeconds} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,segmentSeconds:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white">{[4,6,8,10].map(x=><option key={x} value={x}>{x} secondes</option>)}</select></label><label className="text-[9px] text-white/60">Tentatives maximum<input type="number" min="1" max="10" value={adminVideoSettingsDraft.maxAttempts} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,maxAttempts:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white"/></label></div><button onClick={()=>void runAdminVideoAction("settings","",adminVideoSettingsDraft)} disabled={!!adminVideoActionBusy} className="mt-3 rounded-xl bg-white px-4 py-2.5 text-[9px] font-black text-[#11151d] disabled:opacity-40">{adminVideoActionBusy==="settings:settings"?"Enregistrement…":"Enregistrer la configuration"}</button></article>}
+                    <article className="overflow-hidden rounded-2xl border border-white/[.08] bg-[#151a23]"><div className="border-b border-white/[.07] p-4"><h3 className="text-[11px] font-black">File des traitements vidéo</h3><p className="mt-1 text-[8px] text-white/40">Les administrateurs peuvent relancer les échecs et demander l'annulation d'un job actif. Les originaux ne sont jamais supprimés.</p></div><div className="space-y-2 p-3">{adminVideoData?.jobs?.map(job=><div key={job.id} className="rounded-xl border border-white/[.06] bg-black/15 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><b className="block truncate text-[9px]">{job.file_name||job.media_id} · {job.mode==="premium"?"ALGO PRO":"STANDARD"}</b><small className="mt-1 block text-[8px] text-white/40">{job.id} · {job.stage} · {new Date(job.created_at).toLocaleString("fr-FR")}</small></div><span className={`rounded-full px-2 py-1 text-[8px] font-black ${job.status==="completed"?"bg-emerald-300/10 text-emerald-200":job.status==="failed"?"bg-rose-300/10 text-rose-200":job.status==="processing"?"bg-sky-300/10 text-sky-200":"bg-white/10 text-white/60"}`}>{job.status} · {job.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-white/75" style={{width:`${Number(job.progress)||0}%`}}/></div>{job.error_message&&<p className="mt-2 text-[8px] leading-4 text-rose-200/80">{job.error_code||"ERREUR"} · {job.error_message}</p>}{adminVideoData?.permissions?.canManageJobs&&<div className="mt-2 flex flex-wrap gap-2">{["failed","cancelled"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("retry",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-white/15 px-3 py-1.5 text-[8px] font-bold text-white/80 disabled:opacity-40">Relancer</button>}{["queued","processing"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("cancel",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-rose-300/20 px-3 py-1.5 text-[8px] font-bold text-rose-200 disabled:opacity-40">Annuler le traitement</button>}</div>}<details className="mt-3 rounded-lg border border-white/[.06] bg-black/10 p-2"><summary className="cursor-pointer text-[8px] font-bold text-white/55">Inspecter les métadonnées source / sortie</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[8px] leading-4 text-white/45">{JSON.stringify({mimeType:job.mime_type,sourceBytes:job.source_bytes,source:job.source_metadata||{},output:job.output_metadata||{},manifestReady:Boolean(job.manifest_key)},null,2)}</pre></details></div>)}{!adminVideoData?.jobs?.length&&<p className="p-6 text-center text-[9px] text-white/40">Aucun traitement vidéo enregistré.</p>}</div></article>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2"><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Diagnostic technique</h3><div className="mt-3 space-y-2 text-[9px] text-white/60">{[{key:"jobs_table_ready",label:"File vidéo V48"},{key:"variants_table_ready",label:"Versions HLS"},{key:"audit_table_ready",label:"Journal d'audit"}].map(item=><div key={item.key} className="flex items-center justify-between"><span>{item.label}</span><b className={adminVideoData?.diagnostics?.[item.key]===true?"text-emerald-200":"text-rose-200"}>{adminVideoData?.diagnostics?.[item.key]===true?"OK":"Indisponible"}</b></div>)}<small className="block break-all text-white/30">Base : {adminVideoData?.diagnostics?.database_name||"—"} · {adminVideoData?.diagnostics?.database_time?new Date(adminVideoData.diagnostics.database_time).toLocaleString("fr-FR"):""}</small></div></article><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Audit administratif immuable</h3><div className="mt-3 max-h-52 space-y-2 overflow-y-auto">{adminVideoData?.audit?.map(entry=><div key={entry.id} className="border-b border-white/[.06] pb-2 last:border-0"><b className="block text-[9px] text-white/80">{entry.action}</b><span className="block text-[8px] text-white/45">{entry.actor_label} · {entry.actor_role} · {entry.target_type} {entry.target_id||""}</span><small className="text-[8px] text-white/30">{new Date(entry.created_at).toLocaleString("fr-FR")}</small></div>)}{!adminVideoData?.audit?.length&&<p className="text-[8px] text-white/35">Aucune action sensible enregistrée pour le moment.</p>}</div><p className="mt-2 text-[8px] text-white/30">Les lignes de ce journal sont protégées contre UPDATE et DELETE par le moteur SQL.</p></article></div>
+                    <p className="mt-3 text-[8px] leading-4 text-white/30">Le pipeline utilise FFmpeg et des filtres spatiaux. Il n'emploie pas de modèle neuronal d'IA : un upscale Lanczos ne recrée pas les détails d'une vidéo basse résolution.</p>
+                  </section>}
                 </div>
               </div>
             </section>
@@ -5147,6 +5257,7 @@ export default function Home() {
 
           {page === "Creator Space" && <>
             <SectionTitle eyebrow="CREATOR SPACE · CREATOR PRO" title="Creator Space" subtitle="Prépare, publie et pilote tes contenus depuis un seul espace." action={<button onClick={openCreateHub} className="rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-extrabold text-white">＋ Créer</button>}/>
+            <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#11151d] p-4 text-white"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Traitements vidéo ALGO</h2><p className="mt-1 text-[9px] text-white/45">Progression réelle des versions Standard et Pro lancées depuis ton compte.</p></div><button onClick={()=>void loadCreatorVideoJobs()} disabled={creatorVideoJobsLoading} className="rounded-full border border-white/15 px-3 py-2 text-[9px] font-bold text-white/75">{creatorVideoJobsLoading?"Actualisation…":"Actualiser"}</button></div>{creatorVideoJobsError&&<p role="alert" className="mb-2 text-[9px] text-rose-200">{creatorVideoJobsError}</p>}{creatorVideoJobs.length? <div className="space-y-2">{creatorVideoJobs.slice(0,8).map(job=><div key={job.id} className="rounded-xl border border-white/[.07] bg-white/[.035] p-3"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><b className="block truncate text-[10px]">{job.file_name||"Vidéo"} · {job.mode==="premium"?"ALGO Pro":"Standard"}</b><small className="text-[8px] text-white/40">{job.stage} · {new Date(job.created_at).toLocaleString("fr-FR")}</small></div><span className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[8px] font-bold">{job.status} · {job.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-violet-300" style={{width:`${Number(job.progress)||0}%`}}/></div>{job.status==="failed"&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2"><small className="text-[8px] text-rose-200">{job.error_code||"Traitement interrompu"}{job.error_message?` · ${job.error_message}`:""}</small><button onClick={()=>void retryCreatorVideoJob(job)} className="rounded-full border border-white/15 px-3 py-1.5 text-[8px] font-bold">Relancer</button></div>}{job.status==="completed"&&<small className="mt-2 block text-[8px] text-emerald-200">{(job.output_metadata?.variants||[]).map(v=>`${v.label} ${v.width}×${v.height}${v.upscaled?" · estimé":""}`).join(" · ")||"Versions prêtes"}</small>}<details className="mt-2 rounded-lg border border-white/[.06] bg-black/10 p-2"><summary className="cursor-pointer text-[8px] font-bold text-white/45">Détails qualité · original et résultat</summary><p className="mt-2 text-[8px] leading-4 text-white/50">Source : {job.source_metadata?.sourceResolution||((job.source_metadata?.width&&job.source_metadata?.height)?`${job.source_metadata.width}×${job.source_metadata.height}`:"analyse en attente")} · {(Number(job.source_bytes||job.source_metadata?.sizeBytes||0)/1048576).toFixed(2)} Mo<br/>Sortie : {job.output_metadata?.variants?.length?`${(Number(job.output_metadata?.outputBytes||0)/1048576).toFixed(2)} Mo · ${(job.output_metadata.variants||[]).length} version(s)`:"en attente de génération"}<br/>L'original reste disponible.</p></details></div>)}</div>:<p className="rounded-xl border border-dashed border-white/10 p-5 text-center text-[9px] text-white/40">Aucun traitement vidéo lancé pour le moment.</p>}</section>
             <section className="sociality-creator-premium mb-4 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(110deg,#101012,#25252a_62%,#111113)] p-4 text-white"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[.06]"><Icon name="crown" size={19}/></span><span className="min-w-0 flex-1"><b className="block text-xs">Creator Space · outils Pro</b><small className="mt-1 block text-[9px] text-white/55">Un espace créateur pensé pour évoluer avec Sociality Premium.</small></span><button onClick={()=>goTo("Sociality Premium")} className="rounded-full border border-white/20 bg-white/[.07] px-3 py-2 text-[9px] font-extrabold text-white">Voir Premium</button></section>
             <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[
               {label:"Publications",value:creatorStats?.summary?.posts},
@@ -5163,7 +5274,7 @@ export default function Home() {
             <div className="grid gap-3 md:grid-cols-2"><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Publications récentes</h3>{posts.filter((post)=>post.own).slice(0,5).map((post)=><div key={post.id} className="mt-3 flex items-center justify-between gap-2 border-t border-[#303743] pt-3"><span className="min-w-0 truncate text-xs text-[#bdc6d5]">{post.text || "Publication média"}</span><span className="shrink-0 text-[9px] text-[#91a0b3]">♥ {post.likes||0} · ◌ {post.comments||0}</span></div>)}</section><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Programmation</h3>{scheduledPosts.length ? scheduledPosts.map((item)=><div key={item.id} className="mt-3 border-t border-[#303743] pt-3"><p className="text-xs">{item.text}</p><p className="mt-1 text-[9px] text-[#9daabc]">Prévu : {new Date(item.scheduledAt).toLocaleString("fr-FR")}</p><button onClick={()=>publishScheduledNow(item)} className="mt-2 text-[9px] font-bold text-[#a78bfa]">Publier maintenant</button></div>) : <p className="mt-3 text-xs text-[#8f9bad]">Aucune publication programmée.</p>}</section></div>
           </>}
 
-          {page === "Studio vidéo" && <VideoStudioPro onClose={() => goTo("Creator Space")} onNotify={notify} onPublish={publishStudioVideo} isAuthenticated={serverAuthStatus === "authenticated"} />}
+          {page === "Studio vidéo" && <VideoStudioPro onClose={() => goTo("Creator Space")} onNotify={notify} onPublish={publishStudioVideo} isAuthenticated={serverAuthStatus === "authenticated"} isPremium={String(profile.subscriptionTier || "free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role || "").toLowerCase())} />}
 
           {page === "Brouillons" && <>
             <SectionTitle eyebrow="CREATOR SPACE" title="Brouillons" subtitle="Reprends une création là où tu l'as laissée."/>
@@ -5254,7 +5365,7 @@ export default function Home() {
 
           {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => { const primaryPostMedia = post.image || post.mediaItems?.[0]?.url || ""; return <article key={post.id} data-post-media={post.mediaType === "video" ? "video" : "standard"} className={`sociality-feed-post overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49] ${post.mediaType === "video" ? "sociality-video-post" : ""}`}>
             {page === "Enregistrés" && <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[.025] px-4 py-2.5 sm:px-5"><span className="text-[9px] font-black uppercase tracking-[.13em] text-[#9daabc]">Dans tes favoris</span><button type="button" onClick={() => { setProfilePostDetail(post); setModal("profile-post"); }} className="rounded-full border border-white/10 px-3 py-1.5 text-[9px] font-bold text-[#d7ccff] transition hover:bg-white/10">Ouvrir la publication d'origine <Icon name="arrow" size={11} className="ml-1 inline"/></button></div>}
-            <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span><IdentityBadgeList identity={post.author} compact/><IdentityTypePill accountType={post.author?.accountType}/>{post.author.verified && !(post.author?.verificationStatus === "verified" || post.author?.identityBadges?.includes("verified")) && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button><button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
+            <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span><IdentityBadgeList identity={post.author} compact/><IdentityTypePill accountType={post.author?.accountType}/>{post.author.verified && !(post.author?.verificationStatus === "verified" || post.author?.identityBadges?.includes("verified")) && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button>{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void requestAlgoVideoEnhancement(post,"standard")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333]">✦ ALGO · Améliorer ma vidéo</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void requestAlgoVideoEnhancement(post,"premium")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">✦ ALGO Pro · Amélioration avancée</button>}</>}<button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
             {post.text && post.mediaType !== "video" && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
             {post.location && post.mediaType !== "video" && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
             {post.mediaType !== "video" && ((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
