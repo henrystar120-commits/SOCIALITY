@@ -1,5 +1,5 @@
-import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
-import { createPresignedMediaDownload } from "../../../../../lib/server/sociality-media.js";
+import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { createPresignedMediaDownload } from "../../../../lib/server/sociality-media.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
