@@ -732,6 +732,11 @@ export default function Home() {
   const [reelsMuted, setReelsMuted] = useState(true);
   const [reelPaused, setReelPaused] = useState(false);
   const [reelCommentDraft, setReelCommentDraft] = useState("");
+  const [reelServerPosts, setReelServerPosts] = useState([]);
+  const [reelsLoadStatus, setReelsLoadStatus] = useState("idle");
+  const [reelsLoadError, setReelsLoadError] = useState("");
+  const [reelsRetryToken, setReelsRetryToken] = useState(0);
+  const [reelPlaybackErrors, setReelPlaybackErrors] = useState({});
   const reelVideoRefs = useRef({});
   const reelsFeedRef = useRef(null);
   const lastRecordedReel = useRef(null);
@@ -3513,7 +3518,58 @@ export default function Home() {
   const interestTotal = Math.max(1, Object.values(interestScores).reduce((sum, value) => sum + Math.max(0, value || 0), 0));
   const topInterests = Object.entries(interestScores).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const visibleStories = stories.filter((story) => algorithmNow === 0 || !story.createdAt || algorithmNow - story.createdAt < 24 * 60 * 60 * 1000);
-  const uploadedReels = posts.filter((post) => post.mediaType === "video" && (post.image || post.mediaItems?.[0]?.url)).map((post) => ({ id: `post-${post.id}`, author: post.author, title: post.text || "Nouveau Réel", views: "Nouveau", image: post.image || post.mediaItems?.[0]?.url, mediaType: "video", category: post.category, filter: post.mediaFilter, music: post.musicLabel, audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`, playbackSpeed: post.playbackSpeed }));
+  useEffect(() => {
+    if (page !== "Réels") return undefined;
+    let active = true;
+    setReelsLoadStatus("loading");
+    setReelsLoadError("");
+
+    socialityRequest("/api/reels", { method: "GET" })
+      .then((result) => {
+        if (!active) return;
+        const nextPosts = Array.isArray(result.posts)
+          ? result.posts.map((row) => mapServerPost(row, serverUserId))
+          : [];
+        setReelServerPosts(nextPosts);
+        setReelPlaybackErrors({});
+        setReelsLoadStatus("ready");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setReelsLoadError(error?.message || "Le flux vidéo est momentanément indisponible.");
+        setReelsLoadStatus("error");
+      });
+
+    return () => { active = false; };
+  }, [page, reelsRetryToken, serverAuthStatus, serverUserId]);
+
+  const reelsSourcePosts = reelsLoadStatus === "ready" ? reelServerPosts : posts;
+  const uploadedReels = reelsSourcePosts.flatMap((post) => {
+    const mediaItems = Array.isArray(post.mediaItems) ? post.mediaItems : [];
+    const videoMedia = mediaItems.find((media) => {
+      const kind = String(media.kind || media.mediaType || "").toLowerCase();
+      const mime = String(media.mimeType || media.type || "").toLowerCase();
+      return kind === "video" || kind === "reel" || mime.startsWith("video/");
+    });
+    const mediaUrl = videoMedia?.url || (post.mediaType === "video" ? post.image : "");
+    if (!mediaUrl) return [];
+    return [{
+      id: `post-${post.id}`,
+      postId: post.id,
+      author: post.author,
+      title: post.text || "Nouveau Réel",
+      description: post.text || "",
+      views: "Nouveau",
+      image: mediaUrl,
+      mediaType: "video",
+      category: post.category,
+      filter: post.mediaFilter,
+      music: post.musicLabel,
+      audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`,
+      playbackSpeed: post.playbackSpeed,
+      likes: post.likes || 0,
+    }];
+  });
   useEffect(() => {
     if (page === "Réels" && showAlgoInfo) setShowAlgoInfo(false);
   }, [page, showAlgoInfo]);
@@ -3546,7 +3602,7 @@ export default function Home() {
         video.pause();
       }
     });
-  }, [page, activeReelIndex, reelFeedTab, reelCategory, reelsMuted, reelPaused, posts.length]);
+  }, [page, activeReelIndex, currentVisibleReel?.id, reelFeedTab, reelCategory, reelsMuted, reelPaused, reelsLoadStatus, filteredReels.length, posts.length]);
 
   useEffect(() => {
     if (page === "Réels" && reelsFeedRef.current) reelsFeedRef.current.scrollTo({ top: 0, behavior: "instant" });
@@ -3558,7 +3614,7 @@ export default function Home() {
       recordWatch(currentVisibleReel, 1);
       lastRecordedReel.current = currentVisibleReel.id;
     }
-  }, [page, activeReelIndex, reelFeedTab, reelCategory, posts.length]);
+  }, [page, activeReelIndex, currentVisibleReel?.id, reelFeedTab, reelCategory, reelsLoadStatus, posts.length]);
 
   const handleReelsScroll = (event) => {
     const container = event.currentTarget;
@@ -3566,6 +3622,21 @@ export default function Home() {
     if (nextIndex !== activeReelIndex) {
       setActiveReelIndex(nextIndex);
       setReelPaused(false);
+    }
+  };
+
+  const retryReelPlayback = (reelId) => {
+    const video = reelVideoRefs.current[reelId];
+    setReelPlaybackErrors((current) => {
+      const next = { ...current };
+      delete next[reelId];
+      return next;
+    });
+    if (!video) return;
+    video.load();
+    if (page === "Réels" && currentVisibleReel?.id === reelId && !reelPaused) {
+      const attempt = video.play();
+      if (attempt && typeof attempt.catch === "function") attempt.catch(() => {});
     }
   };
 
@@ -4832,7 +4903,25 @@ export default function Home() {
           {page === "Réels" && <section className="reels-fullscreen relative h-[100dvh] w-screen max-w-none overflow-hidden bg-[#050505] text-white">
             <div ref={reelsFeedRef} className="reels-snap-feed absolute inset-0 h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain" onScroll={handleReelsScroll}>
               {filteredReels.map((reel, index) => <article key={reel.id} className="reel-canvas-card group relative h-[100dvh] min-h-[100dvh] w-full snap-start snap-always overflow-hidden bg-transparent text-white">
-                {reel.mediaType === "video" ? <video ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }} src={reel.image} muted={reelsMuted} autoPlay={index === activeReelIndex} playsInline loop preload={index === activeReelIndex ? "auto" : "metadata"} style={{ filter: reel.filter || "none" }} className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-contain shadow-[0_20px_80px_rgba(0,0,0,.42)]"/> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
+                {reel.mediaType === "video" ? <video
+                  ref={(node) => { if (node) { reelVideoRefs.current[reel.id] = node; node.playbackRate = reel.playbackSpeed || 1; } else delete reelVideoRefs.current[reel.id]; }}
+                  src={reel.image}
+                  muted={reelsMuted}
+                  autoPlay={index === activeReelIndex && !reelPaused}
+                  playsInline
+                  loop
+                  preload={index === activeReelIndex ? "auto" : index === activeReelIndex + 1 ? "metadata" : "none"}
+                  onLoadedData={() => setReelPlaybackErrors((current) => {
+                    if (!current[reel.id]) return current;
+                    const next = { ...current };
+                    delete next[reel.id];
+                    return next;
+                  })}
+                  onError={(event) => setReelPlaybackErrors((current) => ({ ...current, [reel.id]: event.currentTarget.error?.code || "MEDIA_LOAD_FAILED" }))}
+                  style={{ filter: reel.filter || "none" }}
+                  className="reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-contain shadow-[0_20px_80px_rgba(0,0,0,.42)]"
+                /> : <img src={reel.image} alt={reel.title} loading={index < 2 ? "eager" : "lazy"} className="reel-backdrop reel-media-frame absolute inset-x-4 top-3 bottom-[92px] h-auto w-[calc(100%-32px)] rounded-[28px] object-cover shadow-[0_20px_80px_rgba(0,0,0,.42)]"/>}
+                {reelPlaybackErrors[reel.id] && <div className="absolute inset-x-8 top-1/2 z-20 mx-auto flex max-w-[320px] -translate-y-1/2 flex-col items-center rounded-2xl border border-white/15 bg-black/75 p-5 text-center shadow-2xl backdrop-blur-xl" role="alert"><p className="text-sm font-extrabold text-white">Cette vidéo ne peut pas être lue.</p><p className="mt-1 text-[10px] leading-4 text-white/65">Vérifie la connexion ou réessaie le chargement du média.</p><button type="button" onClick={(event) => { event.stopPropagation(); retryReelPlayback(reel.id); }} className="mt-3 rounded-full bg-white px-4 py-2 text-[10px] font-extrabold text-black">Réessayer</button></div>}
                 <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-gradient-to-b from-black/45 via-black/5 to-black/75"/>
                 <div className="reel-media-shade absolute inset-x-4 top-3 bottom-[92px] rounded-[28px] bg-[radial-gradient(ellipse_at_50%_35%,transparent_25%,rgba(0,0,0,.24)_100%)]"/>
                 <button aria-label={reelPaused ? "Reprendre la lecture" : "Mettre en pause"} onClick={() => { if (reel.mediaType === "video") setReelPaused((value) => !value); }} className="absolute inset-0 z-[1] cursor-pointer" />
@@ -4865,7 +4954,7 @@ export default function Home() {
                   </div>
                   <button onClick={(event) => { event.stopPropagation(); requireAccount(); notify("Les réactions aux Réels seront activées avec leur API de publication."); }} className={`flex flex-col items-center gap-1 drop-shadow ${reelLikes[reel.id] ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={reelLikes[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : reelLikes[reel.id] ? "Aimé" : reel.likes || reel.views}</small></button>
                   <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setModal("reel-comments"); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{(reelComments[reel.id] || []).length || "Discuter"}</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); notify("L'enregistrement serveur des Réels n'est pas encore disponible."); }} className={`flex flex-col items-center gap-1 drop-shadow ${saved[reel.id] ? "text-[#c9b5ff]" : "text-white"}`} aria-label={saved[post.id] ? "Retirer des favoris" : "Ajouter aux favoris"} title={saved[post.id] ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={saved[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); notify("L'enregistrement serveur des Réels n'est pas encore disponible."); }} className={`flex flex-col items-center gap-1 drop-shadow ${saved[reel.id] ? "text-[#c9b5ff]" : "text-white"}`} aria-label={saved[reel.id] ? "Retirer des favoris" : "Ajouter aux favoris"} title={saved[reel.id] ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={saved[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
                   <button onClick={(event) => { event.stopPropagation(); shareReel(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Partager"><Icon name="share" size={24}/><small className="text-[9px] font-bold text-white">Partager</small></button>
                   <button onClick={(event) => { event.stopPropagation(); setReelsMuted((value) => !value); }} className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white backdrop-blur-xl" aria-label={reelsMuted ? "Activer le son" : "Couper le son"}><span className="text-base">{reelsMuted ? "🔇" : "♫"}</span></button>
                 </div>
@@ -4873,7 +4962,9 @@ export default function Home() {
                 <div className="pointer-events-none absolute bottom-[102px] left-0 right-0 z-[9] h-[2px] bg-white/20"><div className="h-full bg-white/90" style={{ width: `${index === activeReelIndex ? 32 : 0}%` }}/></div>
                 {index === activeReelIndex && reelPaused && reel.mediaType === "video" && <div className="pointer-events-none absolute inset-0 z-[8] flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white backdrop-blur"><Icon name="play" size={28}/></span></div>}
               </article>)}
-              {filteredReels.length === 0 && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80"><div><div className="mb-3 text-3xl">🎬</div><b>Aucun Réel dans cet onglet.</b><p className="mt-2 text-xs text-white/60">Publie une vidéo ou suis quelques créateurs pour remplir ton fil.</p><button onClick={openVideoStudio} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Créer un Réel</button></div></div>}
+              {filteredReels.length === 0 && (reelsLoadStatus === "idle" || reelsLoadStatus === "loading") && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80" role="status" aria-live="polite"><div><div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white"/><b>Chargement des Réels…</b><p className="mt-2 text-xs text-white/55">Récupération des vidéos disponibles.</p></div></div>}
+              {filteredReels.length === 0 && reelsLoadStatus === "error" && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80" role="alert"><div className="max-w-[320px]"><div className="mb-3 text-3xl">⚠</div><b>Le flux Réels n'a pas pu être chargé.</b><p className="mt-2 text-xs leading-5 text-white/60">{reelsLoadError || "Le service vidéo est momentanément indisponible."}</p><button type="button" onClick={() => { setActiveReelIndex(0); setReelsRetryToken((value) => value + 1); }} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Réessayer</button></div></div>}
+              {filteredReels.length === 0 && reelsLoadStatus === "ready" && <div className="flex h-full w-full items-center justify-center p-8 text-center text-sm text-white/80"><div><div className="mb-3 text-3xl">🎬</div><b>Aucun Réel disponible pour le moment.</b><p className="mt-2 text-xs text-white/60">Les vidéos publiées apparaîtront ici dès qu'elles seront disponibles.</p><button onClick={openVideoStudio} className="mt-4 rounded-full bg-white px-5 py-2.5 text-xs font-extrabold text-[#171923]">Créer un Réel</button></div></div>}
             </div>
             {!filteredReels.length ? null : <div className="pointer-events-none absolute bottom-[106px] left-1/2 z-10 -translate-x-1/2 text-[8px] font-semibold uppercase tracking-[.22em] text-white/40">Glisse pour la suite</div>}
           </section>}
