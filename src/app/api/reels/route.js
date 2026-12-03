@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function GET(request) {
       const viewerId = viewer?.id ? String(viewer.id) : "";
       const result = await client.query(
         `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-                p.category,p.hashtags,p.mentions,p.location,
+                p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
                 u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
                   FROM sociality_user_identity_badges b WHERE b.user_id=u.id
@@ -31,6 +32,8 @@ export async function GET(request) {
                 (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
                 (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
                 CASE WHEN $1='' THEN FALSE ELSE EXISTS (SELECT 1 FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$1) END AS liked_by_me,
+                CASE WHEN $1='' THEN FALSE ELSE EXISTS (SELECT 1 FROM public.sociality_post_saves s WHERE s.post_id=p.id AND s.user_id::text=$1) END AS saved_by_me,
+                (SELECT COUNT(*)::int FROM public.sociality_post_shares sh WHERE sh.post_id=p.id) AS shares_count,
                 COALESCE((SELECT json_agg(json_build_object('id',m.id,
                   'url',CASE WHEN latest_job.status='completed' AND latest_job.manifest_key IS NOT NULL
                     THEN '/api/video/stream/' || m.id || '?file=master.m3u8' ELSE '/api/posts/media/' || m.id END,
@@ -61,9 +64,21 @@ export async function GET(request) {
           ORDER BY p.created_at DESC,p.id::text DESC LIMIT $4`, [viewerId, cursor?.createdAt || null, cursor?.id || null, limit],
       );
       const rows = result.rows;
+      const privacyByAuthor = await getProfilePrivacyContexts(client, viewerId, rows.map((row) => row.author_id));
+      const safeRows = rows.flatMap((row) => {
+        const privacy = privacyByAuthor.get(String(row.author_id));
+        if (privacy && !privacy.canView("posts")) return [];
+        if (!privacy) return [row];
+        return [{
+          ...row,
+          ...redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy),
+          account_type: privacy.canView("account_type") ? row.account_type : "personal",
+          location: privacy.canView("location") ? row.location : null,
+        }];
+      });
       const last = rows.at(-1);
       const nextCursor = rows.length === limit && last ? Buffer.from(JSON.stringify({ createdAt: new Date(last.created_at).toISOString(), id: String(last.id) })).toString('base64url') : null;
-      return json({ ok: true, posts: rows, nextCursor, hasMore: Boolean(nextCursor) });
+      return json({ ok: true, posts: safeRows, nextCursor, hasMore: Boolean(nextCursor) });
     });
   } catch (error) {
     console.error("SOCIALITY_REELS_GET_FAILED", { code: error?.code || "UNKNOWN" });

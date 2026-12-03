@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
+import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 const ALLOWED_REACTIONS = new Set(["like", "love", "haha", "wow", "sad", "angry"]);
 
 export async function POST(request, context) {
+  if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
   const { id } = await context.params;
   if (!id || String(id).length > 128) {
     return json({ ok: false, error: "Publication invalide." }, 400);
@@ -28,10 +30,13 @@ export async function POST(request, context) {
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
       const post = await client.query(
-        `SELECT id FROM sociality_posts
-          WHERE id = $1 AND status = 'published' AND visibility = 'public'
+        `SELECT p.id FROM public.sociality_posts p
+          WHERE p.id::text=$1 AND p.status='published'
+            AND (p.author_id::text=$2 OR p.visibility='public'
+              OR (p.visibility='followers' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
+              OR (p.visibility='close_friends' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
           LIMIT 1`,
-        [id],
+        [id, String(user.id)],
       );
       if (!post.rows.length) {
         return json({ ok: false, error: "Publication introuvable." }, 404);

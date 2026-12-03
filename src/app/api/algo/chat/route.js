@@ -36,8 +36,66 @@ function toMessage(row) {
     results: Array.isArray(metadata.results) ? cleanResults(metadata.results) : [],
     dialogueMode: metadata.dialogueMode || null,
     contextUsed: metadata.contextUsed === true,
+    engineMode: metadata.engineMode || 'legacy_fallback',
+    modelVersion: metadata.modelVersion || null,
     createdAt: row.created_at,
   };
+}
+
+function isPrivateInferenceUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.search || url.hash) return false;
+    const host = url.hostname.toLowerCase();
+    const privateHost = host === 'localhost' || host === '127.0.0.1' || host === '::1'
+      || host.endsWith('.internal') || host.endsWith('.local')
+      || /^10(?:\.\d{1,3}){3}$/.test(host)
+      || /^192\.168(?:\.\d{1,3}){2}$/.test(host)
+      || /^172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}$/.test(host);
+    return privateHost && (url.protocol === 'https:' || (url.protocol === 'http:' && privateHost));
+  } catch { return false; }
+}
+
+async function generateWithNativeModel({ message, history, knowledge, memories, personality, responseLength }) {
+  const baseUrl = String(process.env.ALGO_INFERENCE_URL || '').trim().replace(/\/$/, '');
+  const token = String(process.env.ALGO_INFERENCE_TOKEN || '').trim();
+  if (!baseUrl && !token) return { configured: false, generated: null };
+  if (!baseUrl || !token || !isPrivateInferenceUrl(baseUrl)) {
+    const error = new Error('ALGO_NATIVE_PRIVATE_SERVICE_MISCONFIGURED');
+    error.code = 'ALGO_NATIVE_PRIVATE_SERVICE_MISCONFIGURED';
+    throw error;
+  }
+  const lower = message.toLocaleLowerCase('fr-FR');
+  const relevant = knowledge.map((entry) => {
+    const words = Array.isArray(entry.keywords) ? entry.keywords : [];
+    const score = words.reduce((sum, word) => sum + (lower.includes(String(word).toLocaleLowerCase('fr-FR')) ? 1 : 0), 0)
+      + (lower.includes(String(entry.category || '').toLocaleLowerCase('fr-FR')) ? 1 : 0);
+    return { entry, score };
+  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 5)
+    .map(({ entry }) => `${entry.title}: ${entry.content}`);
+  const messages = [...history.slice(-15).map((item) => ({ role: item.role, content: String(item.text || '').slice(0, 4000) })),
+    { role: 'user', content: message }].filter((item) => ['user', 'assistant'].includes(item.role) && item.content);
+  const response = await fetch(`${baseUrl}/v1/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ messages, retrieved_context: relevant, approved_memories: memories,
+      personality, response_length: responseLength, max_new_tokens: responseLength === 'detailed' ? 280 : 180 }),
+    signal: AbortSignal.timeout(35_000),
+    cache: 'no-store',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data?.ok !== true || typeof data.reply !== 'string' || !data.reply.trim()) {
+    const error = new Error(String(data?.detail || 'ALGO_NATIVE_INFERENCE_FAILED').slice(0, 240));
+    error.code = response.status === 503 ? 'ALGO_NATIVE_MODEL_NOT_READY' : 'ALGO_NATIVE_INFERENCE_FAILED';
+    error.status = response.status || 503;
+    throw error;
+  }
+  return { configured: true, generated: {
+    reply: data.reply.slice(0, 6000), intent: 'native_neural_generation', confidence: null,
+    topic: null, sources: relevant.map((item) => item.slice(0, 160)), needsClarification: false,
+    contextUsed: relevant.length > 0 || memories.length > 0, engineMode: 'native_neural',
+    modelVersion: String(data.model_version || 'unknown'), tokensGenerated: Number(data.tokens_generated || 0),
+  } };
 }
 
 export async function GET(request) {
@@ -180,11 +238,38 @@ export async function POST(request) {
       const personality = ["friendly", "professional", "playful", "calm"].includes(body?.personality) ? body.personality : "friendly";
       const responseLength = ["concise", "balanced", "detailed"].includes(body?.responseLength) ? body.responseLength : "balanced";
       const classification = classifyAlgoIntent(message, history);
-      const localHandled = body?.localHandled === true;
+      const localHandled = body?.localActionOnly === true && body?.localHandled === true;
       const localReply = String(body?.localReply || "").trim().slice(0, 6000);
-      const generated = localHandled && localReply
-        ? { reply: localReply, intent: "sociality_action", topic: classification.topic, confidence: 1, sources: [], needsClarification: false }
-        : createAlgoReply({ message, history, knowledge, profile: user, personality, responseLength });
+      let engineMode = 'legacy_fallback';
+      let modelVersion = null;
+      let generated;
+      if (localHandled && localReply) {
+        generated = { reply: localReply, intent: "sociality_action", topic: classification.topic, confidence: 1, sources: [], needsClarification: false, engineMode: 'sociality_action' };
+        engineMode = 'sociality_action';
+      } else {
+        let approvedMemories = [];
+        try {
+          const memoryResult = await client.query(
+            `SELECT memory_text FROM public.sociality_algo_user_memory
+              WHERE user_id=$1 AND approved=TRUE ORDER BY updated_at DESC LIMIT 10`, [user.id]);
+          approvedMemories = memoryResult.rows.map((row) => row.memory_text);
+        } catch (memoryError) {
+          // V44 chat remains usable during a rolling deployment before V51.
+          if (memoryError?.code !== "42P01") throw memoryError;
+        }
+        const native = await generateWithNativeModel({
+          message, history, knowledge, memories: approvedMemories, personality, responseLength,
+        });
+        if (native.configured) {
+          generated = native.generated;
+          engineMode = 'native_neural';
+          modelVersion = native.generated.modelVersion;
+        } else {
+          generated = createAlgoReply({ message, history, knowledge, profile: user, personality, responseLength });
+          engineMode = 'legacy_fallback';
+        }
+      }
+      generated.engineMode = generated.engineMode || engineMode;
       const reply = String(generated.reply || "Je n'ai pas pu construire une réponse fiable. Peux-tu préciser ta demande ?").slice(0, 6000);
       const results = cleanResults(body?.results);
       const userMessageId = randomUUID();
@@ -205,6 +290,9 @@ export async function POST(request) {
           dialogueMode: generated.dialogueMode || (generated.intent === "sociality_action" ? "action" : "assistance"),
           contextUsed: generated.contextUsed === true,
           engineVersion: ALGO_CORE_VERSION,
+          engineMode: generated.engineMode || engineMode,
+          modelVersion,
+          tokensGenerated: Number(generated.tokensGenerated || 0),
         })],
       );
       await client.query(
@@ -221,7 +309,9 @@ export async function POST(request) {
         userMessage: { id: userMessageId, role: "user", text: message },
         assistantMessage: { id: assistantMessageId, role: "assistant", text: reply, intent: generated.intent || classification.intent, topic: generated.topic || classification.topic, confidence: generated.confidence ?? classification.confidence, sources: generated.sources || [], results, dialogueMode: generated.dialogueMode || null, contextUsed: generated.contextUsed === true },
         reply,
-        engine: "ALGO CORE",
+        engine: engineMode === 'native_neural' ? 'ALGO NATIVE TRANSFORMER' : engineMode === 'sociality_action' ? 'ALGO SOCIALITY TOOLS' : 'ALGO CORE FALLBACK',
+        engineMode,
+        modelVersion,
         engineVersion: ALGO_CORE_VERSION,
         persisted: true,
       });
@@ -229,10 +319,11 @@ export async function POST(request) {
   } catch (error) {
     console.error("SOCIALITY_ALGO_CHAT_FAILED", { code: error?.code || "UNKNOWN" });
     const missingMigration = error?.code === "42P01" || error?.code === "42703";
+    const nativeUnavailable = String(error?.code || '').startsWith('ALGO_NATIVE_') || error?.name === 'TimeoutError';
     return json({
       ok: false,
-      error: missingMigration ? "La mémoire ALGO n'est pas installée sur Neon. Applique la migration V44." : "ALGO n'a pas pu enregistrer cette conversation. Réessaie dans un instant.",
-      code: error?.code || "ALGO_CHAT_ERROR",
+      error: missingMigration ? "Le schéma ALGO ou V51 n'est pas installé sur Neon. Applique les migrations V44 et V51." : nativeUnavailable ? "Le moteur neuronal ALGO n'est pas prêt ou ne répond pas. Le mode de secours n'a pas été utilisé pour masquer cette panne." : "ALGO n'a pas pu enregistrer cette conversation. Réessaie dans un instant.",
+      code: error?.code || (nativeUnavailable ? 'ALGO_NATIVE_TIMEOUT' : "ALGO_CHAT_ERROR"),
     }, 503);
   }
 }

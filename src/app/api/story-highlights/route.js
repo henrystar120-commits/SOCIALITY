@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { getProfilePrivacyContext, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export async function GET(request) {
         ownerId = String(target.rows[0].id);
       }
       if (!ownerId) return json({ ok: false, error: "Connexion requise." }, 401);
+      const ownerPrivacy = await getProfilePrivacyContext(client, viewerId, ownerId);
+      if (!ownerPrivacy.canView("posts")) return json({ ok: true, highlights: [] });
       const result = await client.query(
         `SELECT h.id AS highlight_id,h.title,h.created_at AS highlight_created_at,
                 s.id AS story_id,s.author_id,s.content,s.created_at,s.expires_at,s.media_id,s.media_type,s.audio_id,s.audience,s.appearance,s.interactive,
@@ -62,7 +65,13 @@ export async function GET(request) {
               ))
             )
           ORDER BY h.created_at DESC LIMIT 80`, [ownerId, viewerId]);
-      return json({ ok: true, highlights: result.rows.map((row) => mapHighlight(row, viewerId, ownerId)) });
+      const authorPrivacy = await getProfilePrivacyContext(client, viewerId, ownerId);
+      const highlights = result.rows.map((row) => {
+        const item = mapHighlight(row, viewerId, ownerId);
+        const safe = redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, authorPrivacy);
+        return { ...item, story: { ...item.story, username: safe.username, display_name: safe.display_name, avatar_url: safe.avatar_url } };
+      });
+      return json({ ok: true, highlights });
     });
   } catch (error) {
     console.error("SOCIALITY_STORY_HIGHLIGHTS_GET_FAILED", { code: error?.code || "UNKNOWN" });

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,11 +55,33 @@ export async function GET(request) {
            JOIN sociality_conversation_members mine
              ON mine.conversation_id = co.id
           WHERE mine.user_id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM public.sociality_message_requests pending_request
+               WHERE pending_request.conversation_id=co.id
+                 AND pending_request.recipient_id=$1
+                 AND pending_request.status='pending'
+            )
           ORDER BY co.created_at DESC
           LIMIT 100`,
         [user.id],
       );
-      return json({ ok: true, conversations: result.rows });
+      const people = result.rows.flatMap((row) => [
+        ...(Array.isArray(row.participants) ? row.participants : []),
+        ...(Array.isArray(row.members) ? row.members : []),
+      ]);
+      const privacyByPerson = await getProfilePrivacyContexts(client, user.id, people.map((person) => person.id));
+      const sanitize = (person) => {
+        const privacy = privacyByPerson.get(String(person.id));
+        if (!privacy) return { ...person, username: "membre_prive", displayName: "membre_prive", avatarUrl: "" };
+        const safe = redactProfilePerson({ id: person.id, username: person.username, display_name: person.displayName, avatar_url: person.avatarUrl }, privacy);
+        return { id: String(person.id), username: safe.username, displayName: safe.display_name, avatarUrl: safe.avatar_url };
+      };
+      const conversations = result.rows.map((row) => ({
+        ...row,
+        participants: (Array.isArray(row.participants) ? row.participants : []).map(sanitize),
+        members: (Array.isArray(row.members) ? row.members : []).map(sanitize),
+      }));
+      return json({ ok: true, conversations });
     });
   } catch (error) {
     console.error("SOCIALITY_CONVERSATIONS_GET_FAILED", {
@@ -68,6 +92,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
   let body;
   try {
     body = await request.json();
@@ -143,44 +168,82 @@ export async function POST(request) {
         return json({ ok: false, error: "Conversation impossible." }, 400);
       }
 
+      const block = await client.query(
+        `SELECT 1 FROM public.sociality_user_blocks
+          WHERE (user_id::text=$1 AND blocked_user_id::text=$2)
+             OR (user_id::text=$2 AND blocked_user_id::text=$1) LIMIT 1`,
+        [String(user.id), String(otherUserId)],
+      );
+      if (block.rows.length) return json({ ok: false, error: 'Cette conversation n’est pas disponible.' }, 403);
+
       const pair = [String(user.id), String(otherUserId)].sort();
       await client.query("BEGIN");
       try {
-        // Make direct-conversation creation idempotent across server instances.
+        // A pair-wide transaction lock prevents duplicate direct threads and request records.
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
           [`sociality:direct-chat:${pair[0]}`, `sociality:direct-chat:${pair[1]}`],
         );
-        const existing = await client.query(
-          `SELECT a.conversation_id AS id
-             FROM sociality_conversation_members a
-             JOIN sociality_conversation_members b
-               ON b.conversation_id = a.conversation_id
-             JOIN sociality_conversations co
-               ON co.id = a.conversation_id
-            WHERE a.user_id = $1
-              AND b.user_id = $2
-              AND co.conversation_type = 'direct'
-            LIMIT 1`,
-          [user.id, otherUserId],
-        );
-        if (existing.rows.length) {
-          await client.query("COMMIT");
-          return json({ ok: true, conversationId: existing.rows[0].id, existing: true });
+        const [existing, follows, preference] = await Promise.all([
+          client.query(
+            `SELECT a.conversation_id AS id
+               FROM sociality_conversation_members a
+               JOIN sociality_conversation_members b ON b.conversation_id=a.conversation_id
+               JOIN sociality_conversations co ON co.id=a.conversation_id
+              WHERE a.user_id=$1 AND b.user_id=$2 AND co.conversation_type='direct'
+              LIMIT 1`, [user.id, otherUserId]),
+          client.query(
+            `SELECT
+              EXISTS(SELECT 1 FROM sociality_follows WHERE follower_id::text=$1 AND following_id::text=$2) AS requester_follows,
+              EXISTS(SELECT 1 FROM sociality_follows WHERE follower_id::text=$2 AND following_id::text=$1) AS recipient_follows`,
+            [String(user.id), String(otherUserId)]),
+          client.query('SELECT allow_from FROM public.sociality_user_messaging_preferences WHERE user_id=$1', [otherUserId]),
+        ]);
+        const relation = follows.rows[0] || {};
+        const isMutual = relation.requester_follows === true && relation.recipient_follows === true;
+        const allowFrom = preference.rows[0]?.allow_from || 'everyone';
+        const canContact = allowFrom === 'everyone'
+          || (allowFrom === 'followers' && relation.requester_follows === true)
+          || (allowFrom === 'friends' && isMutual);
+        if (!canContact) {
+          await client.query('ROLLBACK');
+          return json({ ok: false, error: 'Ce compte n’accepte pas les demandes de message depuis ton type de relation.' }, 403);
         }
 
-        const conversationId = randomUUID();
+        let conversationId = existing.rows[0]?.id || null;
+        if (conversationId) {
+          const requestRow = await client.query(
+            `SELECT id,status,requester_id,recipient_id FROM public.sociality_message_requests
+              WHERE conversation_id=$1 LIMIT 1 FOR UPDATE`, [conversationId]);
+          const requestRecord = requestRow.rows[0];
+          await client.query('COMMIT');
+          return json({ ok: true, conversationId, existing: true,
+            requestId: requestRecord?.id || null, requestStatus: requestRecord?.status || 'accepted',
+            requiresRequest: requestRecord?.status === 'pending' });
+        }
+
+        conversationId = randomUUID();
         await client.query(
           "INSERT INTO sociality_conversations (id, conversation_type) VALUES ($1, 'direct')",
           [conversationId],
         );
         await client.query(
           `INSERT INTO sociality_conversation_members (conversation_id, user_id)
-           VALUES ($1, $2), ($1, $3)`,
-          [conversationId, user.id, otherUserId],
+           VALUES ($1, $2), ($1, $3)`, [conversationId, user.id, otherUserId],
         );
-        await client.query("COMMIT");
-        return json({ ok: true, conversationId, existing: false }, 201);
+
+        if (isMutual) {
+          await client.query('COMMIT');
+          return json({ ok: true, conversationId, existing: false, requiresRequest: false, requestStatus: 'accepted' }, 201);
+        }
+
+        const requestId = randomUUID();
+        await client.query(
+          `INSERT INTO public.sociality_message_requests(id,conversation_id,requester_id,recipient_id,status)
+           VALUES($1,$2,$3,$4,'pending')`, [requestId, conversationId, user.id, otherUserId],
+        );
+        await client.query('COMMIT');
+        return json({ ok: true, conversationId, requestId, existing: false, requiresRequest: true, requestStatus: 'pending' }, 201);
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;

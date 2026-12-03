@@ -68,11 +68,22 @@ const currentUser = {
 };
 
 const categories = ["Tout", "Lifestyle", "Créativité", "Technologie", "Gaming", "Sport", "Musique", "Voyage"];
+const PROFILE_PRIVACY_FIELDS_UI = [
+  ["display_name", "Nom affiché"], ["username", "Nom d’utilisateur"], ["avatar", "Photo de profil"],
+  ["banner", "Photo de couverture"], ["bio", "Biographie"], ["education", "Établissement scolaire"],
+  ["profession", "Profession"], ["location", "Localisation"], ["contacts", "Coordonnées"],
+  ["links", "Liens externes"], ["account_type", "Type de compte"], ["stats", "Statistiques"],
+  ["followers_list", "Liste des abonnés"], ["following_list", "Liste des abonnements"],
+  ["posts", "Publications"], ["activity", "Activité"],
+];
+const PROFILE_PRIVACY_LEVELS = [
+  ["public", "Public"], ["followers", "Abonnés"], ["friends", "Amis"], ["private", "Privé"],
+];
 
 const APPEARANCE_PAGE_OPTIONS = [
   "Accueil", "Découvrir", "Profil", "Messages", "Réels", "Paramètres",
   "Personnalisation", "Studio vidéo", "Creator Space", "Centre", "Brouillons",
-  "Enregistrés", "Sociality Premium",
+  "Enregistrés", "Sociality Premium", "Publicité",
 ];
 const PAGE_BACKGROUND_PRESETS = [
   { id: "default", label: "Hérité du thème", light: "#F3F4F5", dark: "#08090B", hint: "Utilise le fond global" },
@@ -676,6 +687,14 @@ export default function Home() {
   const [page, setPage] = useState("Accueil");
   const [universeMenuOpen, setUniverseMenuOpen] = useState(false);
   const [premiumInterestSaved, setPremiumInterestSaved] = useState(false);
+  const [premiumServerData, setPremiumServerData] = useState(null);
+  const [premiumServerError, setPremiumServerError] = useState("");
+  const [premiumServerLoading, setPremiumServerLoading] = useState(false);
+  const [adCampaigns, setAdCampaigns] = useState([]);
+  const [adCampaignLoading, setAdCampaignLoading] = useState(false);
+  const [adCampaignError, setAdCampaignError] = useState("");
+  const [adCampaignSaving, setAdCampaignSaving] = useState(false);
+  const [adCampaignDraft, setAdCampaignDraft] = useState({ name: "", objective: "visibility", budgetMinor: 0, currency: "XAF" });
   const [algoButtonPosition, setAlgoButtonPosition] = useState(null);
   const algoButtonRef = useRef(null);
   const algoDragRef = useRef({ active: false, pointerId: null, offsetX: 0, offsetY: 0 });
@@ -853,6 +872,9 @@ export default function Home() {
   const [chatMessages, setChatMessages] = useState(initialMessages);
   const [unread, setUnread] = useState({});
   const [chatContacts, setChatContacts] = useState([]);
+  const [messageRequests, setMessageRequests] = useState([]);
+  const [messageRequestsLoading, setMessageRequestsLoading] = useState(false);
+  const [exportingPostId, setExportingPostId] = useState("");
   const [groupDraft, setGroupDraft] = useState({ name: "", description: "", participantIds: [], visibility: "Privé" });
   const [groupInfoTarget, setGroupInfoTarget] = useState(null);
   const [groupSubmitting, setGroupSubmitting] = useState(false);
@@ -933,6 +955,8 @@ export default function Home() {
   const [watchHistory, setWatchHistory] = useState([]);
   const [reelLikes, setReelLikes] = useState({});
   const [reelComments, setReelComments] = useState({});
+  const [reelCommentsLoading, setReelCommentsLoading] = useState({});
+  const [reelReplyTo, setReelReplyTo] = useState(null);
   const [communities, setCommunities] = useState([]);
   const [communityPosts, setCommunityPosts] = useState([]);
   const [events, setEvents] = useState([]);
@@ -941,6 +965,11 @@ export default function Home() {
   const [restrictedUsers, setRestrictedUsers] = useState([]);
   const [reports, setReports] = useState([]);
   const [privacySettings, setPrivacySettings] = useState({ privateAccount: false, allowMessages: true, showActivity: true, filterComments: true, allowMentions: true, twoFactorDemo: false });
+  const [profilePrivacyFields, setProfilePrivacyFields] = useState({ display_name: "public", username: "public", avatar: "public", banner: "public", bio: "public", education: "private", profession: "private", location: "private", contacts: "private", links: "public", account_type: "public", stats: "public", followers_list: "public", following_list: "public", posts: "public", activity: "private" });
+  const [messagingAllowFrom, setMessagingAllowFrom] = useState("everyone");
+  const [serverPrivacyLoading, setServerPrivacyLoading] = useState(false);
+  const [serverPrivacySaving, setServerPrivacySaving] = useState("");
+  const [serverPrivacyError, setServerPrivacyError] = useState("");
   const [notificationSettings, setNotificationSettings] = useState({ likes: true, comments: true, follows: true, messages: true, groups: true });
   const [closeFriends, setCloseFriends] = useState([]);
   const [profileTabs, setProfileTabs] = useState("Publications");
@@ -1359,7 +1388,7 @@ export default function Home() {
         setAdminEnabled(false);
         setCloseFriends([]); setStoryArchive([]); setHighlights([]); setActiveStory(null);
         setActiveChat("");
-        setChatContacts([]); setChatMessages({});
+        setChatContacts([]); setChatMessages({}); setMessageRequests([]);
         setLiked({}); setSaved({}); setFollowing({}); setFollowingAccounts([]); setFollowersAccounts([]); setComments({}); setCommentsLoaded({}); setCommentsLoading({}); setUnread({});
         setPostReactions({}); setReposts({}); setReelLikes({}); setReelComments({});
         setCommunities([]); setCommunityPosts([]); setEvents([]); setReports([]);
@@ -3227,11 +3256,28 @@ export default function Home() {
     }
   };
 
-  const toggleSave = (post) => {
-    const next = !saved[post.id];
-    setSaved((current) => ({ ...current, [post.id]: next }));
-    if (next) recordPostSignal(post, 0.95);
-    notify(next ? "Ajoutée à tes favoris sur cet appareil uniquement." : "Retirée de tes favoris sur cet appareil.");
+  const toggleSave = async (post) => {
+    if (!post?.id) return;
+    if (!post.serverBacked) {
+      const next = !saved[post.id];
+      setSaved((current) => ({ ...current, [post.id]: next }));
+      if (next) recordPostSignal(post, 0.95);
+      notify(next ? "Enregistrée sur cet appareil uniquement." : "Retirée des favoris locaux.");
+      return;
+    }
+    if (!requireAccount()) return;
+    try {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/save`, { method: "POST", body: {} });
+      setSaved((current) => ({ ...current, [post.id]: result.saved === true }));
+      const applySaved = (item) => String(item.id) === String(post.id) ? { ...item, savedByMe: result.saved === true } : item;
+      setPosts((current) => current.map(applySaved));
+      setDiscoverData((current) => ({ ...current, posts: current.posts.map(applySaved) }));
+      setReelServerPosts((current) => current.map(applySaved));
+      if (result.saved) recordPostSignal(post, 0.95);
+      notify(result.saved ? "Publication enregistrée dans tes favoris." : "Publication retirée de tes favoris.");
+    } catch (error) {
+      notify(error?.message || "Impossible de modifier tes favoris.");
+    }
   };
 
   const toggleFollow = async (person) => {
@@ -3260,6 +3306,92 @@ export default function Home() {
     }
   };
 
+  const loadServerPrivacy = async () => {
+    if (serverAuthStatus !== "authenticated") return;
+    setServerPrivacyLoading(true);
+    setServerPrivacyError("");
+    try {
+      const [profileResult, messagingResult] = await Promise.all([
+        socialityRequest("/api/privacy/profile-fields", { method: "GET" }),
+        socialityRequest("/api/privacy/messaging", { method: "GET" }),
+      ]);
+      if (profileResult.fields && typeof profileResult.fields === "object") setProfilePrivacyFields((current) => ({ ...current, ...profileResult.fields }));
+      if (["everyone", "followers", "friends", "nobody"].includes(messagingResult.allowFrom)) setMessagingAllowFrom(messagingResult.allowFrom);
+    } catch (error) {
+      setServerPrivacyError(error?.message || "Les règles serveur n'ont pas pu être chargées.");
+    } finally { setServerPrivacyLoading(false); }
+  };
+
+  const saveProfilePrivacyField = async (field, visibility) => {
+    if (!requireAccount()) return;
+    setServerPrivacySaving(field);
+    try {
+      const result = await socialityRequest("/api/privacy/profile-fields", { method: "PATCH", body: { fields: { [field]: visibility } } });
+      setProfilePrivacyFields((current) => ({ ...current, ...(result.fields || {}), [field]: visibility }));
+      notify("Confidentialité enregistrée sur le serveur.");
+    } catch (error) { notify(error?.message || "Impossible d'enregistrer cette règle."); }
+    finally { setServerPrivacySaving(""); }
+  };
+
+  const saveMessagingPrivacy = async (allowFrom) => {
+    if (!requireAccount()) return;
+    setServerPrivacySaving("messaging");
+    try {
+      const result = await socialityRequest("/api/privacy/messaging", { method: "PATCH", body: { allowFrom } });
+      setMessagingAllowFrom(result.allowFrom || allowFrom);
+      setPrivacySettings((current) => ({ ...current, allowMessages: allowFrom !== "nobody" }));
+      notify("Préférence de messagerie enregistrée.");
+    } catch (error) { notify(error?.message || "Impossible d'enregistrer la préférence de messagerie."); }
+    finally { setServerPrivacySaving(""); }
+  };
+
+  const loadPremiumServerData = async () => {
+    if (serverAuthStatus !== "authenticated") return;
+    setPremiumServerLoading(true); setPremiumServerError("");
+    try { setPremiumServerData(await socialityRequest("/api/premium", { method: "GET" })); }
+    catch (error) { setPremiumServerData(null); setPremiumServerError(error?.message || "Les offres Premium ne sont pas disponibles."); }
+    finally { setPremiumServerLoading(false); }
+  };
+
+  const loadAdCampaigns = async () => {
+    if (serverAuthStatus !== "authenticated") return;
+    setAdCampaignLoading(true); setAdCampaignError("");
+    try { const result = await socialityRequest("/api/ads/campaigns", { method: "GET" }); setAdCampaigns(Array.isArray(result.campaigns) ? result.campaigns : []); }
+    catch (error) { setAdCampaignError(error?.message || "Les campagnes ne sont pas disponibles."); }
+    finally { setAdCampaignLoading(false); }
+  };
+
+  const createAdCampaignDraft = async (event) => {
+    event?.preventDefault();
+    if (!requireAccount()) return;
+    setAdCampaignSaving(true);
+    try {
+      const result = await socialityRequest("/api/ads/campaigns", { method: "POST", body: adCampaignDraft });
+      if (result.campaign) setAdCampaigns((current) => [result.campaign, ...current]);
+      setAdCampaignDraft({ name: "", objective: "visibility", budgetMinor: 0, currency: "XAF" });
+      notify("Brouillon publicitaire enregistré. Aucune diffusion ni facturation n'est activée.");
+    } catch (error) { notify(error?.message || "Le brouillon de campagne n'a pas été enregistré."); }
+    finally { setAdCampaignSaving(false); }
+  };
+
+  const submitAdCampaignReview = async (campaign) => {
+    try {
+      const result = await socialityRequest(`/api/ads/campaigns/${encodeURIComponent(campaign.id)}`, { method: "PATCH", body: { action: "submit_for_review" } });
+      if (result.campaign) setAdCampaigns((current) => current.map((item) => item.id === campaign.id ? { ...item, ...result.campaign } : item));
+      notify("Campagne envoyée pour examen. Elle ne sera pas diffusée automatiquement.");
+    } catch (error) { notify(error?.message || "Impossible de soumettre la campagne."); }
+  };
+
+  useEffect(() => {
+    if (page === "Sécurité" && serverAuthStatus === "authenticated") void loadServerPrivacy();
+  }, [page, serverAuthStatus, serverUserId]);
+  useEffect(() => {
+    if (page === "Sociality Premium" && serverAuthStatus === "authenticated") void loadPremiumServerData();
+  }, [page, serverAuthStatus, serverUserId]);
+  useEffect(() => {
+    if (page === "Publicité" && serverAuthStatus === "authenticated") void loadAdCampaigns();
+  }, [page, serverAuthStatus, serverUserId]);
+
   const publishComment = async (post) => {
     if (!requireAccount()) return;
     const text = commentDraft[post.id]?.trim();
@@ -3281,11 +3413,28 @@ export default function Home() {
   };
 
   const sharePost = async (post) => {
-    const shareText = `Publication de ${post.author.name} sur SOCIALITY`;
+    const shareText = `Publication de ${post.author?.name || "SOCIALITY"} sur SOCIALITY`;
+    let target = "copy_link";
     try {
-      if (navigator.share) await navigator.share({ title: "SOCIALITY", text: shareText, url: window.location.href });
-      else if (navigator.clipboard) { await navigator.clipboard.writeText(window.location.href); notify("Lien copié dans le presse-papiers."); }
-      else notify("Le partage sera disponible avec le serveur SOCIALITY.");
+      if (navigator.share) {
+        await navigator.share({ title: "SOCIALITY", text: shareText, url: window.location.href });
+        target = "native_share";
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(window.location.href);
+        notify("Lien copié dans le presse-papiers.");
+      } else {
+        notify("Le partage n'est pas pris en charge par ce navigateur.");
+        return;
+      }
+      if (post?.serverBacked && serverAuthStatus === "authenticated") {
+        try {
+          const savedShare = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/share`, { method: "POST", body: { target } });
+          const applyShares = (item) => String(item.id) === String(post.id) ? { ...item, shares: Number(savedShare.shares || 0) } : item;
+          setPosts((current) => current.map(applyShares));
+          setDiscoverData((current) => ({ ...current, posts: current.posts.map(applyShares) }));
+          setReelServerPosts((current) => current.map(applyShares));
+        } catch (error) { notify(`Lien partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
+      }
     } catch (error) {
       if (error?.name !== "AbortError") notify("Le partage n'a pas pu être ouvert.");
     }
@@ -3307,15 +3456,101 @@ export default function Home() {
         : conversation));
       setUnread((current) => ({ ...current, [activeChat]: 0 }));
       setMessageDraft(""); setMessageAttachment(null); setReplyingToMessage(null);
+      if (result.requestAccepted) {
+        notify("Demande acceptée : la conversation est maintenant ouverte.");
+        void refreshMessageRequests();
+      }
     } catch (error) {
       notify(error?.message || "Message non envoyé. Le texte reste dans le champ.");
     }
   };
 
+  const refreshMessageRequests = async () => {
+    const result = await socialityRequest("/api/message-requests", { method: "GET" });
+    const items = Array.isArray(result.requests) ? result.requests : [];
+    setMessageRequests(items);
+    return items;
+  };
+
+  const openMessageRequests = async () => {
+    setMessageRequestsLoading(true);
+    setModal("message-requests");
+    try { await refreshMessageRequests(); }
+    catch (error) { notify(error?.message || "Demandes de messages indisponibles."); }
+    finally { setMessageRequestsLoading(false); }
+  };
+
+  const handleMessageRequestAction = async (requestItem, action) => {
+    if (!requestItem?.id || !["accept", "refuse", "ignore", "block", "report"].includes(action)) return;
+    try {
+      await socialityRequest(`/api/message-requests/${encodeURIComponent(requestItem.id)}`, {
+        method: "PATCH", body: { action, reason: action === "report" ? "Demande de message signalée depuis SOCIALITY." : undefined },
+      });
+      await refreshMessageRequests();
+      if (action === "accept") {
+        const refreshed = await socialityRequest("/api/conversations", { method: "GET" });
+        const conversations = (Array.isArray(refreshed.conversations) ? refreshed.conversations : []).map(mapServerConversation);
+        setChatContacts(conversations);
+        setActiveChat(String(requestItem.conversationId));
+        setMobileChatOpen(true);
+        setModal("");
+        setPage("Messages");
+        notify("Demande acceptée. Tu peux maintenant discuter normalement.");
+      } else if (action === "report") {
+        notify("Demande signalée.");
+      } else {
+        notify(action === "block" ? "Compte bloqué et demande fermée." : action === "refuse" ? "Demande refusée." : "Demande ignorée.");
+      }
+    } catch (error) { notify(error?.message || "Cette action n'a pas pu être enregistrée."); }
+  };
+
+
+  const updatePostDownloadPermissions = async (post, changes) => {
+    if (!post?.id || !post.own) return;
+    const downloadAllowed = changes.downloadAllowed ?? post.downloadAllowed === true;
+    const premiumNoWatermarkAllowed = changes.premiumNoWatermarkAllowed ?? post.premiumNoWatermarkAllowed === true;
+    try {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/download-permissions`, {
+        method: "PATCH", body: { downloadAllowed, premiumNoWatermarkAllowed },
+      });
+      setPosts((current) => current.map((item) => String(item.id) === String(post.id) ? { ...item, downloadAllowed: result.permissions.download_allowed, premiumNoWatermarkAllowed: result.permissions.premium_no_watermark_allowed } : item));
+      notify("Les autorisations de téléchargement ont été enregistrées.");
+    } catch (error) { notify(error?.message || "Les autorisations n'ont pas pu être modifiées."); }
+    setOpenPostMenu(null);
+  };
+
+  const downloadPostVideo = async (post) => {
+    if (!requireAccount() || !post?.serverBacked || exportingPostId) return;
+    const media = (post.mediaItems || []).find((item) => item.kind === "video" || String(item.mimeType || item.type || "").startsWith("video/"));
+    if (!media?.id) return notify("Aucun fichier vidéo exportable n'est associé à cette publication.");
+    setExportingPostId(String(post.id));
+    try {
+      const created = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/export`, { method: "POST", body: { mediaId: media.id } });
+      let job = created.job;
+      for (let attempt = 0; attempt < 45; attempt += 1) {
+        if (job?.status === "completed" && job.downloadUrl) {
+          const link = document.createElement("a");
+          link.href = job.downloadUrl;
+          link.download = `sociality-${post.id}.mp4`;
+          link.rel = "noopener";
+          document.body.appendChild(link); link.click(); link.remove();
+          notify(job.watermark ? "Vidéo exportée avec le filigrane SOCIALITY." : "Vidéo exportée sans filigrane, avec l'autorisation du créateur.");
+          return;
+        }
+        if (job?.status === "failed" || job?.status === "cancelled") throw new Error(job.error_message || "Le traitement de l'export a échoué.");
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        const status = await socialityRequest(`/api/media-exports/${encodeURIComponent(job.id)}`, { method: "GET" });
+        job = status.job;
+      }
+      notify("L'export est toujours en cours. Tu peux réessayer depuis la publication un peu plus tard.");
+    } catch (error) { notify(error?.message || "Le téléchargement n'a pas pu être préparé."); }
+    finally { setExportingPostId(""); }
+  };
+
   const startConversation = async (person) => {
     if (!requireAccount()) return;
-    if (person?.conversationId || (person?.serverBacked && person?.id)) {
-      const id = String(person.conversationId || person.id);
+    if (person?.conversationId) {
+      const id = String(person.conversationId);
       setActiveChat(id); setMobileChatOpen(true); setModal(""); setPage("Messages");
       return;
     }
@@ -3330,6 +3565,7 @@ export default function Home() {
       setChatContacts(conversations);
       setActiveChat(conversationId);
       setMobileChatOpen(true); setModal(""); setPage("Messages");
+      if (result.requiresRequest) notify("Demande envoyée. Tu peux envoyer jusqu'à trois messages en attendant une réponse.");
     } catch (error) {
       notify(error?.message || "Impossible d'ouvrir cette conversation.");
     }
@@ -3748,6 +3984,10 @@ export default function Home() {
       audio: post.musicLabel || `Son original · ${post.author?.name || "SOCIALITY"}`,
       playbackSpeed: post.playbackSpeed,
       likes: post.likes || 0,
+      likedByMe: post.likedByMe === true,
+      savedByMe: post.savedByMe === true,
+      comments: Number(post.comments || 0),
+      shares: Number(post.shares || 0),
     }];
   });
   useEffect(() => {
@@ -3844,14 +4084,91 @@ export default function Home() {
     }
   };
 
+  const loadReelComments = async (reel, force = false) => {
+    const postId = String(reel?.postId || "");
+    if (!postId || (!force && Object.prototype.hasOwnProperty.call(reelComments, reel.id))) return;
+    setReelCommentsLoading((current) => ({ ...current, [reel.id]: true }));
+    try {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, { method: "GET" });
+      const rows = Array.isArray(result.comments) ? result.comments.map((row) => ({
+        id: String(row.id), parentCommentId: row.parent_comment_id ? String(row.parent_comment_id) : null,
+        author: row.display_name || row.username || "Membre SOCIALITY",
+        username: row.username || "", avatar: row.avatar_url || "",
+        text: String(row.content || ""), createdAt: row.created_at || null,
+      })) : [];
+      const items = rows.filter((comment) => !comment.parentCommentId || !rows.some((parent) => parent.id === comment.parentCommentId))
+        .map((comment) => ({ ...comment, replies: rows.filter((reply) => reply.parentCommentId === comment.id) }));
+      setReelComments((current) => ({ ...current, [reel.id]: items }));
+    } catch (error) {
+      notify(error?.message || "Les commentaires de ce Réel n'ont pas pu être chargés.");
+    } finally {
+      setReelCommentsLoading((current) => ({ ...current, [reel.id]: false }));
+    }
+  };
+
+  const publishReelComment = async (event) => {
+    event?.preventDefault();
+    if (!requireAccount()) return;
+    const reel = activeReel;
+    const postId = String(reel?.postId || "");
+    const content = reelCommentDraft.trim();
+    if (!postId || !content) return;
+    try {
+      await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, { method: "POST", body: { content, parentCommentId: reelReplyTo || undefined } });
+      setReelCommentDraft("");
+      setReelReplyTo(null);
+      await loadReelComments(reel, true);
+      setReelServerPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
+      setPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
+      notify("Commentaire publié.");
+    } catch (error) { notify(error?.message || "Le commentaire n'a pas été enregistré."); }
+  };
+
+  const toggleReelLike = async (reel) => {
+    if (!requireAccount()) return;
+    const postId = String(reel?.postId || "");
+    if (!postId) return;
+    try {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/reaction`, { method: "POST", body: { reaction: "like" } });
+      const active = result.active === true;
+      const delta = Number.isFinite(Number(result.countDelta)) ? Number(result.countDelta) : (active ? 1 : -1);
+      setReelLikes((current) => ({ ...current, [reel.id]: active }));
+      const applyLike = (post) => String(post.id) === postId ? { ...post, likedByMe: active, myReaction: result.reaction || null, likes: Math.max(0, Number(post.likes || 0) + delta) } : post;
+      setReelServerPosts((current) => current.map(applyLike));
+      setPosts((current) => current.map(applyLike));
+      setLiked((current) => ({ ...current, [postId]: active }));
+    } catch (error) { notify(error?.message || "La réaction n'a pas été enregistrée."); }
+  };
+
+  const toggleReelSave = async (reel) => {
+    if (!requireAccount()) return;
+    const postId = String(reel?.postId || "");
+    if (!postId) return;
+    try {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/save`, { method: "POST", body: {} });
+      setSaved((current) => ({ ...current, [postId]: result.saved === true }));
+      setReelServerPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, savedByMe: result.saved === true } : post));
+      notify(result.saved ? "Réel ajouté à tes favoris." : "Réel retiré de tes favoris.");
+    } catch (error) { notify(error?.message || "Impossible de modifier tes favoris."); }
+  };
+
   const shareReel = async (reel) => {
     const shareData = { title: `${reel.author?.name || "SOCIALITY"} · Réel`, text: reel.title || "Découvre ce Réel sur SOCIALITY.", url: typeof window !== "undefined" ? window.location.href : "" };
+    let target = "copy_link";
     try {
-      if (typeof navigator !== "undefined" && navigator.share) await navigator.share(shareData);
-      else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share(shareData);
+        target = "native_share";
+      } else if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
         notify("Lien de partage copié.");
-      } else notify("Réel prêt à être partagé.");
+      } else { notify("Le partage n'est pas pris en charge par ce navigateur."); return; }
+      if (reel?.postId && serverAuthStatus === "authenticated") {
+        try {
+          const result = await socialityRequest(`/api/posts/${encodeURIComponent(reel.postId)}/share`, { method: "POST", body: { target } });
+          setReelServerPosts((current) => current.map((post) => String(post.id) === String(reel.postId) ? { ...post, shares: Number(result.shares || 0) } : post));
+        } catch (error) { notify(`Réel partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
+      }
     } catch (error) {
       if (error?.name !== "AbortError") notify("Partage indisponible sur cet appareil.");
     }
@@ -4133,6 +4450,7 @@ export default function Home() {
               message: text,
               threadId: algoThreadId || null,
               localHandled: shouldKeepLocalAction,
+              localActionOnly: shouldKeepLocalAction && ((localResponse.results || []).length > 0 || /(?:plus de|davantage|j’aime|j adore|je préfère|je prefere|m’intéresse|m interesse|privilégie|privilegie|moins de|ne veux plus|arrête de me montrer|arrete de me montrer|ajoute.*collection|crée.*collection|cree.*collection)/i.test(text)),
               localReply: shouldKeepLocalAction ? localResponse.text : "",
               results: localResponse.results || [],
               personality: algoPersonality,
@@ -4148,6 +4466,7 @@ export default function Home() {
             text: persisted.reply || persisted.assistantMessage?.text || answer.text,
             results: persisted.assistantMessage?.results || localResponse.results || [],
             sources: persisted.assistantMessage?.sources || [],
+            engineMode: persisted.engineMode || persisted.assistantMessage?.engineMode || null,
           };
           setAlgoMessages((current) => current.map((message) => message.id === temporaryUserId
             ? { ...message, id: persisted.userMessage?.id || message.id }
@@ -5014,7 +5333,7 @@ export default function Home() {
                   {title:"Explorer",hint:"Le fil et la communauté",items:[{label:"Accueil",detail:"Ton fil personnalisé",icon:"home",target:"Accueil"},{label:"Découvrir",detail:"Tendances et créateurs",icon:"explore",target:"Découvrir"},{label:"Réels",detail:"Vidéos courtes",icon:"play",target:"Réels"},{label:"Messages",detail:"Tes conversations",icon:"message",target:"Messages"},{label:"Communautés",detail:"Tes groupes",icon:"users",target:"Communautés"},{label:"Événements",detail:"Rendez-vous et activités",icon:"calendar",target:"Événements"}]},
                   {title:"Créer",hint:"Tes outils de création",items:[{label:"Creator Space",detail:"Ton espace créateur",icon:"spark",target:"Creator Space"},{label:"Studio vidéo",detail:"Monter et publier",icon:"videoCamera",target:"Studio vidéo"},{label:"Brouillons",detail:"Reprendre un projet",icon:"edit",target:"Brouillons"},{label:"Collections",detail:"Tes collections",icon:"layers",target:"Collections"}]},
                   {title:"Mon espace",hint:"Tes contenus et ton identité",items:[{label:"Mes favoris",detail:"Publications enregistrées",icon:"bookmark",target:"Enregistrés"},{label:"Souvenirs",detail:"Stories et archives",icon:"image",target:"Souvenirs"},{label:"Historique",detail:"Ton activité récente",icon:"clock",target:"Historique"},{label:"Identité",detail:"Ton profil SOCIALITY",icon:"user",target:"Identité"},{label:"F&T ID",detail:"Identité connectée F&T",icon:"user",target:"F&T ID"}]},
-                  {title:"Contrôle",hint:"Réglages et assistance",items:[{label:"Ton Centre",detail:"Vue d'ensemble du compte",icon:"grid",target:"Centre"},{label:"ALGO",detail:"Préférences et recommandations",icon:"spark",target:"ALGO Control"},{label:"Personnalisation",detail:"Fonds et apparence",icon:"sliders",target:"Personnalisation"},{label:"Paramètres",detail:"Préférences du compte",icon:"settings",target:"Paramètres"},{label:"Sécurité",detail:"Confidentialité et accès",icon:"shield",target:"Sécurité"},{label:"Bêta & retours",detail:"Signaler un bug et suivre la bêta",icon:"spark",target:"Bêta"},{label:"Installer SOCIALITY",detail:"Ajouter l’application à cet appareil",icon:"download",target:"__install_sociality",action:"install"},{label:"Sociality Premium",detail:"Fonctions et avantages",icon:"crown",target:"Sociality Premium"},...(adminEnabled ? [{label:"Administration",detail:"Outils d'administration",icon:"shield",target:"Administration"}] : [])]},
+                  {title:"Contrôle",hint:"Réglages et assistance",items:[{label:"Ton Centre",detail:"Vue d'ensemble du compte",icon:"grid",target:"Centre"},{label:"ALGO",detail:"Préférences et recommandations",icon:"spark",target:"ALGO Control"},{label:"Personnalisation",detail:"Fonds et apparence",icon:"sliders",target:"Personnalisation"},{label:"Paramètres",detail:"Préférences du compte",icon:"settings",target:"Paramètres"},{label:"Sécurité",detail:"Confidentialité et accès",icon:"shield",target:"Sécurité"},{label:"Bêta & retours",detail:"Signaler un bug et suivre la bêta",icon:"spark",target:"Bêta"},{label:"Installer SOCIALITY",detail:"Ajouter l’application à cet appareil",icon:"download",target:"__install_sociality",action:"install"},{label:"Sociality Premium",detail:"Fonctions et avantages",icon:"crown",target:"Sociality Premium"},{label:"Publicité",detail:"Préparer une campagne",icon:"megaphone",target:"Publicité"},...(adminEnabled ? [{label:"Administration",detail:"Outils d'administration",icon:"shield",target:"Administration"}] : [])]},
                 ].map((group) => <section key={group.title} className="rounded-[22px] border border-white/10 bg-white/[.025] p-3 sm:p-4"><div className="mb-3 px-1"><h3 className="text-[11px] font-black uppercase tracking-[.16em] text-white/85">{group.title}</h3><p className="mt-1 text-[9px] text-white/35">{group.hint}</p></div><div className="space-y-1">{group.items.map((item) => <button key={item.target} onClick={() => item.action === "install" ? (setUniverseMenuOpen(false), openSocialityInstall()) : goTo(item.target)} className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[.075]"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[.08] bg-white/[.035] text-white/55 transition group-hover:border-white/20 group-hover:text-white"><Icon name={item.icon} size={15}/></span><span className="min-w-0 flex-1"><b className="block truncate text-[10px] font-bold text-white/85">{item.label}</b><small className="mt-0.5 block truncate text-[8px] text-white/35">{item.detail}</small></span><Icon name="arrow" size={12} className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"/></button>)}</div></section>)}
               </div>
             </div>
@@ -5121,6 +5440,7 @@ export default function Home() {
           </section>}
 
           {page === "Réels" && <section className="reels-fullscreen relative h-[100dvh] w-screen max-w-none overflow-hidden bg-[#050505] text-white">
+            <button type="button" onClick={() => { Object.values(reelVideoRefs.current).forEach((video) => video?.pause?.()); setReelPaused(true); setPage("Accueil"); }} className="absolute left-3 top-[calc(12px+env(safe-area-inset-top))] z-30 flex h-10 items-center gap-2 rounded-full border border-white/20 bg-black/55 px-3 text-xs font-extrabold text-white shadow-lg backdrop-blur-xl" aria-label="Retour à l’accueil"><Icon name="back" size={18}/>Retour</button>
             <div ref={reelsFeedRef} className="reels-snap-feed absolute inset-0 h-full w-full snap-y snap-mandatory overflow-y-auto overscroll-contain" onScroll={handleReelsScroll}>
               {filteredReels.map((reel, index) => <article key={reel.id} className="reel-canvas-card group relative h-[100dvh] min-h-[100dvh] w-full snap-start snap-always overflow-hidden bg-transparent text-white">
                 {reel.mediaType === "video" ? <SocialityReelVideo
@@ -5176,9 +5496,9 @@ export default function Home() {
                     <Avatar person={reel.author} size="h-11 w-11" ring/>
                     {!following[reel.author?.name] && <button onClick={(event) => { event.stopPropagation(); toggleFollow(reel.author); }} className="absolute -bottom-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-[#a985ff] text-white shadow-lg" aria-label="Suivre ce créateur"><Icon name="plus" size={13}/></button>}
                   </div>
-                  <button onClick={(event) => { event.stopPropagation(); requireAccount(); notify("Les réactions aux Réels seront activées avec leur API de publication."); }} className={`flex flex-col items-center gap-1 drop-shadow ${reelLikes[reel.id] ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={reelLikes[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : reelLikes[reel.id] ? "Aimé" : reel.likes || reel.views}</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setModal("reel-comments"); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{(reelComments[reel.id] || []).length || "Discuter"}</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); notify("L'enregistrement serveur des Réels n'est pas encore disponible."); }} className={`flex flex-col items-center gap-1 drop-shadow ${saved[reel.id] ? "text-[#c9b5ff]" : "text-white"}`} aria-label={saved[reel.id] ? "Retirer des favoris" : "Ajouter aux favoris"} title={saved[reel.id] ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={saved[reel.id] ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); void toggleReelLike(reel); }} className={`flex flex-col items-center gap-1 drop-shadow ${(reelLikes[reel.id] ?? reel.likedByMe) ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={(reelLikes[reel.id] ?? reel.likedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : (reelLikes[reel.id] ?? reel.likedByMe) ? "Aimé" : reel.likes || reel.views}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setReelReplyTo(null); setModal("reel-comments"); void loadReelComments(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{reel.comments || (reelComments[reel.id] || []).length || "Discuter"}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); void toggleReelSave(reel); }} className={`flex flex-col items-center gap-1 drop-shadow ${(saved[reel.postId] ?? reel.savedByMe) ? "text-[#c9b5ff]" : "text-white"}`} aria-label={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"} title={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={(saved[reel.postId] ?? reel.savedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
                   <button onClick={(event) => { event.stopPropagation(); shareReel(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Partager"><Icon name="share" size={24}/><small className="text-[9px] font-bold text-white">Partager</small></button>
                   <button onClick={(event) => { event.stopPropagation(); setReelsMuted((value) => !value); }} className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white backdrop-blur-xl" aria-label={reelsMuted ? "Activer le son" : "Couper le son"}><span className="text-base">{reelsMuted ? "🔇" : "♫"}</span></button>
                 </div>
@@ -5196,7 +5516,7 @@ export default function Home() {
           </section>}
 
           {page === "Messages" && <>
-            <SectionTitle eyebrow="Ta messagerie" title="Messages" subtitle="Tes conversations, au même endroit." action={<div className="flex items-center gap-2"><button onClick={openGroupCreator} aria-label="Créer un groupe" title="Nouveau groupe" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#343b48] bg-[#171c26] text-[#aeb8c8] transition hover:border-[#a78bfa]/60 hover:bg-[#2b2442] hover:text-[#cbbaff]"><Icon name="users" size={17}/></button><button onClick={() => setModal("new-message")} className="flex h-10 items-center gap-2 rounded-full bg-[#a78bfa] px-3.5 text-xs font-extrabold text-white shadow-[0_5px_14px_rgba(121,87,232,.18)]"><Icon name="edit" size={15}/> Nouveau</button></div>}/>
+            <SectionTitle eyebrow="Ta messagerie" title="Messages" subtitle="Tes conversations, au même endroit." action={<div className="flex items-center gap-2"><button onClick={() => void openMessageRequests()} aria-label="Demandes de messages" title="Demandes de messages" className="relative flex h-10 items-center gap-2 rounded-full border border-[#343b48] bg-[#171c26] px-3 text-[10px] font-bold text-[#cbbaff] transition hover:border-[#a78bfa]/60"><Icon name="mail" size={15}/> Demandes{messageRequests.some((item) => item.status === "pending" && item.direction === "incoming") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#a78bfa] ring-2 ring-[#171c26]"/>}</button><button onClick={openGroupCreator} aria-label="Créer un groupe" title="Nouveau groupe" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#343b48] bg-[#171c26] text-[#aeb8c8] transition hover:border-[#a78bfa]/60 hover:bg-[#2b2442] hover:text-[#cbbaff]"><Icon name="users" size={17}/></button><button onClick={() => setModal("new-message")} className="flex h-10 items-center gap-2 rounded-full bg-[#a78bfa] px-3.5 text-xs font-extrabold text-white shadow-[0_5px_14px_rgba(121,87,232,.18)]"><Icon name="edit" size={15}/> Nouveau</button></div>}/>
             <section className="sociality-notes-panel mb-4 overflow-hidden rounded-[24px] border border-[#343b48] bg-[#111419] p-4 shadow-[0_4px_20px_rgba(0,0,0,.18)] sm:p-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-xs font-extrabold">Notes</h2><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="sociality-note-add text-[10px] font-bold">Ajouter une note +</button></div><div className="sociality-note-strip flex gap-3 overflow-x-auto pb-1"><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="sociality-note-card flex w-[68px] min-w-[68px] shrink-0 flex-col items-center gap-2 rounded-2xl px-1.5 py-2"><span className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#2b2442] text-[#a78bfa]"><Avatar person={profile} size="h-[50px] w-[50px]"/><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#11151c] bg-[#a78bfa] text-white"><Icon name="plus" size={11}/></span></span><span className="max-w-[64px] truncate text-[10px] font-semibold">{notes.find((note) => note.personId === "me" && (algorithmNow === 0 || algorithmNow - note.createdAt < 24 * 60 * 60 * 1000))?.text || "Ta note"}</span></button>{chatContacts.filter((person) => notes.some((entry) => entry.personId === person.id && (algorithmNow === 0 || algorithmNow - entry.createdAt < 24 * 60 * 60 * 1000))).map((person) => { const note = notes.find((entry) => entry.personId === person.id && (algorithmNow === 0 || algorithmNow - entry.createdAt < 24 * 60 * 60 * 1000)); return <button key={person.id} onClick={() => startConversation(person)} className="sociality-note-card flex w-[68px] min-w-[68px] shrink-0 flex-col items-center gap-2 rounded-2xl px-1.5 py-2"><span className="relative"><Avatar person={person} size="h-[56px] w-[56px]"/><span className="absolute -bottom-1 left-1/2 max-w-[72px] -translate-x-1/2 truncate whitespace-nowrap rounded-full border border-[#11151c] bg-[#2b2442] px-2 py-0.5 text-[8px] font-bold text-[#c9baff]">{note.text}</span></span><span className="mt-1 max-w-[64px] truncate text-[10px] font-semibold">{person.name}</span></button>; })}</div></section>
 
             <section className="grid min-h-[min(70svh,760px)] overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] shadow-[0_4px_24px_rgba(32,26,50,.04)] md:min-h-[590px] md:grid-cols-[310px_minmax(0,1fr)]">
@@ -5307,7 +5627,16 @@ export default function Home() {
             <section className="sociality-premium-hero relative mb-5 overflow-hidden rounded-[26px] border border-white/15 bg-[radial-gradient(circle_at_78%_15%,rgba(255,255,255,.14),transparent_28%),linear-gradient(125deg,#0b0b0c,#242427_52%,#09090a)] p-5 sm:p-7"><div className="absolute -right-12 -top-16 h-52 w-52 rounded-full border border-white/10"/><div className="absolute -right-5 -top-9 h-40 w-40 rounded-full border border-white/10"/><div className="relative max-w-xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.06] px-3 py-1.5 text-[9px] font-black uppercase tracking-[.18em] text-white/70"><Icon name="crown" size={13}/> SOCIALITY PREMIUM</span><h2 className="mt-4 text-3xl font-black leading-tight tracking-[-1.2px] text-white sm:text-4xl">Ton univers.<br/><span className="text-white/55">Sans compromis.</span></h2><p className="mt-3 max-w-md text-xs leading-6 text-white/55">Une formule pensée pour celles et ceux qui veulent aller plus loin dans la personnalisation, la création et les outils professionnels.</p><div className="mt-5 flex flex-wrap items-center gap-3"><button onClick={()=>{setPremiumInterestSaved(true);notify("Ton intérêt pour Sociality Premium est enregistré sur cet appareil.");}} className="rounded-full bg-white px-5 py-3 text-[10px] font-black text-black transition hover:bg-white/85">{premiumInterestSaved?"Intérêt enregistré ✓":"Être informé du lancement"}</button><span className="text-[9px] text-white/35">Aucun achat · Aucun paiement dans cette version</span></div></div></section>
             <div className="mb-4 grid gap-3 sm:grid-cols-3">{[{icon:"sliders",title:"Ton univers avancé",desc:"Thèmes multiples, palettes plus poussées, widgets et personnalisation étendue."},{icon:"videoCamera",title:"Creator Pro",desc:"Outils avancés de création, gestion de projets et statistiques approfondies."},{icon:"wand",title:"Video Studio+",desc:"Effets avancés, transitions, outils de montage et quotas IA supplémentaires."}].map(item=><section key={item.title} className="sociality-premium-feature rounded-[21px] border border-white/10 bg-white/[.035] p-4"><span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[.06] text-white"><Icon name={item.icon} size={19}/></span><h3 className="mt-3 text-sm font-extrabold text-white">{item.title}</h3><p className="mt-1 text-[10px] leading-5 text-white/50">{item.desc}</p></section>)}</div>
             <section className="sociality-premium-table overflow-hidden rounded-[22px] border border-white/10 bg-[#121315]"><div className="border-b border-white/10 p-4 sm:p-5"><h3 className="text-base font-black text-white">Free et Premium, côte à côte</h3><p className="mt-1 text-[10px] text-white/45">Les fonctions fondamentales restent accessibles à tous.</p></div><div className="grid grid-cols-3 border-b border-white/10 bg-white/[.025] px-3 py-3 text-[9px] font-black uppercase tracking-wider text-white/45 sm:px-5"><span>Fonction</span><span className="text-center">Free</span><span className="text-center">Premium</span></div>{[{name:"Fil et contrôle ALGO",free:"Complet",premium:"Complet"},{name:"Messagerie et communautés",free:"Complet",premium:"Complet"},{name:"Sécurité et confidentialité",free:"Complet",premium:"Complet"},{name:"Thèmes et fonds",free:"Essentiels",premium:"Étendus"},{name:"Creator Studio",free:"Essentiel",premium:"Avancé"},{name:"Video Studio",free:"Montage essentiel",premium:"Outils avancés"},{name:"Statistiques créateur",free:"De base",premium:"Approfondies"},{name:"Outils IA",free:"Quota de base",premium:"Quota supérieur"}].map(row=><div key={row.name} className="grid grid-cols-3 items-center border-b border-white/[.06] px-3 py-3 last:border-0 sm:px-5"><span className="text-[10px] font-semibold text-white/75">{row.name}</span><span className="text-center text-[9px] text-white/45">{row.free}</span><span className="text-center text-[9px] font-bold text-white">{row.premium}</span></div>)}</section>
+            <section className="mt-4 rounded-[22px] border border-white/10 bg-[#121315] p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-black text-white">Formules d’abonnement</h3><p className="mt-1 text-[10px] text-white/45">Durées et tarifs proviennent du serveur. Aucun débit ne peut être fait tant qu’un prestataire de paiement n’est pas raccordé.</p></div><button onClick={() => void loadPremiumServerData()} disabled={premiumServerLoading} className="rounded-full border border-white/15 px-3 py-2 text-[9px] font-bold text-white/70">{premiumServerLoading ? "Chargement…" : "Actualiser"}</button></div>{premiumServerError && <p role="alert" className="mt-3 rounded-xl bg-rose-300/10 p-3 text-[10px] text-rose-100">{premiumServerError}</p>}<div className="mt-3 grid gap-2 sm:grid-cols-2">{(premiumServerData?.plans || []).map((plan) => <article key={plan.key} className="rounded-xl border border-white/[.08] bg-white/[.03] p-3"><div className="flex items-center justify-between gap-2"><b className="text-xs text-white">{{14:"2 semaines",30:"1 mois",180:"6 mois",365:"1 an"}[plan.durationDays] || `${plan.durationDays} jours`}</b><span className="rounded-full bg-white/[.06] px-2 py-1 text-[8px] font-bold text-white/50">{plan.enabled ? "Configurée" : "En préparation"}</span></div><p className="mt-2 text-[10px] text-white/45">{plan.priceMinor == null ? "Tarif non défini" : `${(plan.priceMinor / 100).toLocaleString("fr-FR")} ${plan.currency}`}</p><button disabled={!premiumServerData?.paymentConfigured || !plan.purchasable} onClick={() => notify("Le paiement Premium n’est pas configuré.")} className="mt-3 w-full rounded-full bg-white/[.08] px-3 py-2 text-[9px] font-bold text-white/45 disabled:cursor-not-allowed disabled:opacity-60">{premiumServerData?.paymentConfigured && plan.purchasable ? "Continuer" : "Souscription indisponible"}</button></article>)}{!premiumServerData?.plans?.length && !premiumServerLoading && <p className="rounded-xl border border-dashed border-white/10 p-4 text-center text-[10px] text-white/40">Les formules serveur seront visibles après application de la migration V51.</p>}</div><p className="mt-3 text-[9px] text-white/35">{premiumServerData?.paymentNotice || "Statut du paiement non vérifié."}</p></section>
             <div className="mt-4 grid gap-3 sm:grid-cols-2"><section className="sociality-premium-offer rounded-[20px] border border-white/10 bg-white/[.025] p-4"><p className="text-[9px] font-black uppercase tracking-[.16em] text-white/40">Ton offre actuelle</p><h3 className="mt-1 text-xl font-black text-white">Sociality Free</h3><p className="mt-1 text-[10px] leading-5 text-white/45">Toutes les fonctions essentielles restent gratuites, notamment les outils de sécurité, le contrôle de ton fil et la messagerie.</p></section><section className="sociality-premium-offer rounded-[20px] border border-white/15 bg-[linear-gradient(130deg,rgba(255,255,255,.07),rgba(255,255,255,.02))] p-4"><p className="text-[9px] font-black uppercase tracking-[.16em] text-white/40">Disponibilité</p><h3 className="mt-1 text-xl font-black text-white">Préparation du lancement</h3><p className="mt-1 text-[10px] leading-5 text-white/45">Le tarif, les paiements, les quotas et la vérification des droits devront être connectés à un backend avant toute souscription réelle.</p><button onClick={()=>{setPremiumInterestSaved(true);notify("Ton intérêt est mémorisé sur cet appareil.");}} className="mt-3 rounded-full border border-white/20 bg-white/[.06] px-4 py-2 text-[9px] font-extrabold text-white hover:bg-white/[.12]">{premiumInterestSaved?"Tu es sur la liste ✓":"M'ajouter à la liste d'intérêt"}</button></section></div>
+          </>}
+
+          {page === "Publicité" && <>
+            <SectionTitle eyebrow="SOCIALITY BUSINESS" title="Centre publicitaire" subtitle="Prépare tes campagnes et conserve-les en brouillon. La diffusion et la facturation ne sont pas activées." action={<span className="rounded-full border border-amber-300/20 bg-amber-300/[.06] px-3 py-2 text-[9px] font-black text-amber-100">MODE PRÉPARATION</span>}/>
+            {serverAuthStatus !== "authenticated" ? <div className="rounded-2xl border border-dashed border-[var(--adaptive-border)] p-6 text-center text-xs">Connecte-toi pour créer et consulter tes campagnes.</div> : <div className="grid gap-4 lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)]">
+              <form onSubmit={createAdCampaignDraft} className="space-y-3 rounded-[22px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><h2 className="text-sm font-black">Nouvelle campagne · brouillon</h2><label className="block text-[10px] font-bold">Nom de campagne<input required minLength={3} maxLength={100} value={adCampaignDraft.name} onChange={(event)=>setAdCampaignDraft((current)=>({...current,name:event.target.value}))} className="mt-1.5 w-full rounded-xl border border-[var(--adaptive-border)] bg-transparent px-3 py-3 text-xs" placeholder="Ex. Présentation de ma marque"/></label><label className="block text-[10px] font-bold">Objectif<select value={adCampaignDraft.objective} onChange={(event)=>setAdCampaignDraft((current)=>({...current,objective:event.target.value}))} className="mt-1.5 w-full rounded-xl border border-[var(--adaptive-border)] bg-transparent px-3 py-3 text-xs"><option value="visibility">Visibilité</option><option value="profile">Promotion du profil</option><option value="content">Promotion d’un contenu</option><option value="traffic">Trafic</option></select></label><label className="block text-[10px] font-bold">Budget envisagé (XAF)<input type="number" min="0" max="100000000" step="1" value={adCampaignDraft.budgetMinor} onChange={(event)=>setAdCampaignDraft((current)=>({...current,budgetMinor:Number(event.target.value)}))} className="mt-1.5 w-full rounded-xl border border-[var(--adaptive-border)] bg-transparent px-3 py-3 text-xs"/></label><button disabled={adCampaignSaving || adCampaignDraft.name.trim().length<3} className="w-full rounded-full bg-[var(--ui-text)] py-3 text-[10px] font-black text-[var(--ui-bg)] disabled:opacity-50">{adCampaignSaving ? "Enregistrement…" : "Enregistrer le brouillon"}</button><p className="text-[9px] leading-4 text-[var(--adaptive-muted)]">Créer un brouillon ne dépense rien. Une campagne ne peut pas être diffusée depuis cette version.</p></form>
+              <section className="rounded-[22px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-black">Mes campagnes</h2><p className="mt-1 text-[10px] text-[var(--adaptive-muted)]">Données réelles enregistrées côté serveur.</p></div><button onClick={()=>void loadAdCampaigns()} disabled={adCampaignLoading} className="rounded-full border border-[var(--adaptive-border)] px-3 py-2 text-[9px] font-bold">Actualiser</button></div>{adCampaignError && <p role="alert" className="mt-3 rounded-xl bg-rose-400/10 p-3 text-[10px] text-rose-700">{adCampaignError}</p>}<div className="mt-3 space-y-2">{adCampaigns.map((campaign)=><article key={campaign.id} className="rounded-xl border border-[var(--adaptive-border)] p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><b className="block truncate text-xs">{campaign.name}</b><p className="mt-1 text-[9px] text-[var(--adaptive-muted)]">{campaign.objective} · {Number(campaign.budget_minor||0).toLocaleString("fr-FR")} {campaign.currency || "XAF"}</p></div><span className="rounded-full bg-[var(--ui-raised)] px-2 py-1 text-[8px] font-bold">{campaign.status}</span></div>{campaign.status === "draft" && <button onClick={()=>void submitAdCampaignReview(campaign)} className="mt-3 rounded-full border border-[var(--adaptive-border)] px-3 py-2 text-[9px] font-bold">Soumettre pour examen</button>}</article>)}{!adCampaigns.length && !adCampaignLoading && <p className="rounded-xl border border-dashed border-[var(--adaptive-border)] p-6 text-center text-[10px] text-[var(--adaptive-muted)]">Aucune campagne enregistrée.</p>}</div><p className="mt-3 text-[9px] text-[var(--adaptive-muted)]">Diffusion : désactivée · Facturation : désactivée</p></section>
+            </div>}
           </>}
 
           {page === "Administration" && <>
@@ -5451,8 +5780,16 @@ export default function Home() {
           </>}
 
           {page === "Sécurité" && <>
-            <SectionTitle eyebrow="PRIVACY & SAFETY" title="Sécurité et confidentialité" subtitle="Les préférences ci-dessous sont enregistrées sur cet appareil. Elles ne remplacent pas encore des règles de confidentialité côté serveur."/>
-            <section className="space-y-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4">{[{key:"privateAccount",label:"Compte privé",desc:"Ton profil est présenté comme réservé aux abonnés acceptés."},{key:"allowMessages",label:"Autoriser les messages",desc:"Permet de recevoir les messages lorsque la messagerie est reliée à un service partagé."},{key:"showActivity",label:"Afficher mon activité",desc:"Montre l'indicateur de présence dans l'interface."},{key:"filterComments",label:"Filtrer les commentaires",desc:"Active le filtre local des mots masqués dans les nouveaux commentaires."},{key:"allowMentions",label:"Autoriser les mentions",desc:"Contrôle les mentions dans les contenus enregistrés sur cet appareil."},{key:"twoFactorDemo",label:"Vérification en deux étapes (aperçu)",desc:"Affiche le réglage prévu ; aucune authentification serveur n'est activée dans cette bêta."}].map((item)=><div key={item.key} className="flex items-center justify-between gap-4 border-b border-[#303743] pb-3 last:border-0"><span><b className="block text-xs">{item.label}</b><small className="mt-1 block text-[10px] leading-4 text-[#8f9bad]">{item.desc}</small></span><button onClick={()=>setPrivacySettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${privacySettings[item.key] ? "bg-[#9878ff]" : "bg-[#3b4352]"}`} role="switch" aria-checked={!!privacySettings[item.key]}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${privacySettings[item.key] ? "left-6" : "left-1"}`}/></button></div>)}</section>
+            <SectionTitle eyebrow="PRIVACY & SAFETY" title="Sécurité et confidentialité" subtitle="Gère les règles de visibilité et les personnes autorisées à te contacter. Les choix serveur sont appliqués par les API concernées."/>
+            {serverAuthStatus !== "authenticated" ? <div className="mb-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.06] p-4 text-xs text-amber-100">Connecte-toi pour charger et modifier les règles de confidentialité enregistrées sur le serveur.</div> : <>
+              <section className="mb-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-black">Confidentialité, information par information</h3><p className="mt-1 text-[10px] text-[#9daabc]">Les règles sont vérifiées dans les routes serveur du profil, de la recherche, des publications, des Réels et des commentaires.</p></div><button onClick={() => void loadServerPrivacy()} disabled={serverPrivacyLoading} className="rounded-full border border-[#424b5a] px-3 py-2 text-[9px] font-bold disabled:opacity-50">{serverPrivacyLoading ? "Chargement…" : "Actualiser"}</button></div>
+                {serverPrivacyError && <p role="alert" className="mt-3 rounded-xl bg-rose-400/10 p-3 text-[10px] text-rose-200">{serverPrivacyError}</p>}
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">{PROFILE_PRIVACY_FIELDS_UI.map(([field,label]) => <label key={field} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-white/[.06] bg-[#202631] p-3"><span className="min-w-0 text-[10px] font-semibold">{label}</span><select value={profilePrivacyFields[field] || "private"} disabled={serverPrivacyLoading || serverPrivacySaving === field} onChange={(event) => void saveProfilePrivacyField(field,event.target.value)} className="max-w-[130px] rounded-lg border border-white/10 bg-[#151a23] px-2 py-2 text-[9px] text-white disabled:opacity-50">{PROFILE_PRIVACY_LEVELS.map(([value,text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}</div>
+              </section>
+              <section className="mb-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h3 className="text-sm font-black">Qui peut t’envoyer une demande de message ?</h3><p className="mt-1 text-[10px] text-[#9daabc]">Les conversations mutuelles et les demandes suivent cette règle côté serveur.</p><select value={messagingAllowFrom} disabled={serverPrivacySaving === "messaging"} onChange={(event) => void saveMessagingPrivacy(event.target.value)} className="mt-3 w-full rounded-xl border border-white/10 bg-[#202631] px-3 py-3 text-xs text-white"><option value="everyone">Tout le monde</option><option value="followers">Mes abonnés</option><option value="friends">Amis (abonnements mutuels)</option><option value="nobody">Personne</option></select></section>
+            </>}
+            <section className="space-y-3 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4">{[{key:"privateAccount",label:"Compte privé (préférence locale)",desc:"Cet indicateur local ne remplace pas les contrôles d'accès serveur aux publications."},{key:"showActivity",label:"Afficher mon activité",desc:"Préférence d'interface locale ; le statut d'activité serveur reste privé par défaut."},{key:"filterComments",label:"Filtrer les commentaires",desc:"Active le filtre local des mots masqués dans les nouveaux commentaires."},{key:"allowMentions",label:"Autoriser les mentions",desc:"Contrôle les mentions dans les contenus enregistrés sur cet appareil."},{key:"twoFactorDemo",label:"Vérification en deux étapes (aperçu)",desc:"L'authentification renforcée F&T ID n'est pas activée dans cette bêta."}].map((item)=><div key={item.key} className="flex items-center justify-between gap-4 border-b border-[#303743] pb-3 last:border-0"><span><b className="block text-xs">{item.label}</b><small className="mt-1 block text-[10px] leading-4 text-[#8f9bad]">{item.desc}</small></span><button onClick={()=>setPrivacySettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`relative h-7 w-12 shrink-0 rounded-full transition ${privacySettings[item.key] ? "bg-[#9878ff]" : "bg-[#3b4352]"}`} role="switch" aria-checked={!!privacySettings[item.key]}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${privacySettings[item.key] ? "left-6" : "left-1"}`}/></button></div>)}</section>
             <div className="mt-4 grid gap-3 sm:grid-cols-2"><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Personnes bloquées</h3>{blockedUsers.length ? blockedUsers.map((name)=><div key={name} className="mt-2 flex items-center justify-between text-xs">{name}<button onClick={()=>setBlockedUsers((current)=>current.filter((entry)=>entry!==name))} className="text-[#a78bfa]">Débloquer</button></div>) : <p className="mt-2 text-[10px] text-[#8f9bad]">Aucune personne bloquée.</p>}</section><section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Signalements</h3><p className="mt-2 text-[10px] text-[#8f9bad]">{reports.length} signalement(s) enregistrés uniquement sur cet appareil.</p>{reports.slice(0,3).map((item)=><p key={item.id} className="mt-2 text-[10px] text-[#b8c2d0]">{item.target} · {item.status}</p>)}</section></div>
           </>}
 
@@ -5515,7 +5852,7 @@ export default function Home() {
 
           {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => { const primaryPostMedia = post.image || post.mediaItems?.[0]?.url || ""; return <article key={post.id} data-post-media={post.mediaType === "video" ? "video" : "standard"} className={`sociality-feed-post overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49] ${post.mediaType === "video" ? "sociality-video-post" : ""}`}>
             {page === "Enregistrés" && <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[.025] px-4 py-2.5 sm:px-5"><span className="text-[9px] font-black uppercase tracking-[.13em] text-[#9daabc]">Dans tes favoris</span><button type="button" onClick={() => { setProfilePostDetail(post); setModal("profile-post"); }} className="rounded-full border border-white/10 px-3 py-1.5 text-[9px] font-bold text-[#d7ccff] transition hover:bg-white/10">Ouvrir la publication d'origine <Icon name="arrow" size={11} className="ml-1 inline"/></button></div>}
-            <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span><IdentityBadgeList identity={post.author} compact/><IdentityTypePill accountType={post.author?.accountType}/>{post.author.verified && !(post.author?.verificationStatus === "verified" || post.author?.identityBadges?.includes("verified")) && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button>{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void requestAlgoVideoEnhancement(post,"standard")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333]">✦ ALGO · Améliorer ma vidéo</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void requestAlgoVideoEnhancement(post,"premium")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">✦ ALGO Pro · Amélioration avancée</button>}</>}<button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
+            <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span><IdentityBadgeList identity={post.author} compact/><IdentityTypePill accountType={post.author?.accountType}/>{post.author.verified && !(post.author?.verificationStatus === "verified" || post.author?.identityBadges?.includes("verified")) && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button>{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void requestAlgoVideoEnhancement(post,"standard")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333]">✦ ALGO · Améliorer ma vidéo</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void requestAlgoVideoEnhancement(post,"premium")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">✦ ALGO Pro · Amélioration avancée</button>}</>}{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void updatePostDownloadPermissions(post, { downloadAllowed: !post.downloadAllowed, premiumNoWatermarkAllowed: post.downloadAllowed ? false : post.premiumNoWatermarkAllowed })} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">{post.downloadAllowed ? "Désactiver les téléchargements" : "Autoriser les téléchargements"}</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void updatePostDownloadPermissions(post, { downloadAllowed: true, premiumNoWatermarkAllowed: !post.premiumNoWatermarkAllowed })} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">{post.premiumNoWatermarkAllowed ? "Désactiver l'export Premium sans filigrane" : "Autoriser l'export Premium sans filigrane"}</button>}</>}{!post.own && post.serverBacked && post.mediaType === "video" && post.downloadAllowed && <button onClick={() => { setOpenPostMenu(null); void downloadPostVideo(post); }} disabled={exportingPostId === String(post.id)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333] disabled:opacity-50">{exportingPostId === String(post.id) ? "Préparation de l'export…" : "Télécharger avec filigrane SOCIALITY"}</button>}<button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
             {post.text && post.mediaType !== "video" && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
             {post.location && post.mediaType !== "video" && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
             {post.mediaType !== "video" && ((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
@@ -5719,9 +6056,11 @@ export default function Home() {
 
       {modal === "profile" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#17151f]/45 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="w-full max-w-[440px] rounded-[25px] bg-[#171c26] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><h2 className="font-black">Modifier ton profil</h2><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#222934]"><Icon name="close" size={18}/></button></div><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Nom<input value={profileDraft.name} onChange={(event) => setProfileDraft((current) => ({ ...current, name: event.target.value }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Identifiant<input value={profileDraft.handle} onChange={(event) => setProfileDraft((current) => ({ ...current, handle: event.target.value.startsWith("@") ? event.target.value : `@${event.target.value}` }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Surnom public (facultatif)<input value={profileDraft.nickname || ""} maxLength={32} onChange={(event) => setProfileDraft((current) => ({ ...current, nickname: event.target.value }))} placeholder="Comment veux-tu être appelé ?" className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Type de compte<select value={profileDraft.accountType || "personal"} onChange={(event) => setProfileDraft((current) => ({ ...current, accountType: event.target.value }))} className="mt-1.5 w-full rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100">{ACCOUNT_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select><small className="mt-1 block text-[9px] font-normal text-[#8995a8]">Le type de compte décrit ton activité. Les paramètres de confidentialité restent indépendants.</small></label><label className="mb-3 block text-xs font-bold text-[#c0c7d4]">Bio<textarea value={profileDraft.bio} onChange={(event) => setProfileDraft((current) => ({ ...current, bio: event.target.value }))} className="mt-1.5 min-h-24 w-full resize-none rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/></label><label className="mb-4 block text-xs font-bold text-[#c0c7d4]">Liens externes · 5 maximum<textarea value={profileDraft.links || ""} onChange={(event) => setProfileDraft((current) => ({ ...current, links: event.target.value }))} placeholder="https://monsite.fr\nhttps://instagram.com/monprofil" className="mt-1.5 min-h-20 w-full resize-y rounded-xl bg-[#1c222d] p-3 text-sm outline-none focus:ring-2 focus:ring-violet-100"/><small className="mt-1 block text-[9px] font-normal text-[#8995a8]">Un lien HTTPS par ligne. Les liens seront visibles sur ton profil.</small></label><button onClick={saveProfile} disabled={!profileDraft.name.trim() || !profileDraft.handle.trim()} className="w-full rounded-full bg-[#a78bfa] py-3 text-sm font-extrabold text-white disabled:opacity-40">Enregistrer</button></div></div>}
 
-      {modal === "reel-comments" && activeReel && <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setModal("")}><section onClick={(event) => event.stopPropagation()} className="flex max-h-[78dvh] w-full max-w-[560px] flex-col rounded-t-[26px] border border-white/10 bg-[#171923] p-4 text-white shadow-2xl sm:rounded-[26px]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-white/45">Conversation sur le Réel</p><h3 className="mt-1 text-base font-black">Commentaires</h3></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></div><p className="mb-3 line-clamp-1 text-xs text-white/60">{activeReel.title} · {activeReel.author?.name}</p><div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-white/[.04] p-3">{(reelComments[activeReel.id] || []).length ? reelComments[activeReel.id].map((comment, index) => <div key={`${activeReel.id}-comment-${index}`} className="flex items-start gap-2.5"><Avatar person={profile} size="h-8 w-8"/><p className="min-w-0 flex-1 rounded-2xl bg-white/[.07] px-3 py-2 text-xs leading-5"><b className="mr-1 text-white">{profile.name}</b>{comment}</p></div>) : <p className="py-8 text-center text-xs text-white/45">Sois le premier à commenter ce Réel.</p>}</div><form onSubmit={(event) => { event.preventDefault(); if (!reelCommentDraft.trim()) return; notify("Les commentaires des Réels ne sont pas encore reliés au serveur."); }} className="mt-3 flex items-center gap-2"><input value={reelCommentDraft} onChange={(event) => setReelCommentDraft(event.target.value)} placeholder="Ajouter un commentaire..." className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[.07] px-4 py-3 text-xs text-white outline-none placeholder:text-white/40"/><button disabled={!reelCommentDraft.trim()} className="rounded-full bg-[#a78bfa] px-4 py-3 text-xs font-extrabold text-white disabled:opacity-40">Envoyer</button></form></section></div>}
+      {modal === "message-requests" && <div className="fixed inset-0 z-[92] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" onClick={() => setModal("")}><section onClick={(event) => event.stopPropagation()} className="flex max-h-[82dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-5 py-4"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">MESSAGERIE</p><h3 className="mt-1 text-lg font-black">Demandes de messages</h3><p className="mt-1 text-[10px] text-white/50">Les demandes initiales sont limitées à trois messages.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header><div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">{messageRequestsLoading ? <p className="py-10 text-center text-xs text-white/50">Chargement des demandes…</p> : messageRequests.length ? messageRequests.map((item) => <article key={item.id} className="rounded-2xl border border-white/[.08] bg-white/[.035] p-3"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-xs font-extrabold">{item.participant?.displayName || item.participant?.username || "Compte SOCIALITY"}</p><p className="mt-0.5 text-[9px] text-white/45">{item.direction === "incoming" ? "Demande reçue" : "Demande envoyée"} · {item.status}</p></div><span className="shrink-0 rounded-full bg-white/[.07] px-2 py-1 text-[9px] text-white/55">{item.status === "pending" ? `${item.messageCount}/3 messages` : `${item.messageCount} messages`}</span></div><p className="mt-2 line-clamp-2 text-[11px] leading-5 text-white/70">{item.lastMessage || "Aucun message."}</p>{item.status === "pending" && item.direction === "incoming" && <div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void handleMessageRequestAction(item,"accept")} className="rounded-full bg-[#a78bfa] px-3 py-2 text-[10px] font-extrabold text-white">Accepter</button><button onClick={() => void handleMessageRequestAction(item,"refuse")} className="rounded-full bg-white/10 px-3 py-2 text-[10px] font-bold text-white/75">Refuser</button><button onClick={() => void handleMessageRequestAction(item,"ignore")} className="rounded-full bg-white/10 px-3 py-2 text-[10px] font-bold text-white/75">Ignorer</button><button onClick={() => void handleMessageRequestAction(item,"block")} className="rounded-full bg-[#4a2028] px-3 py-2 text-[10px] font-bold text-[#ffc1c8]">Bloquer</button><button onClick={() => void handleMessageRequestAction(item,"report")} className="rounded-full border border-white/10 px-3 py-2 text-[10px] font-bold text-white/55">Signaler</button></div>}</article>) : <p className="py-10 text-center text-xs text-white/50">Aucune demande de message pour le moment.</p>}</div></section></div>}
 
-      {modal === "reel" && activeReel && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex aspect-[9/16] max-h-[88vh] w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#17151f] text-white shadow-2xl">{activeReel.mediaType === "video" ? <video src={activeReel.image} autoPlay muted loop controls playsInline className="absolute inset-0 h-full w-full bg-black object-contain"/> : <img src={activeReel.image} alt="Aperçu du réel" className="absolute inset-0 h-full w-full object-cover opacity-80"/>}<div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/75"/><div className="relative flex items-center justify-between p-4"><span className="rounded-full bg-black/25 px-3 py-1.5 text-[10px] font-bold backdrop-blur">Réels · Pour toi</span><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/30"><Icon name="close" size={19}/></button></div><div className="relative flex flex-1 items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 bg-[#171c26]/15 backdrop-blur"><Icon name="play" size={29}/></span></div><div className="relative flex items-end justify-between gap-4 p-5"><div><p className="text-base font-black">{activeReel.title}</p><p className="mt-1 text-xs text-white/80">{activeReel.author.handle} · {activeReel.category}</p><p className="mt-2 max-w-[250px] text-[10px] leading-4 text-white/75">Contenu publié sur SOCIALITY.</p></div><div className="flex flex-col items-center gap-4"><button onClick={() => notify("Les réactions aux Réels ne sont pas encore raccordées au serveur.")} className={`flex flex-col items-center gap-1 ${reelLikes[activeReel.id] ? "text-[#f05b68]" : ""}`}><Icon name="heart" size={24}/><small className="text-[9px]">{reelLikes[activeReel.id] ? "Aimé" : "J'aime"}</small></button><button onClick={() => notify("Les commentaires des Réels ne sont pas encore raccordés au serveur.")} className="flex flex-col items-center gap-1"><Icon name="comment" size={23}/><small className="text-[9px]">{(reelComments[activeReel.id]||[]).length} Comm.</small></button><button onClick={() => { setModal(""); sharePost(activeReel); }} className="flex flex-col items-center gap-1"><Icon name="share" size={20}/><small className="text-[9px]">Partager</small></button></div></div></div></div>}
+      {modal === "reel-comments" && activeReel && <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setModal("")}><section onClick={(event) => event.stopPropagation()} className="flex max-h-[78dvh] w-full max-w-[560px] flex-col rounded-t-[26px] border border-white/10 bg-[#171923] p-4 text-white shadow-2xl sm:rounded-[26px]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-white/45">Conversation sur le Réel</p><h3 className="mt-1 text-base font-black">Commentaires</h3></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></div><p className="mb-3 line-clamp-1 text-xs text-white/60">{activeReel.title} · {activeReel.author?.name}</p><div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-white/[.04] p-3">{reelCommentsLoading[activeReel.id] ? <p className="py-8 text-center text-xs text-white/55">Chargement des commentaires…</p> : (reelComments[activeReel.id] || []).length ? reelComments[activeReel.id].map((comment) => <div key={comment.id} className="space-y-2"><div className="flex items-start gap-2.5"><Avatar person={{name:comment.author,avatar:comment.avatar,handle:comment.username ? `@${comment.username}` : ""}} size="h-8 w-8"/><div className="min-w-0 flex-1"><p className="rounded-2xl bg-white/[.07] px-3 py-2 text-xs leading-5"><b className="mr-1 text-white">{comment.author}</b>{comment.text}</p><button type="button" onClick={() => { setReelReplyTo(comment.id); setReelCommentDraft(""); }} className="ml-3 mt-1 text-[10px] font-bold text-white/55 hover:text-white">Répondre</button></div></div>{(comment.replies || []).map((reply) => <div key={reply.id} className="ml-9 flex items-start gap-2"><Avatar person={{name:reply.author,avatar:reply.avatar,handle:reply.username ? `@${reply.username}` : ""}} size="h-7 w-7"/><p className="min-w-0 flex-1 rounded-2xl bg-white/[.045] px-3 py-2 text-[11px] leading-5"><b className="mr-1 text-white">{reply.author}</b>{reply.text}</p></div>)}</div>) : <p className="py-8 text-center text-xs text-white/45">Sois le premier à commenter ce Réel.</p>}</div><form onSubmit={publishReelComment} className="mt-3 flex items-center gap-2"><div className="min-w-0 flex-1">{reelReplyTo && <button type="button" onClick={() => setReelReplyTo(null)} className="mb-1 block text-[9px] font-bold text-white/55">Réponse en cours · Annuler</button>}<input value={reelCommentDraft} onChange={(event) => setReelCommentDraft(event.target.value)} maxLength={2000} placeholder={reelReplyTo ? "Écrire une réponse..." : "Ajouter un commentaire..."} className="w-full rounded-full border border-white/10 bg-white/[.07] px-4 py-3 text-xs text-white outline-none placeholder:text-white/40"/></div><button disabled={!reelCommentDraft.trim()} className="rounded-full bg-[#a78bfa] px-4 py-3 text-xs font-extrabold text-white disabled:opacity-40">Envoyer</button></form></section></div>}
+
+      {modal === "reel" && activeReel && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-sm" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative flex aspect-[9/16] max-h-[88vh] w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[28px] bg-[#17151f] text-white shadow-2xl">{activeReel.mediaType === "video" ? <video src={activeReel.image} autoPlay muted loop controls playsInline className="absolute inset-0 h-full w-full bg-black object-contain"/> : <img src={activeReel.image} alt="Aperçu du réel" className="absolute inset-0 h-full w-full object-cover opacity-80"/>}<div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/75"/><div className="relative flex items-center justify-between p-4"><span className="rounded-full bg-black/25 px-3 py-1.5 text-[10px] font-bold backdrop-blur">Réels · Pour toi</span><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/30"><Icon name="close" size={19}/></button></div><div className="relative flex flex-1 items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40 bg-[#171c26]/15 backdrop-blur"><Icon name="play" size={29}/></span></div><div className="relative flex items-end justify-between gap-4 p-5"><div><p className="text-base font-black">{activeReel.title}</p><p className="mt-1 text-xs text-white/80">{activeReel.author.handle} · {activeReel.category}</p><p className="mt-2 max-w-[250px] text-[10px] leading-4 text-white/75">Contenu publié sur SOCIALITY.</p></div><div className="flex flex-col items-center gap-4"><button onClick={() => void toggleReelLike(activeReel)} className={`flex flex-col items-center gap-1 ${(reelLikes[activeReel.id] ?? activeReel.likedByMe) ? "text-[#f05b68]" : ""}`}><Icon name="heart" size={24}/><small className="text-[9px]">{(reelLikes[activeReel.id] ?? activeReel.likedByMe) ? "Aimé" : "J'aime"}</small></button><button onClick={() => { setModal("reel-comments"); void loadReelComments(activeReel); }} className="flex flex-col items-center gap-1"><Icon name="comment" size={23}/><small className="text-[9px]">{(reelComments[activeReel.id]||[]).length} Comm.</small></button><button onClick={() => { setModal(""); void shareReel(activeReel); }} className="flex flex-col items-center gap-1"><Icon name="share" size={20}/><small className="text-[9px]">Partager</small></button></div></div></div></div>}
 
       {callPreview && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-4 backdrop-blur-lg"><div className="w-full max-w-[390px] rounded-[28px] border border-white/10 bg-[#171c26] p-6 text-center shadow-2xl"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#2b2442] text-2xl text-[#c9b7ff]"><Icon name={callPreview.kind === "audio" ? "phone" : "videoCamera"} size={28}/></span><h3 className="mt-4 text-xl font-black">Aperçu d'appel {callPreview.kind}</h3><p className="mt-2 text-sm text-[#a3afc0]">Avec {callPreview.contact}</p><p className="mt-4 rounded-xl bg-[#222934] p-3 text-[11px] leading-5 text-[#9daabc]">L'interface d'appel est prête pour la bêta locale. Les appels réels nécessitent une signalisation temps réel, un serveur et l'autorisation des appareils.</p><button onClick={()=>setCallPreview(null)} className="mt-4 w-full rounded-full bg-[#a78bfa] py-3 text-xs font-extrabold text-white">Fermer l'aperçu</button></div></div>}
 

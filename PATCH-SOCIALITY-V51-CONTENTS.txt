@@ -1,0 +1,9 @@
+SOCIALITY FINALISATION V51 — PATCH INCRÉMENTAL POUR V50
+
+Le ZIP contient uniquement les fichiers nouveaux ou modifiés par rapport au patch SOCIALITY UNIFIED BETA V50 fourni pour cette intervention.
+
+Installation : racine du dépôt, après intégration de V50.
+Migration à appliquer : migrations/20261203_sociality_capabilities_v51.sql
+
+Ne contient pas : node_modules, .git, secrets, fichiers .env, checkpoints, corpus privé ou fichiers temporaires.
+Voir README-SOCIALITY-FINALISATION-V51-FR.md pour les prérequis, commandes et le rapport de validation.

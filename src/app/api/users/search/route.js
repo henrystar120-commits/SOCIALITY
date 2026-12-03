@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../../lib/server/profile-privacy.js";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,15 +35,15 @@ export async function GET(request) {
         [String(user.id), query],
       );
 
-      return json({
-        ok: true,
-        users: result.rows.map((row) => ({
-          id: String(row.id),
-          username: row.username,
-          displayName: row.display_name,
-          avatarUrl: row.avatar_url || "",
-        })),
+      const privacyByUser = await getProfilePrivacyContexts(client, user.id, result.rows.map((row) => row.id));
+      const visibleUsers = result.rows.flatMap((row) => {
+        const privacy = privacyByUser.get(String(row.id));
+        // A hidden username must not leak back through search suggestions.
+        if (!privacy || !privacy.canView("username")) return [];
+        const safe = redactProfilePerson(row, privacy);
+        return [{ id: String(row.id), username: safe.username, displayName: safe.display_name, avatarUrl: safe.avatar_url }];
       });
+      return json({ ok: true, users: visibleUsers });
     });
   } catch (error) {
     console.error("SOCIALITY_USER_SEARCH_FAILED", {

@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,11 +41,18 @@ export async function GET(request, context) {
       if (interactive.type === "question") {
         const countResult = await client.query(`SELECT COUNT(*)::int AS count FROM sociality_story_responses WHERE story_id=$1`, [String(id)]);
         const answersResult = isOwner ? await client.query(
-          `SELECT r.response->>'answer' AS answer,r.created_at,u.username,u.display_name,u.avatar_url
+          `SELECT r.user_id AS author_id,r.response->>'answer' AS answer,r.created_at,u.username,u.display_name,u.avatar_url
              FROM sociality_story_responses r JOIN sociality_users u ON u.id::text=r.user_id
             WHERE r.story_id=$1 ORDER BY r.created_at DESC LIMIT 100`, [String(id)]) : { rows: [] };
+        const privacyByAuthor = await getProfilePrivacyContexts(client, user.id, answersResult.rows.map((row) => row.author_id));
+        const answers = answersResult.rows.map((row) => {
+          const privacy = privacyByAuthor.get(String(row.author_id));
+          const safe = privacy ? redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy)
+            : { username: "membre_prive", display_name: "Membre privé", avatar_url: "" };
+          return { answer: row.answer, created_at: row.created_at, username: safe.username, display_name: safe.display_name, avatar_url: safe.avatar_url };
+        });
         return json({ ok: true, type: "question", count: Number(countResult.rows[0]?.count || 0),
-          myResponse: ownResponse?.answer || null, answers: answersResult.rows });
+          myResponse: ownResponse?.answer || null, answers });
       }
       if (!["poll", "quiz"].includes(interactive.type)) return json({ ok: true, type: interactive.type || "none", counts: {}, myResponse: null, correctOptionId: null });
       const countsResult = await client.query(`SELECT response->>'optionId' AS option_id, COUNT(*)::int AS count FROM sociality_story_responses WHERE story_id=$1 GROUP BY response->>'optionId'`, [String(id)]);

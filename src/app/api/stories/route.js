@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { putMediaObject, safeFileName, deleteMediaObject } from "../../../lib/server/sociality-media.js";
 
@@ -123,13 +124,24 @@ export async function GET(request) {
                 SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text = s.author_id::text AND cf.friend_id::text = $1
               )))
           ORDER BY s.created_at DESC LIMIT 100`, [viewerId]);
-      return json({ ok: true, stories: result.rows.map((row) => ({
-        ...row,
-        interactive: publicInteractive(row.interactive, String(row.author_id) === viewerId),
-        is_archived: archiveMode,
-        media_url: row.media_id ? `/api/stories/media/${encodeURIComponent(row.media_id)}${archiveMode ? "?archive=1" : ""}` : "",
-        audio_url: row.audio_id ? `/api/stories/audio/${encodeURIComponent(row.audio_id)}${archiveMode ? "?archive=1" : ""}` : "",
-      })) });
+      const privacyByAuthor = await getProfilePrivacyContexts(client, viewerId, result.rows.map((row) => row.author_id));
+      const stories = result.rows.flatMap((row) => {
+        const privacy = privacyByAuthor.get(String(row.author_id));
+        if (!privacy) return [row];
+        const safeAuthor = redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy);
+        return [{
+          ...row,
+          username: safeAuthor.username,
+          display_name: safeAuthor.display_name,
+          avatar_url: safeAuthor.avatar_url,
+          account_type: privacy.canView("account_type") ? row.account_type : "personal",
+          interactive: publicInteractive(row.interactive, String(row.author_id) === viewerId),
+          is_archived: archiveMode,
+          media_url: row.media_id ? `/api/stories/media/${encodeURIComponent(row.media_id)}${archiveMode ? "?archive=1" : ""}` : "",
+          audio_url: row.audio_id ? `/api/stories/audio/${encodeURIComponent(row.audio_id)}${archiveMode ? "?archive=1" : ""}` : "",
+        }];
+      });
+      return json({ ok: true, stories });
     });
   } catch (error) {
     console.error("SOCIALITY_STORIES_GET_FAILED", { code: error?.code || "UNKNOWN" });

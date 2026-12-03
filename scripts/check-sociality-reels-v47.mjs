@@ -34,7 +34,8 @@ if (reelsStart < 0 || messagesStart < 0) {
   if (/saved\s*\[\s*post\s*\.\s*id\s*\]/.test(reelsMarkup)) {
     failures.push("Régression détectée : la carte Réel référence post.id au lieu de reel.id (ReferenceError).");
   }
-  requireText(reelsMarkup, "saved[reel.id]", "Identifiant du favori sur la carte Réel");
+  requireText(reelsMarkup, "saved[reel.postId] ?? reel.savedByMe", "État initial et identifiant serveur du favori sur la carte Réel");
+  requireText(reelsMarkup, "toggleReelSave(reel)", "Action serveur de favoris Réels");
 }
 if (!pkg.scripts?.prebuild?.includes("check-sociality-reels-v47.mjs")) failures.push("Le contrôle V47 n'est pas raccordé à prebuild.");
 

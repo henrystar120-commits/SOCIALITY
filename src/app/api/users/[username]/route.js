@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { getProfilePrivacyContext, getProfilePrivacyContexts, redactProfileRow, redactProfilePerson } from "../../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -124,6 +125,8 @@ export async function GET(request, context) {
       }
       const row = accountResult.rows[0];
       if (!row) return json({ ok: false, error: "Compte introuvable." }, 404);
+      const privacy = await getProfilePrivacyContext(client, viewer?.id || null, row.id);
+      const visibleProfileRow = redactProfileRow(row, privacy);
 
       const [postsResult, followersResult, followingResult] = await Promise.all([
         client.query(
@@ -152,41 +155,56 @@ export async function GET(request, context) {
             ORDER BY p.created_at DESC LIMIT 60`,
           [row.id, viewer?.id || null],
         ),
-        client.query(
+        privacy.canView("followers_list") ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f JOIN sociality_users u ON u.id = f.follower_id
             WHERE f.following_id = $1 AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [row.id],
-        ),
-        client.query(
+        ) : Promise.resolve({ rows: [] }),
+        privacy.canView("following_list") ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f JOIN sociality_users u ON u.id = f.following_id
             WHERE f.follower_id = $1 AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [row.id],
-        ),
+        ) : Promise.resolve({ rows: [] }),
       ]);
+
+      const relationIds = [
+        ...followersResult.rows.map((person) => person.id),
+        ...followingResult.rows.map((person) => person.id),
+      ];
+      const relationPrivacy = await getProfilePrivacyContexts(client, viewer?.id || null, relationIds);
+      const safePosts = postsResult.rows.map((post) => ({
+        ...post,
+        ...redactProfilePerson({ id: post.author_id, username: post.username, display_name: post.display_name, avatar_url: post.avatar_url }, privacy),
+        location: privacy.canView("location") ? post.location : null,
+        account_type: privacy.canView("account_type") ? (row.account_type || "personal") : "personal",
+        location: privacy.canView("location") ? row.location : null,
+        subscription_tier: row.subscription_tier || "free",
+        verification_status: row.verification_status || "none",
+        identity_badges: Array.isArray(row.identity_badges) ? row.identity_badges : [],
+        role: row.role || "user",
+      }));
+      const safeRelations = (items) => items.map((person) => {
+        const personPrivacy = relationPrivacy.get(String(person.id));
+        return personPrivacy ? redactProfilePerson(person, personPrivacy) : { ...person, username: `membre-${String(person.id).slice(-6)}`, display_name: `membre-${String(person.id).slice(-6)}`, avatar_url: "", bio: "" };
+      });
 
       return json({
         ok: true,
-        user: mapPerson(row),
-        stats: {
+        user: mapPerson(visibleProfileRow),
+        privacy: { isOwner: privacy.isOwner, visibleFields: Object.entries(privacy.visibility).filter(([field]) => privacy.canView(field)).map(([field]) => field) },
+        stats: privacy.canView("stats") ? {
           posts: Number(row.posts_count || 0),
           followers: Number(row.followers_count || 0),
           following: Number(row.following_count || 0),
-        },
+        } : { posts: null, followers: null, following: null },
         followingByMe: row.following_by_me === true,
-        posts: postsResult.rows.map((post) => ({
-          ...post,
-          account_type: row.account_type || "personal",
-          subscription_tier: row.subscription_tier || "free",
-          verification_status: row.verification_status || "none",
-          identity_badges: Array.isArray(row.identity_badges) ? row.identity_badges : [],
-          role: row.role || "user",
-        })),
-        followers: followersResult.rows.map(mapPerson),
-        following: followingResult.rows.map(mapPerson),
+        posts: privacy.canView("posts") ? safePosts : [],
+        followers: safeRelations(followersResult.rows).map(mapPerson),
+        following: safeRelations(followingResult.rows).map(mapPerson),
       });
     });
   } catch (error) {

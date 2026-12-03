@@ -1,4 +1,6 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
+import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +28,14 @@ export async function GET(request) {
           [user.id],
         ),
       ]);
-      return json({ ok: true, following: following.rows, followers: followers.rows });
+      const relationIds = [...following.rows, ...followers.rows].map((person) => person.id);
+      const privacyById = await getProfilePrivacyContexts(client, user.id, relationIds);
+      const sanitize = (person) => {
+        const privacy = privacyById.get(String(person.id));
+        if (!privacy) return { id: String(person.id), username: "membre_prive", display_name: "Membre privé", avatar_url: "", bio: "" };
+        return redactProfilePerson(person, privacy);
+      };
+      return json({ ok: true, following: following.rows.map(sanitize), followers: followers.rows.map(sanitize) });
     });
   } catch (error) {
     console.error("SOCIALITY_FOLLOWS_GET_FAILED", { code: error?.code || "UNKNOWN" });
@@ -35,6 +44,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
   let body;
   try {
     body = await request.json();
@@ -61,6 +71,14 @@ export async function POST(request) {
       if (String(targetId) === String(user.id)) {
         return json({ ok: false, error: "Tu ne peux pas te suivre toi-même." }, 400);
       }
+
+      const block = await client.query(
+        `SELECT 1 FROM public.sociality_user_blocks
+          WHERE (user_id::text=$1 AND blocked_user_id::text=$2)
+             OR (user_id::text=$2 AND blocked_user_id::text=$1) LIMIT 1`,
+        [String(user.id), String(targetId)],
+      );
+      if (block.rows.length) return json({ ok: false, error: "Cette relation n'est pas disponible." }, 403);
 
       await client.query("BEGIN");
       try {

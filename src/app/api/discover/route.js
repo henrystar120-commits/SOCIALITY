@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,7 +117,23 @@ export async function GET(request) {
         .slice(0, 16)
         .map(([tag, postsCount]) => ({ tag, postsCount }));
 
-      return json({ ok: true, query, mode, posts: pageRows, creators: creatorsResult.rows,
+      const privacyById = await getProfilePrivacyContexts(client, viewerId, [
+        ...pageRows.map((row) => row.author_id), ...creatorsResult.rows.map((row) => row.id),
+      ]);
+      const safePosts = pageRows.flatMap((row) => {
+        const privacy = privacyById.get(String(row.author_id));
+        if (privacy && !privacy.canView("posts")) return [];
+        if (!privacy) return [row];
+        return [{ ...row, ...redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy),
+          account_type: privacy.canView("account_type") ? row.account_type : "personal" }];
+      });
+      const safeCreators = creatorsResult.rows.flatMap((row) => {
+        const privacy = privacyById.get(String(row.id));
+        if (!privacy || !privacy.canView("username")) return [];
+        const safe = redactProfilePerson(row, privacy);
+        return [{ ...safe, account_type: privacy.canView("account_type") ? row.account_type : "personal" }];
+      });
+      return json({ ok: true, query, mode, posts: safePosts, creators: safeCreators,
         topics, nextCursor, hasMore, pageSize: PAGE_SIZE, generatedAt: new Date().toISOString() });
     });
   } catch (error) {

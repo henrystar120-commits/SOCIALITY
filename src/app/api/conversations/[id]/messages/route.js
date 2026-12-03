@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
-import { isUuid } from "../../../../../lib/server/sociality-storage.js";
+import { isUuid, sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,6 +42,7 @@ export async function GET(request, context) {
 }
 
 export async function POST(request, context) {
+  if (!sameOriginRequest(request)) return json({ ok: false, error: 'Origine de requête refusée.' }, 403);
   let body;
   try {
     body = await request.json();
@@ -61,34 +62,66 @@ export async function POST(request, context) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
-      const member = await client.query(
-        "SELECT 1 FROM sociality_conversation_members WHERE conversation_id=$1 AND user_id=$2",
-        [id, user.id],
-      );
-      if (!member.rows.length) return json({ ok: false, error: "Accès refusé." }, 403);
-
-      if (mediaId) {
-        const asset = await client.query(
-          `SELECT 1 FROM sociality_media_assets
-            WHERE id=$1::text AND owner_id=$2::text AND status='ready' AND kind IN ('message','asset')`,
-          [mediaId, String(user.id)],
+      await client.query('BEGIN');
+      try {
+        const member = await client.query(
+          "SELECT 1 FROM sociality_conversation_members WHERE conversation_id=$1 AND user_id=$2 FOR UPDATE",
+          [id, user.id],
         );
-        if (!asset.rows.length) return json({ ok: false, error: "La pièce jointe n'est pas disponible." }, 403);
-      }
+        if (!member.rows.length) { await client.query('ROLLBACK'); return json({ ok: false, error: "Accès refusé." }, 403); }
 
-      const result = await client.query(
-        `INSERT INTO sociality_messages(id,conversation_id,sender_id,content,media_id)
-         VALUES($1,$2,$3,$4,$5::text)
-         RETURNING id,conversation_id,sender_id,content,media_id,created_at`,
-        [randomUUID(), id, user.id, content, mediaId],
-      );
-      return json({
-        ok: true,
-        message: {
-          ...result.rows[0],
-          media_url: mediaId ? `/api/media/${mediaId}` : "",
-        },
-      }, 201);
+        const block = await client.query(
+          `SELECT 1 FROM public.sociality_user_blocks b
+            JOIN public.sociality_conversation_members other
+              ON other.conversation_id=$1 AND other.user_id<>$2
+           WHERE (b.user_id=$2 AND b.blocked_user_id=other.user_id)
+              OR (b.user_id=other.user_id AND b.blocked_user_id=$2)
+           LIMIT 1`, [id, user.id]);
+        if (block.rows.length) { await client.query('ROLLBACK'); return json({ ok: false, error: 'Envoi impossible vers ce compte.' }, 403); }
+
+        const requestResult = await client.query(
+          `SELECT id,requester_id,recipient_id,status
+             FROM public.sociality_message_requests WHERE conversation_id=$1 LIMIT 1 FOR UPDATE`, [id]);
+        const messageRequest = requestResult.rows[0];
+        if (messageRequest) {
+          if (['refused','ignored','blocked'].includes(messageRequest.status)) {
+            await client.query('ROLLBACK');
+            return json({ ok: false, error: 'Cette demande de conversation est fermée.' }, 403);
+          }
+          if (messageRequest.status === 'pending' && String(user.id) === String(messageRequest.requester_id)) {
+            const sent = await client.query(
+              `SELECT COUNT(*)::int AS count FROM sociality_messages
+                WHERE conversation_id=$1 AND sender_id::text=$2`, [id, String(user.id)]);
+            if (Number(sent.rows[0]?.count || 0) >= 3) {
+              await client.query('ROLLBACK');
+              return json({ ok: false, error: 'La demande initiale est limitée à trois messages. Attends une réponse du destinataire.' }, 429);
+            }
+          } else if (messageRequest.status === 'pending' && String(user.id) === String(messageRequest.recipient_id)) {
+            await client.query(
+              `UPDATE public.sociality_message_requests SET status='accepted',responded_at=NOW(),updated_at=NOW() WHERE id=$1`,
+              [messageRequest.id]);
+          }
+        }
+
+        if (mediaId) {
+          const asset = await client.query(
+            `SELECT 1 FROM sociality_media_assets
+              WHERE id=$1::text AND owner_id=$2::text AND status='ready' AND kind IN ('message','asset')`,
+            [mediaId, String(user.id)],
+          );
+          if (!asset.rows.length) { await client.query('ROLLBACK'); return json({ ok: false, error: "La pièce jointe n'est pas disponible." }, 403); }
+        }
+
+        const result = await client.query(
+          `INSERT INTO sociality_messages(id,conversation_id,sender_id,content,media_id)
+           VALUES($1,$2,$3,$4,$5::text)
+           RETURNING id,conversation_id,sender_id,content,media_id,created_at`,
+          [randomUUID(), id, user.id, content, mediaId],
+        );
+        await client.query('COMMIT');
+        return json({ ok: true, message: { ...result.rows[0], media_url: mediaId ? `/api/media/${mediaId}` : "" },
+          requestAccepted: messageRequest?.status === 'pending' && String(user.id) === String(messageRequest.recipient_id) }, 201);
+      } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     });
   } catch (error) {
     console.error("SOCIALITY_MESSAGE_CREATE_FAILED", {

@@ -8,18 +8,20 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs",
+    "prebuild": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs && node scripts/check-sociality-capabilities-v51.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "check:vercel": "node scripts/check-vercel-runtime.mjs",
-    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs",
+    "check:sociality": "node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs && node scripts/check-sociality-capabilities-v51.mjs",
     "check:sis": "node scripts/check-sociality-identity-v41.mjs",
     "db:algo:v44": "node scripts/apply-sociality-algo-v44.mjs",
     "check:algo:v44": "node scripts/check-algo-core-v44.mjs",
     "check:algo:v46": "node scripts/check-algo-conversation-v46.mjs",
     "check:beta:v1": "node scripts/check-sociality-beta-v1.mjs",
-    "video:worker": "node scripts/sociality-video-worker.mjs"
+    "video:worker": "node scripts/sociality-video-worker.mjs",
+    "media:export:worker": "node scripts/sociality-media-export-worker.mjs",
+    "check:capabilities:v51": "node scripts/check-sociality-capabilities-v51.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

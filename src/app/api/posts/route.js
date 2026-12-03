@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { putMediaObject, safeFileName, deleteMediaObject } from "../../../lib/server/sociality-media.js";
+import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,7 +86,7 @@ async function validateFiles(files) {
 async function selectPost(client, postId, viewerId) {
   const result = await client.query(
     `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-            p.category,p.hashtags,p.mentions,p.location,
+            p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
             u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
               FROM sociality_user_identity_badges b WHERE b.user_id=u.id
@@ -113,7 +114,7 @@ export async function GET(request) {
       const viewerId = viewer?.id ? String(viewer.id) : "";
       const result = await client.query(
         `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-                p.category,p.hashtags,p.mentions,p.location,
+                p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
                 u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
                   FROM sociality_user_identity_badges b WHERE b.user_id=u.id
@@ -132,7 +133,19 @@ export async function GET(request) {
               OR (p.visibility='close_friends' AND $1<>'' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$1)))
           ORDER BY p.created_at DESC LIMIT 60`, [viewerId],
       );
-      return json({ ok: true, posts: result.rows });
+      const privacyByAuthor = await getProfilePrivacyContexts(client, viewerId, result.rows.map((row) => row.author_id));
+      const posts = result.rows.flatMap((row) => {
+        const privacy = privacyByAuthor.get(String(row.author_id));
+        if (privacy && !privacy.canView("posts")) return [];
+        if (!privacy) return [row];
+        return [{
+          ...row,
+          ...redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy),
+          account_type: privacy.canView("account_type") ? row.account_type : "personal",
+          location: privacy.canView("location") ? row.location : null,
+        }];
+      });
+      return json({ ok: true, posts });
     });
   } catch (error) {
     console.error("SOCIALITY_POSTS_GET_FAILED", { code: error?.code || "UNKNOWN" });
