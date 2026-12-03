@@ -1,0 +1,27 @@
+SOCIALITY BÊTA 1 — fichiers du correctif
+Déposer le contenu de cette archive à la racine du dépôt GitHub SOCIALITY.
+
+README-SOCIALITY-BETA-V1-FR.md
+package-lock.json
+package.json
+public/apple-touch-icon.png
+public/offline.html
+public/sociality-pwa-192.png
+public/sociality-pwa-512.png
+public/sociality-pwa-maskable-512.png
+public/sw.js
+scripts/check-algo-conversation-v46.mjs
+scripts/check-sociality-beta-v1.mjs
+scripts/check-sociality-media-v45.mjs
+src/app/api/algo/chat/route.js
+src/app/api/posts/media/[mediaId]/route.js
+src/app/api/posts/video-upload/route.js
+src/app/layout.js
+src/app/manifest.js
+src/app/page.js
+src/app/pwa-install-prompt.jsx
+src/app/sociality-algo-lab.jsx
+src/app/sociality-beta-v1.css
+src/app/video-studio-pro.jsx
+src/lib/algo/core.js
+src/lib/server/sociality-media.js

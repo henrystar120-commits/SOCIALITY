@@ -1,0 +1,158 @@
+/* SOCIALITY BETA 1 · dark note cards, video publishing and install prompt. */
+.sociality-shell .sociality-notes-panel .sociality-note-strip {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  overflow-x: auto !important;
+  padding: 2px 1px 8px !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(167,139,250,.35) transparent;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-strip > .sociality-note-card {
+  display: flex !important;
+  flex: 0 0 76px !important;
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+  min-height: 94px !important;
+  height: auto !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding: 8px 5px !important;
+  gap: 8px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(255,255,255,.085) !important;
+  border-radius: 17px !important;
+  background: #171e29 !important;
+  background-image: none !important;
+  color: #e8edf5 !important;
+  box-shadow: 0 5px 14px rgba(0,0,0,.16) !important;
+  text-align: center !important;
+  white-space: normal !important;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-strip > .sociality-note-card:hover {
+  background: #1d2633 !important;
+  border-color: rgba(167,139,250,.28) !important;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-card > span:last-child {
+  display: block !important;
+  width: 100% !important;
+  max-width: 66px !important;
+  color: #b8c3d2 !important;
+  line-height: 1.35 !important;
+  text-align: center !important;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-card > span.relative {
+  flex: 0 0 56px !important;
+  width: 56px !important;
+  max-width: 56px !important;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-card .absolute {
+  border-color: #171e29 !important;
+}
+.sociality-shell .sociality-notes-panel .sociality-note-add {
+  background: rgba(167,139,250,.10) !important;
+  border-color: rgba(167,139,250,.25) !important;
+  color: #d1c5ff !important;
+}
+.sociality-shell .sociality-note-modal,
+.sociality-shell .sociality-note-modal * {
+  color-scheme: dark;
+}
+.sociality-shell .sociality-note-modal textarea {
+  background: #171f2a !important;
+  color: #f2f5fa !important;
+  border-color: rgba(255,255,255,.12) !important;
+}
+
+.svs-server-note-ready {
+  border-color: rgba(117,190,154,.25) !important;
+  background: rgba(57,117,88,.10) !important;
+}
+.svs-publish-button {
+  width: 100%;
+  border: 1px solid rgba(154,222,185,.25) !important;
+  border-radius: 999px !important;
+  padding: 11px 14px !important;
+  background: linear-gradient(135deg,#bda8ff,#8fcdb2) !important;
+  color: #12151c !important;
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  opacity: 1 !important;
+  box-shadow: 0 7px 20px rgba(130,157,185,.12);
+}
+.svs-publish-button:disabled {
+  opacity: .42 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(.45);
+}
+.svs-publish-status {
+  margin: 9px 0 0 !important;
+  color: #c7d4e2 !important;
+  font-size: 9px !important;
+  line-height: 1.5 !important;
+}
+
+.sociality-pwa-install {
+  position: fixed;
+  z-index: 80;
+  left: max(14px, env(safe-area-inset-left, 0px));
+  bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(320px, calc(100vw - 28px));
+  padding: 9px 10px;
+  border: 1px solid rgba(191,174,255,.25);
+  border-radius: 18px;
+  background: rgba(13,17,25,.94);
+  color: #eef1f7;
+  box-shadow: 0 16px 42px rgba(0,0,0,.42);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.sociality-pwa-install-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 11px;
+  background: linear-gradient(145deg,#252138,#171d2a);
+  color: #d7caff;
+  font-size: 22px;
+  font-weight: 500;
+}
+.sociality-pwa-install-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.sociality-pwa-install-copy b { font-size: 9px; font-weight: 900; letter-spacing: .04em; }
+.sociality-pwa-install-copy small { color: #9da8b9; font-size: 8px; }
+.sociality-pwa-install > button:not(.sociality-pwa-dismiss) {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 999px;
+  background: #c7b8ff;
+  color: #171322;
+  padding: 8px 11px;
+  font-size: 9px;
+  font-weight: 900;
+}
+.sociality-pwa-install > button:disabled { opacity: .6; }
+.sociality-pwa-dismiss { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: #8e99aa; font-size: 17px; }
+.sociality-pwa-overlay { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.76); backdrop-filter: blur(12px); }
+.sociality-pwa-dialog { width: min(100%,420px); padding: 26px; border: 1px solid rgba(255,255,255,.12); border-radius: 27px; background: linear-gradient(145deg,#171d28,#0e1219); color: #f2f4f8; box-shadow: 0 28px 90px rgba(0,0,0,.55); }
+.sociality-pwa-dialog-mark { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 18px; border: 1px solid rgba(199,184,255,.2); border-radius: 18px; background: #090d14; color: #f2f3f8; font-size: 30px; }
+.sociality-pwa-eyebrow { color: #bcaaff; font-size: 9px; font-weight: 900; letter-spacing: .18em; }
+.sociality-pwa-dialog h2 { margin: 8px 0 15px; font-size: 23px; font-weight: 900; letter-spacing: -.04em; }
+.sociality-pwa-dialog ol { display: grid; gap: 10px; padding-left: 20px; color: #d8deea; font-size: 12px; line-height: 1.55; }
+.sociality-pwa-dialog-note { margin: 17px 0; color: #8f9bad; font-size: 10px; line-height: 1.6; }
+.sociality-pwa-dialog-close { width: 100%; border: 0; border-radius: 999px; padding: 12px 16px; background: #c7b8ff; color: #171322; font-size: 11px; font-weight: 900; }
+@media (max-width: 480px) {
+  .sociality-pwa-install { left: 10px; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); gap: 7px; padding: 8px; }
+  .sociality-pwa-install-copy b { font-size: 8px; }
+  .sociality-pwa-install-copy small { font-size: 7px; }
+  .sociality-pwa-install > button:not(.sociality-pwa-dismiss) { padding: 7px 9px; font-size: 8px; }
+  .sociality-pwa-dialog { padding: 21px; border-radius: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .sociality-pwa-install, .sociality-pwa-dialog { scroll-behavior: auto; transition: none !important; } }
