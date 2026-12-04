@@ -170,6 +170,44 @@ async function handleAbort(user, body) {
   return json({ ok: true, aborted: removed, alreadyPublished: linked.size === tickets.length });
 }
 
+async function cleanupUnlinkedPostMedia(tickets, ownerId) {
+  if (!Array.isArray(tickets) || !tickets.length) return { deleted: 0, preserved: 0 };
+  let linkedIds;
+  try {
+    linkedIds = await db(async (client) => {
+      const result = await client.query(
+        `SELECT id FROM sociality_post_media
+          WHERE id=ANY($1::text[]) AND post_id=$2 AND owner_id::text=$3
+            AND storage_key=ANY($4::text[])`,
+        [tickets.map((ticket) => ticket.mediaId), tickets[0].postId, String(ownerId), tickets.map((ticket) => ticket.finalKey)],
+      );
+      return new Set(result.rows.map((row) => String(row.id)));
+    });
+  } catch (error) {
+    // If PostgreSQL is unavailable, preserving the object is safer than
+    // deleting bytes that may already be referenced by a committed row.
+    console.warn("SOCIALITY_POST_MEDIA_CLEANUP_DB_UNAVAILABLE", { code: error?.code || "UNKNOWN" });
+    return { deleted: 0, preserved: tickets.length };
+  }
+
+  let deleted = 0;
+  let preserved = 0;
+  for (const ticket of tickets) {
+    if (linkedIds.has(ticket.mediaId)) {
+      preserved += 1;
+      continue;
+    }
+    try {
+      await deleteMediaObject(ticket.finalKey);
+      deleted += 1;
+    } catch (error) {
+      preserved += 1;
+      console.warn("SOCIALITY_POST_MEDIA_ORPHAN_CLEANUP_FAILED", { code: error?.code || "UNKNOWN" });
+    }
+  }
+  return { deleted, preserved };
+}
+
 async function handleComplete(request, user, body) {
   const tickets = readTickets(body.tickets, user.id);
   if (body.postId && String(body.postId) !== tickets[0].postId) {
@@ -282,7 +320,7 @@ async function handleComplete(request, user, body) {
     // Do not delete objects after COMMIT was issued: the server may have
     // committed even if the response was interrupted.
     if (!commitIssued && error?.code !== "POST_MEDIA_PARTIAL_COMMIT") {
-      await Promise.all(tickets.map((ticket) => deleteMediaObject(ticket.finalKey).catch(() => {})));
+      await cleanupUnlinkedPostMedia(tickets, user.id);
     }
     throw error;
   }

@@ -77,6 +77,7 @@ export async function PATCH(request, context) {
     checked.push({ file, bytes, ...type });
   }
   const uploadedKeys = [];
+  let commitIssued = false;
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
@@ -118,6 +119,7 @@ export async function PATCH(request, context) {
         }
         const updatedPost = await selectPost(client, id, user.id);
         if (!updatedPost) throw Object.assign(new Error("La publication modifiée n'a pas pu être relue."), { code: "POST_READBACK_FAILED" });
+        commitIssued = true;
         await client.query("COMMIT");
         uploadedKeys.length = 0;
         for (const key of oldKeys) await deleteMediaObject(key).catch(() => {});
@@ -125,7 +127,10 @@ export async function PATCH(request, context) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    // Do not remove replacement objects if PostgreSQL may have committed them.
+    if (!commitIssued) {
+      for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    }
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_UPDATE_FAILED", { code });
     return json({ ok: false, error: code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Modification de la publication non confirmée par le serveur.", code }, 503);

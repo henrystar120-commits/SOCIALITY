@@ -37,13 +37,13 @@ Le parcours couvre les nouvelles publications et le remplacement des médias d'u
 4. Faire un commit : `SOCIALITY V53 — Direct media publishing`.
 5. Attendre le déploiement Vercel.
 
-V53 n'ajoute aucune migration SQL. Il utilise le schéma de publication V52 déjà livré. Ne réexécute pas une migration V52 qui a déjà été appliquée.
+V53 n'ajoute aucune migration SQL. La route utilise les colonnes de `sociality_post_media` créées par V38 (`id`, `post_id`, `owner_id`, `media_type`, `mime_type`, `file_name`, `storage_provider`, `storage_key`, `etag`, `size_bytes`, `position`) ainsi que les colonnes d'identité créées par V41. Le ZIP source examiné ne contient pas de fichier de migration V52 : ne considère donc pas V52 comme une dépendance vérifiable de cette livraison. Pour le traitement ALGO du Studio vidéo, la migration V48 reste nécessaire.
 
 ## Configuration de stockage requise
 
 Le navigateur envoie désormais les fichiers directement vers les URL présignées Neon. Le bucket Neon Object Storage doit donc autoriser en CORS les origines exactes du site SOCIALITY et la méthode `PUT`, avec l'en-tête `Content-Type`. Le parcours vidéo du Studio utilisait déjà ce même mécanisme de transfert direct.
 
-Les variables serveur existantes du stockage Neon doivent rester configurées dans Vercel : `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, et le bucket `NEON_STORAGE_BUCKET` si le bucket n'est pas `uploads`. Ne copie jamais ces secrets dans GitHub ni dans un fichier du ZIP.
+Les variables serveur existantes du stockage Neon doivent rester configurées dans Vercel : `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` et `AWS_REGION`. Le bucket est `uploads` par défaut ; définis `NEON_STORAGE_BUCKET` uniquement si tu utilises un autre nom. `AWS_REGION` est aussi requise par les routes génériques qui utilisent le Files SDK. Ne copie jamais ces secrets dans GitHub ni dans un fichier du ZIP.
 
 ## Vérifications effectuées pour cette livraison
 

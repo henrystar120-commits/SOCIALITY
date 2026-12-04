@@ -163,6 +163,7 @@ export async function POST(request) {
   if (payload.content.length > 5000) return json({ ok: false, error: "La description ne peut pas dépasser 5 000 caractères." }, 400);
 
   const uploadedKeys = [];
+  let commitIssued = false;
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
@@ -193,13 +194,18 @@ export async function POST(request) {
         }
         const post = await selectPost(client, postId, user.id);
         if (!post) throw Object.assign(new Error("La publication n’a pas pu être relue après son enregistrement."), { code: "POST_READBACK_FAILED" });
+        commitIssued = true;
         await client.query("COMMIT");
         uploadedKeys.length = 0;
         return json({ ok: true, post }, 201);
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    // COMMIT can succeed remotely even when its acknowledgement is lost.
+    // Keep the uploaded objects in that ambiguous case to avoid broken posts.
+    if (!commitIssued) {
+      for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    }
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_CREATE_FAILED", { code });
     if (code === "MEDIA_STORAGE_NOT_CONFIGURED") return json({ ok: false, error: error.message, code }, 503);

@@ -1,43 +1,14 @@
-SOCIALITY — UNIFIED BETA V50
-Patch cumulatif V47 + V48 + V49 + V50.
+SOCIALITY V54 — GLOBAL MEDIA RELIABILITY REPAIR
 
-Fichiers à téléverser à la racine du dépôt :
-- README-SOCIALITY-UNIFIED-BETA-V50-FR.md
-- migrations/20261203_sociality_beta_center_v49.sql
-- migrations/20261203_sociality_unified_beta_v50.sql
-- migrations/20261203_sociality_video_engine_v48.sql
+Fichiers nouveaux/modifiés inclus :
 - package.json
-- public/sw.js
-- scripts/check-sociality-beta-launch-v49.mjs
-- scripts/check-sociality-reels-v47.mjs
-- scripts/check-sociality-unified-beta-v50.mjs
-- scripts/check-sociality-video-v48.mjs
-- scripts/sociality-video-worker.mjs
-- src/app/api/admin/beta/route.js
-- src/app/api/admin/video/route.js
-- src/app/api/beta/feedback/route.js
-- src/app/api/health/route.js
-- src/app/api/posts/video-upload/route.js
-- src/app/api/profile/route.js
-- src/app/api/reels/route.js
-- src/app/api/video/enhance/route.js
-- src/app/api/video/jobs/[jobId]/route.js
-- src/app/api/video/jobs/route.js
-- src/app/api/video/stream/[mediaId]/route.js
-- src/app/layout.js
-- src/app/manifest.js
+- README-SOCIALITY-MEDIA-PUBLISH-V53-FR.md
+- README-SOCIALITY-GLOBAL-REPAIR-V54-FR.md
 - src/app/page.js
-- src/app/pwa-install-prompt.jsx
-- src/app/sociality-beta-launch-v49.css
-- src/app/sociality-identity.jsx
-- src/app/sociality-redesign.css
-- src/app/sociality-reel-video.jsx
-- src/app/video-studio-pro.css
-- src/app/video-studio-pro.jsx
-- src/lib/client/sociality-api.js
-- src/lib/server/sociality-media.js
-- src/lib/server/sociality-video.js
-- src/lib/server/sociality.js
-- src/lib/sociality-identity.js
+- src/app/api/posts/media-upload/route.js
+- src/app/api/posts/video-upload/route.js
+- src/app/api/posts/route.js
+- src/app/api/posts/[id]/route.js
+- scripts/check-sociality-global-repair-v54.mjs
 
-Consulter README-SOCIALITY-UNIFIED-BETA-V50-FR.md avant d’exécuter les migrations ou de démarrer le worker.
+Aucune migration SQL. Aucun node_modules, .git, fichier .env ou secret.

@@ -2718,6 +2718,7 @@ export default function Home() {
     setPostPublishing(true);
 
     let preparedMedia = null;
+    let mediaCompleteStarted = false;
     try {
       let result;
       if (selected.length) {
@@ -2763,6 +2764,9 @@ export default function Home() {
           });
         }
 
+        // Once completion is sent, the server may commit even if the response
+        // is interrupted. Do not race that transaction with an abort request.
+        mediaCompleteStarted = true;
         result = await socialityRequest("/api/posts/media-upload", {
           method: "POST",
           body: {
@@ -2808,7 +2812,7 @@ export default function Home() {
     } catch (error) {
       // Abort removes only orphaned uploads; the server checks whether a ticket
       // has already been attached to a committed post before deleting an object.
-      if (preparedMedia?.items?.length) {
+      if (preparedMedia?.items?.length && !mediaCompleteStarted) {
         await socialityRequest("/api/posts/media-upload", {
           method: "POST",
           body: { action: "abort", tickets: preparedMedia.items.map((item) => item.ticket) },

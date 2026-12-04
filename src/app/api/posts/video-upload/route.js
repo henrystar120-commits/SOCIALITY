@@ -52,6 +52,24 @@ async function selectPost(client, postId, viewerId) {
   return result.rows[0] || null;
 }
 
+async function deleteVideoObjectIfUnlinked(ticket, ownerId) {
+  try {
+    const linked = await db(async (client) => {
+      const result = await client.query(
+        `SELECT 1 FROM sociality_post_media
+          WHERE id=$1 AND post_id=$2 AND owner_id::text=$3 AND storage_key=$4
+          LIMIT 1`,
+        [ticket.mediaId, ticket.postId, String(ownerId), ticket.finalKey],
+      );
+      return Boolean(result.rows[0]);
+    });
+    if (!linked) await deleteMediaObject(ticket.finalKey);
+  } catch (error) {
+    // A DB/network error must not turn into deletion of a possibly committed video.
+    console.warn("SOCIALITY_VIDEO_ORPHAN_CLEANUP_PRESERVED", { code: error?.code || "UNKNOWN" });
+  }
+}
+
 export async function POST(request) {
   if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
 
@@ -222,7 +240,7 @@ export async function POST(request) {
   } catch (error) {
     // A dropped response while COMMIT is in flight is ambiguous: PostgreSQL may
     // already have committed. Keep the object in that case to avoid dangling rows.
-    if (!commitAttempted) await deleteMediaObject(ticket.finalKey).catch(() => {});
+    if (!commitAttempted) await deleteVideoObjectIfUnlinked(ticket, user.id);
     const code = error?.code || "VIDEO_PUBLISH_FAILED";
     console.error("SOCIALITY_VIDEO_PUBLISH_FAILED", { code });
     return json({ ok: false, error: error?.message || "La vidéo n'a pas été publiée. Aucune réussite ne sera annoncée.", code }, error?.status || 503);
