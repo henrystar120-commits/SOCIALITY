@@ -45,9 +45,12 @@ requireText(player, 'attemptedSourcesRef', 'Bascule de source sans boucle de ret
 requireText(player, 'if (preload === "none")', 'Libération des vidéos hors écran pour limiter le réseau et la mémoire');
 requireText(media, 'getMediaObjectStream', 'Streaming sans buffering du MP4 complet');
 requireText(media, 'getMediaObjectRange', 'Support HTTP Range');
-requireText(stream, "'Accept-Ranges': 'bytes'", 'Annonce explicite des requêtes HTTP Range sur HEAD');
+requireText(media, 'createPresignedMediaDownload', 'Génération d’une URL de lecture Neon présignée');
 requireText(stream, 'createPresignedMediaDownload', 'Lecture progressive MP4 directe depuis Neon Object Storage');
 requireText(stream, 'status: 302', 'Redirection vers le stockage objet pour éviter le proxy Vercel');
+requireText(stream, 'Location: signed.url', 'Transmission sécurisée de l’URL de lecture présignée');
+requireText(stream, 'headMediaObject(objectKey)', 'Vérification de présence du MP4 avant redirection');
+requireText(stream, "'Accept-Ranges': stored.acceptRanges || 'bytes'", 'En-têtes HTTP Range');
 requireText(stream, "'Content-Type': 'video/mp4'", 'Type MIME du MP4 progressif');
 requireText(worker, "'libx264'", 'Transcodage H.264 côté worker');
 requireText(worker, "'aac'", 'Transcodage AAC côté worker');

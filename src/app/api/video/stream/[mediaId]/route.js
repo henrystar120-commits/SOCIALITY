@@ -1,5 +1,5 @@
 import { db, json } from '../../../../../lib/server/sociality.js';
-import { getMediaObject, getMediaObjectRange, getMediaObjectStream, headMediaObject } from '../../../../../lib/server/sociality-media.js';
+import { createPresignedMediaDownload, getMediaObject, getMediaObjectRange, getMediaObjectStream, headMediaObject } from '../../../../../lib/server/sociality-media.js';
 import { postgresDiagnostic } from '../../../../../lib/server/sociality-diagnostics.js';
 import { getVisibleVideo } from '../../../../../lib/server/sociality-video.js';
 
@@ -64,6 +64,31 @@ export async function GET(request, context) {
         if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) {
           return new Response(null, { status: 416, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes */*' } });
         }
+
+        // Prefer a short-lived Neon Object Storage URL for the progressive MP4.
+        // The browser follows the redirect and performs byte-range requests
+        // directly against the object store, avoiding a Vercel bandwidth proxy.
+        // The authorization check above (getVisibleVideo) always runs first.
+        const playbackObject = await headMediaObject(objectKey);
+        if (playbackObject) {
+          try {
+            const signed = await createPresignedMediaDownload({ key: objectKey, expiresIn: 900 });
+            if (signed?.url && /^https:\/\//i.test(signed.url)) {
+              return new Response(null, { status: 302, headers: {
+                Location: signed.url,
+                'Cache-Control': 'private, no-store, max-age=0',
+                'Referrer-Policy': 'no-referrer',
+                'X-Content-Type-Options': 'nosniff',
+                'Vary': 'Cookie, Authorization',
+              }});
+            }
+          } catch (signError) {
+            // Keep the existing same-origin streaming path as a resilience
+            // fallback if presigning is temporarily unavailable.
+            console.warn('SOCIALITY_VIDEO_PRESIGN_FALLBACK', { code: signError?.code || 'PRESIGN_FAILED' });
+          }
+        }
+
         const stored = range ? await getMediaObjectRange(objectKey, range) : await getMediaObjectStream(objectKey);
         if (!stored || !stored.body) {
           // A stale completed-job row must not make a still-existing original
