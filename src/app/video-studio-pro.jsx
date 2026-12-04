@@ -411,6 +411,10 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
       setError("Connecte-toi à SOCIALITY avant de publier ta vidéo.");
       return;
     }
+    if (!exportFile) {
+      setError("Exporte d'abord ton montage. Le fichier final sera ensuite envoyé à SOCIALITY.");
+      return;
+    }
     if (typeof onPublish !== "function") {
       setError("Le service de publication n'est pas raccordé à cette version de SOCIALITY.");
       return;
@@ -420,26 +424,11 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
     setError("");
     setPublishing(true);
     setPublishProgress(0);
-    setPublishStatus("Vérification du fichier exporté…");
+    setPublishStatus("Préparation de l'envoi vers Neon Object Storage…");
     try {
-      let publishFile = exportFile;
-      // Keep the object URL as a recovery source: in some browser state-restores
-      // the preview/download link survives while the in-memory File reference
-      // has been cleared. Rebuild the File before reporting it as missing.
-      if ((!publishFile || typeof publishFile.slice !== "function" || !publishFile.size) && exportUrl) {
-        const recovered = await fetch(exportUrl);
-        if (!recovered.ok) throw new Error(`Le fichier exporté n'est plus accessible (HTTP ${recovered.status}). Refais l'export avant de publier.`);
-        const blob = await recovered.blob();
-        if (!blob.size) throw new Error("Le téléchargement local de l'export est vide. Refais l'export avant de publier.");
-        const mimeType = blob.type || "video/webm";
-        const extension = mimeType.includes("mp4") ? "mp4" : "webm";
-        publishFile = new File([blob], `${(projectName || "sociality-montage").replace(/[^a-z0-9-_]+/gi, "-")}.${extension}`, { type: mimeType });
-        setExportFile(publishFile);
-      }
-      if (!publishFile || typeof publishFile.slice !== "function" || !publishFile.size) {
-        throw new Error("Le fichier vidéo exporté est introuvable. Clique d'abord sur « Exporter le montage », puis attends la fin de l'export.");
-      }
-      const result = await onPublish(publishFile, {
+      // Attendre la confirmation serveur : le Studio ne doit jamais annoncer
+      // une publication avant le retour de l'API (stockage Neon + PostgreSQL).
+      const result = await onPublish(exportFile, {
         caption,
         audience,
         category: "Créativité",
@@ -460,9 +449,7 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
         : "Vidéo publiée et confirmée dans le fil SOCIALITY.");
     } catch (publishError) {
       setError(publishError?.message || "La publication vidéo a échoué. Ton export reste disponible sur cet appareil.");
-      const publishCode = publishError?.code ? ` · ${publishError.code}` : "";
-      const publishReason = String(publishError?.message || "Échec de publication").replace(/\s+/g, " ").slice(0, 180);
-      setPublishStatus(`Échec${publishCode} · ${publishReason} · export conservé.`);
+      setPublishStatus("Publication non confirmée · ton export est conservé.");
     } finally {
       setPublishing(false);
     }

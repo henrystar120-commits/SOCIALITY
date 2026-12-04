@@ -1,0 +1,6 @@
+SOCIALITY V64 — BUILD FIX
+package.json
+src/app/video-studio-pro.jsx
+src/app/api/health/feed/route.js
+scripts/check-sociality-build-repair-v64.mjs
+README-SOCIALITY-BUILD-FIX-V64-FR.md
