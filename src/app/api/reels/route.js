@@ -42,13 +42,14 @@ export async function GET(request) {
                   'original_url','/api/posts/media/' || m.id,
                   'compatible_url',CASE WHEN latest_job.status='completed' AND latest_job.manifest_key IS NOT NULL
                     THEN '/api/video/stream/' || m.id || '?file=compatibility%2Fplayback.mp4' ELSE NULL END,
-                  'processing_status',COALESCE(latest_job.status,m.processing_status,'not_requested'),
+                  'processing_status',COALESCE(m.processing_status,'not_requested'),
                   'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
                   ORDER BY m.position,m.created_at)
                   FROM sociality_post_media m
                   LEFT JOIN LATERAL (
                     SELECT vj.status,vj.manifest_key FROM sociality_video_jobs vj
-                    WHERE vj.media_id=m.id ORDER BY vj.created_at DESC LIMIT 1
+                    WHERE vj.media_id=m.id AND vj.status='completed' AND vj.manifest_key IS NOT NULL
+                    ORDER BY vj.created_at DESC LIMIT 1
                   ) latest_job ON TRUE
                   WHERE m.post_id=p.id::text),'[]'::json) AS media_items
            FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id

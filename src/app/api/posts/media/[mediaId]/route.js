@@ -41,10 +41,11 @@ export async function GET(request, context) {
             error: `Le fichier existe dans Neon, mais sa taille ne correspond pas aux métadonnées SOCIALITY (${object.size} octets reçus, ${expectedSize} attendus).`,
           }, { status: 409 });
         }
-        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
+        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600, responseCacheControl: "private, max-age=300" });
         return new Response(null, { status: 302, headers: {
           Location: signed.url,
-          "Cache-Control": "private, no-store, max-age=0",
+          "Cache-Control": "private, max-age=300",
+          "Vary": "Cookie",
           "Referrer-Policy": "no-referrer",
           "X-Content-Type-Options": "nosniff",
         } });

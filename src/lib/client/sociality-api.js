@@ -116,7 +116,7 @@ export function mapServerPost(row, currentUserId) {
       sizeBytes: Number(media.size_bytes || media.sizeBytes || 0),
     })),
     mediaType: (Array.isArray(row.media_items) && row.media_items.length ? ((String(row.media_items[0]?.media_type || row.media_items[0]?.type || "").toLowerCase() === "video" || String(row.media_items[0]?.mime_type || row.media_items[0]?.type || "").toLowerCase().startsWith("video/")) ? "video" : "image") : "text"),
-    image: (Array.isArray(row.media_items) ? row.media_items[0]?.url : "") || "",
+    image: (Array.isArray(row.media_items) ? (row.media_items[0]?.compatible_url || row.media_items[0]?.compatibleUrl || row.media_items[0]?.url) : "") || "",
     tags: Array.isArray(row.hashtags) ? row.hashtags : Array.isArray(row.tags) ? row.tags : [],
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
     location: row.location || "",

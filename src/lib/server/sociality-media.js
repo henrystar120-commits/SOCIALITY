@@ -322,11 +322,19 @@ export async function createPresignedMediaUpload({ key, mimeType, expiresIn = 90
 }
 
 /** Create a short-lived browser GET URL; callers must authorize access first. */
-export async function createPresignedMediaDownload({ key, expiresIn = 300 } = {}) {
+export async function createPresignedMediaDownload({ key, expiresIn = 300, responseCacheControl = null } = {}) {
   validateKey(key);
   const config = requireMediaBucket();
   const lifetime = normalizePresignLifetime(expiresIn);
-  const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
+  const cacheControl = responseCacheControl == null ? "" : String(responseCacheControl).trim();
+  if (/[\r\n]/.test(cacheControl)) {
+    throw new MediaStorageError("En-tête de cache invalide pour le média.", "MEDIA_STORAGE_INVALID_CACHE_CONTROL", 400);
+  }
+  const command = new GetObjectCommand({
+    Bucket: config.bucket,
+    Key: key,
+    ...(cacheControl ? { ResponseCacheControl: cacheControl } : {}),
+  });
   const url = await getSignedUrl(getS3Client(config), command, { expiresIn: lifetime });
   return { url, method: "GET", expiresIn: lifetime };
 }

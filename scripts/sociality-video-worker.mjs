@@ -9,7 +9,7 @@ import pg from 'pg';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 const { Pool } = pg;
-const VERSION = 'SOCIALITY_VIDEO_WORKER_V49';
+const VERSION = 'SOCIALITY_VIDEO_WORKER_V58';
 const workerId = process.env.SOCIALITY_VIDEO_WORKER_ID || `video-${randomUUID()}`;
 const pollMs = Math.max(1000, Math.min(30000, Number(process.env.SOCIALITY_VIDEO_POLL_MS) || 4000));
 const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
@@ -53,20 +53,26 @@ function contentType(path) {
   return 'application/octet-stream';
 }
 async function transcodeCompatibleMp4(input, outputPath, metadata, mode, job) {
-  const preset = mode === 'premium' ? 'medium' : 'veryfast';
-  const vf = "scale=w='min(3840,iw)':h='min(3840,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
+  const premium = mode === 'premium';
+  const maxDimension = premium ? 1920 : 1280;
+  const preset = premium ? 'faster' : 'veryfast';
+  const crf = premium ? '23' : '25';
+  const maxRate = premium ? '5000k' : '2500k';
+  const audioRate = premium ? '128k' : '96k';
+  // Cap the longest edge, regardless of portrait or landscape orientation.
+  const vf = `scale=w='if(gte(iw,ih),min(${maxDimension},iw),-2)':h='if(gte(iw,ih),-2,min(${maxDimension},ih))':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,format=yuv420p`;
   await updateJob(job, { stage: 'encoding_pc_compatibility', progress: 68, sourceMetadata: metadata });
   await run(ffmpegPath, [
     '-hide_banner','-loglevel','error','-y','-i',input,
     '-map','0:v:0','-map','0:a:0?', '-vf',vf,
-    '-c:v','libx264','-preset',preset,'-crf',mode === 'premium' ? '20' : '23',
-    '-profile:v','high','-level','5.1','-pix_fmt','yuv420p','-tag:v','avc1',
-    '-c:a','aac','-b:a','160k','-ac','2','-movflags','+faststart',
+    '-c:v','libx264','-preset',preset,'-crf',crf,'-maxrate',maxRate,'-bufsize',premium ? '10M' : '5M',
+    '-profile:v','high','-level',premium ? '4.1' : '3.1','-pix_fmt','yuv420p','-tag:v','avc1',
+    '-c:a','aac','-b:a',audioRate,'-ac','2','-movflags','+faststart',
     '-max_muxing_queue_size','2048','-progress','pipe:1','-nostats',outputPath,
   ], { maxOutput: 64 * 1024 });
   const info = await stat(outputPath);
   if (!info.size) throw new Error('Le fichier MP4 compatible est vide.');
-  return { sizeBytes: info.size, codec: 'h264/aac', container: 'mp4', maxDimension: 3840 };
+  return { sizeBytes: info.size, codec: 'h264/aac', container: 'mp4', maxDimension };
 }
 function run(command, args, { maxOutput = 2 * 1024 * 1024, onProgressLine } = {}) {
   return new Promise((resolveRun, rejectRun) => {
@@ -111,24 +117,28 @@ function frameRateValue(value) {
 }
 function makeRenditions(metadata, mode, maxOutputHeight) {
   const sourceShortEdge = Math.min(metadata.width, metadata.height);
-  const targets = [480, 720, 1080, 1440, 2160].filter((value) => value <= maxOutputHeight && value <= sourceShortEdge);
-  if (!targets.length) targets.push(Math.min(maxOutputHeight, sourceShortEdge));
-  // Full-HD sources may receive a clearly-labelled 2160p Lanczos resample in Pro.
-  // This is not neural reconstruction and does not recreate lost native detail.
-  if (mode === 'premium' && sourceShortEdge >= 1080 && maxOutputHeight >= 2160 && !targets.includes(2160)) targets.push(2160);
+  // Standard playback is deliberately capped at 720p for lower-end phones and PCs.
+  // Premium retains 1080p/1440p options without generating wasteful 4K upscales.
+  const premium = mode === 'premium';
+  const cap = premium ? Math.min(1440, maxOutputHeight) : Math.min(720, maxOutputHeight);
+  const candidates = premium ? [480, 720, 1080, 1440] : [360, 480, 720];
+  const targets = candidates.filter((value) => value <= cap && value <= sourceShortEdge);
+  if (!targets.length) targets.push(Math.max(1, Math.min(cap, sourceShortEdge)));
   return [...new Set(targets)].sort((a, b) => a - b).map((edge) => ({
     edge,
-    label: edge === 2160 && edge > sourceShortEdge ? '2160p-estime' : `${edge}p`,
-    bitrate: edge <= 480 ? 800000 : edge <= 720 ? 1600000 : edge <= 1080 ? 3200000 : edge <= 1440 ? 5500000 : 9500000,
-    upscaled: edge > sourceShortEdge,
+    label: `${edge}p`,
+    bitrate: edge <= 360 ? 420000 : edge <= 480 ? 700000 : edge <= 720 ? 1400000 : edge <= 1080 ? 2600000 : 4200000,
+    upscaled: false,
   }));
 }
 function enhancementFilter(mode, edge) {
+  // Standard mode avoids expensive denoise/sharpen filters: it is a playback
+  // compatibility encode, not a quality-restoration pass. Premium keeps them.
   const clean = mode === 'premium'
     ? 'hqdn3d=2.0:1.6:6:6,unsharp=7:7:0.55:5:5:0.0,eq=contrast=1.025:saturation=1.025'
-    : 'hqdn3d=1.1:1.1:4:4,unsharp=5:5:0.30:3:3:0.0,eq=contrast=1.01:saturation=1.015';
-  const scale = `scale=w='if(gte(iw,ih),-2,${edge})':h='if(gte(iw,ih),${edge},-2)':force_divisible_by=2:flags=lanczos`;
-  return `${clean},${scale},format=yuv420p`;
+    : '';
+  const scale = `scale=w='if(gte(iw,ih),-2,${edge})':h='if(gte(iw,ih),${edge},-2)':force_divisible_by=2:flags=${mode === 'premium' ? 'lanczos' : 'fast_bilinear'}`;
+  return `${clean ? `${clean},` : ''}${scale},format=yuv420p`;
 }
 async function getSettings(client) {
   const result = await client.query("SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1");
@@ -144,7 +154,7 @@ async function getSettings(client) {
 async function workerHeartbeat(status, currentJobId = null, details = {}) {
   await pool.query(
     `INSERT INTO public.sociality_video_workers(worker_id,status,current_job_id,version,last_seen_at,details)
-     VALUES($1,$2,$3,'v48',NOW(),$4::jsonb)
+     VALUES($1,$2,$3,'v58',NOW(),$4::jsonb)
      ON CONFLICT(worker_id) DO UPDATE SET status=EXCLUDED.status,current_job_id=EXCLUDED.current_job_id,
        last_seen_at=NOW(),details=EXCLUDED.details`,
     [workerId, status, currentJobId, JSON.stringify(details)],

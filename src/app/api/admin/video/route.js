@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { db, json, currentUser } from '../../../../lib/server/sociality.js';
 import { normalizeSocialityRole, writeAdminAudit } from '../../../../lib/server/sociality-video.js';
 
@@ -123,14 +124,83 @@ export async function POST(request) {
       }
 
       if (!WRITE_ROLES.has(role)) return json({ ok: false, error: 'Les actions de traitement sont réservées aux administrateurs.' }, 403);
+
+      if (action === 'enqueue_pending') {
+        return await inTransaction(client, async () => {
+          const candidates = await client.query(
+            `SELECT m.id,m.post_id::text AS post_id,m.owner_id::text AS owner_id
+               FROM public.sociality_post_media m
+               JOIN public.sociality_posts p ON p.id::text=m.post_id::text
+              WHERE p.status='published' AND m.media_type IN ('video','reel') AND m.storage_key IS NOT NULL
+                AND COALESCE(m.processing_status,'not_requested') IN ('not_requested','failed','cancelled','ready','queued','processing')
+                AND NOT EXISTS (SELECT 1 FROM public.sociality_video_jobs a WHERE a.media_id=m.id AND a.status IN ('queued','processing'))
+                AND NOT EXISTS (SELECT 1 FROM public.sociality_video_jobs c WHERE c.media_id=m.id AND c.status='completed')
+              ORDER BY m.created_at ASC LIMIT 10 FOR UPDATE OF m SKIP LOCKED`,
+          );
+          const settingsResult = await client.query("SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1");
+          const configuredAttempts = Number(settingsResult.rows[0]?.settings?.maxAttempts);
+          const maxAttempts = Number.isInteger(configuredAttempts) ? Math.max(1, Math.min(10, configuredAttempts)) : 3;
+          const queuedIds = [];
+          for (const media of candidates.rows) {
+            const newJobId = randomUUID();
+            await client.query(
+              `INSERT INTO public.sociality_video_jobs(id,media_id,post_id,owner_id,requested_by,mode,status,stage,max_attempts)
+               VALUES($1,$2,$3,$4,$5,'standard','queued','queued',$6)`,
+              [newJobId, media.id, media.post_id, media.owner_id, String(actor.id), maxAttempts],
+            );
+            await client.query("UPDATE public.sociality_post_media SET processing_status='queued',active_video_job_id=$2 WHERE id=$1", [media.id, newJobId]);
+            queuedIds.push(newJobId);
+          }
+          await writeAdminAudit(client, actor, 'video_pending_batch_queued', 'video_engine', 'pending',
+            { selected: candidates.rows.length }, { queued: queuedIds.length, jobIds: queuedIds, profile: 'standard-720p' });
+          return json({ ok: true, queued: queuedIds.length, jobIds: queuedIds }, 202);
+        });
+      }
+
       if (!jobId || jobId.length > 160) return json({ ok: false, error: 'Identifiant de traitement invalide.' }, 400);
 
       return await inTransaction(client, async () => {
         const found = await client.query(
-          'SELECT id,media_id,status,mode,progress,stage,attempt_count FROM public.sociality_video_jobs WHERE id=$1 FOR UPDATE', [jobId],
+          'SELECT id,media_id,post_id,owner_id::text AS owner_id,status,mode,progress,stage,attempt_count FROM public.sociality_video_jobs WHERE id=$1 FOR UPDATE', [jobId],
         );
         const job = found.rows[0];
         if (!job) return json({ ok: false, error: 'Traitement introuvable.' }, 404);
+
+        if (action === 'reprocess') {
+          if (job.status !== 'completed') return json({ ok: false, error: 'Seules les vidéos déjà optimisées peuvent être ré-encodées.' }, 409);
+          const media = await client.query(
+            `SELECT id,storage_key,media_type FROM public.sociality_post_media WHERE id=$1 FOR UPDATE`,
+            [job.media_id],
+          );
+          const source = media.rows[0];
+          if (!source || source.media_type !== 'video' || !source.storage_key) {
+            return json({ ok: false, error: 'Le fichier original de cette vidéo est introuvable.' }, 409);
+          }
+          const active = await client.query(
+            `SELECT id FROM public.sociality_video_jobs WHERE media_id=$1 AND status IN ('queued','processing') LIMIT 1`,
+            [job.media_id],
+          );
+          if (active.rows[0]) return json({ ok: false, error: 'Un traitement est déjà actif pour cette vidéo.' }, 409);
+          const settingsResult = await client.query(
+            `SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1`,
+          );
+          const maxAttempts = safeInt(settingsResult.rows[0]?.settings?.maxAttempts, 1, 10) || 3;
+          const newJobId = randomUUID();
+          const queued = await client.query(
+            `INSERT INTO public.sociality_video_jobs(id,media_id,post_id,owner_id,requested_by,mode,status,stage,max_attempts)
+             VALUES($1,$2,$3,$4,$5,'standard','queued','queued',$6)
+             RETURNING id,status,mode,progress,stage`,
+            [newJobId, job.media_id, job.post_id, job.owner_id, String(actor.id), maxAttempts],
+          );
+          await client.query(
+            `UPDATE public.sociality_post_media SET processing_status='queued',active_video_job_id=$2 WHERE id=$1`,
+            [job.media_id, newJobId],
+          );
+          await writeAdminAudit(client, actor, 'video_job_reprocessed_lightweight', 'video_job', newJobId,
+            { previousJobId: job.id, previousMode: job.mode, previousStatus: job.status },
+            { status: 'queued', mode: 'standard', profile: '720p-lightweight' });
+          return json({ ok: true, job: queued.rows[0] }, 202);
+        }
 
         if (action === 'retry') {
           if (!['failed','cancelled'].includes(job.status)) return json({ ok: false, error: 'Seuls les traitements échoués ou annulés peuvent être relancés.' }, 409);

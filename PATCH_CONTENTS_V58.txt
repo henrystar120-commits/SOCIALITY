@@ -1,0 +1,18 @@
+SOCIALITY MEDIA PERFORMANCE V58 — fichiers à fusionner dans le dépôt
+
+src/app/page.js
+src/app/api/posts/route.js
+src/app/api/posts/media-upload/route.js
+src/app/api/posts/media/[mediaId]/route.js
+src/app/api/reels/route.js
+src/app/api/admin/video/route.js
+src/app/api/video/stream/[mediaId]/route.js
+src/lib/client/sociality-api.js
+src/lib/server/sociality-media.js
+src/lib/server/sociality-video.js
+scripts/sociality-video-worker.mjs
+scripts/check-sociality-media-performance-v58.mjs
+package.json
+README-SOCIALITY-MEDIA-PERFORMANCE-V58-FR.md
+
+Aucune migration SQL V58.

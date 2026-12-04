@@ -7,13 +7,13 @@ export const dynamic = 'force-dynamic';
 
 const SAFE_RELATIVE_PATH = /^[a-zA-Z0-9._/-]{1,240}$/;
 
-function streamResponse(bytes, contentType) {
+function streamResponse(bytes, contentType, cacheControl = 'private, max-age=3600, immutable') {
   return new Response(bytes, {
     status: 200,
     headers: {
       'Content-Type': contentType,
       'Content-Length': String(bytes.byteLength),
-      'Cache-Control': 'private, max-age=60',
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'same-site',
     },
@@ -60,7 +60,7 @@ export async function GET(request, context) {
         const headers = new Headers({
           'Content-Type': 'video/mp4',
           'Accept-Ranges': stored.acceptRanges || 'bytes',
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': 'private, max-age=86400, immutable',
           'X-Content-Type-Options': 'nosniff',
           'Cross-Origin-Resource-Policy': 'same-site',
           'Content-Disposition': 'inline; filename="sociality-video.mp4"',
@@ -85,14 +85,22 @@ export async function GET(request, context) {
       // HLS clients request each segment cross-origin. Proxy the relatively
       // small, fixed-duration segments through this same-origin route so the
       // stream does not depend on bucket CORS rules or expose signed URLs.
-      const stored = await getMediaObject(objectKey);
-      if (!stored) return json({ ok: false, error: 'Segment vidéo introuvable.' }, 404);
-      if (stored.bytes.byteLength > 20 * 1024 * 1024) {
+      const stored = await getMediaObjectStream(objectKey);
+      if (!stored || !stored.body) return json({ ok: false, error: 'Segment vidéo introuvable.' }, 404);
+      if (stored.contentLength != null && stored.contentLength > 20 * 1024 * 1024) {
         return json({ ok: false, error: 'Segment vidéo anormalement volumineux.' }, 413);
       }
       const segmentType = file.endsWith('.ts') ? 'video/mp2t'
         : file.endsWith('.m4s') ? 'video/iso.segment' : 'video/mp4';
-      return streamResponse(stored.bytes, segmentType);
+      const headers = new Headers({
+        'Content-Type': segmentType,
+        'Cache-Control': 'private, max-age=86400, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'same-site',
+      });
+      if (stored.contentLength != null) headers.set('Content-Length', String(stored.contentLength));
+      if (stored.etag) headers.set('ETag', `"${stored.etag}"`);
+      return new Response(stored.body, { status: stored.status || 200, headers });
     });
   } catch (error) {
     console.error('SOCIALITY_VIDEO_STREAM_FAILED', { code: error?.code || 'UNKNOWN' });
