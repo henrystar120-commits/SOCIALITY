@@ -152,7 +152,7 @@ export async function POST(request) {
             queuedIds.push(newJobId);
           }
           await writeAdminAudit(client, actor, 'video_pending_batch_queued', 'video_engine', 'pending',
-            { selected: candidates.rows.length }, { queued: queuedIds.length, jobIds: queuedIds, profile: 'standard-720p' });
+            { selected: candidates.rows.length }, { queued: queuedIds.length, jobIds: queuedIds, profile: 'standard-adaptive-1080p' });
           return json({ ok: true, queued: queuedIds.length, jobIds: queuedIds }, 202);
         });
       }
@@ -198,7 +198,7 @@ export async function POST(request) {
           );
           await writeAdminAudit(client, actor, 'video_job_reprocessed_lightweight', 'video_job', newJobId,
             { previousJobId: job.id, previousMode: job.mode, previousStatus: job.status },
-            { status: 'queued', mode: 'standard', profile: '720p-lightweight' });
+            { status: 'queued', mode: 'standard', profile: 'adaptive-1080p-hd' });
           return json({ ok: true, job: queued.rows[0] }, 202);
         }
 

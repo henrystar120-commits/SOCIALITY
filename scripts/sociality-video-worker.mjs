@@ -6,10 +6,10 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import pg from 'pg';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 const { Pool } = pg;
-const VERSION = 'SOCIALITY_VIDEO_WORKER_V58';
+const VERSION = 'SOCIALITY_VIDEO_WORKER_V59';
 const workerId = process.env.SOCIALITY_VIDEO_WORKER_ID || `video-${randomUUID()}`;
 const pollMs = Math.max(1000, Math.min(30000, Number(process.env.SOCIALITY_VIDEO_POLL_MS) || 4000));
 const ffmpegPath = process.env.FFMPEG_PATH || 'ffmpeg';
@@ -54,11 +54,11 @@ function contentType(path) {
 }
 async function transcodeCompatibleMp4(input, outputPath, metadata, mode, job) {
   const premium = mode === 'premium';
-  const maxDimension = premium ? 1920 : 1280;
+  const maxDimension = 1920;
   const preset = premium ? 'faster' : 'veryfast';
-  const crf = premium ? '23' : '25';
-  const maxRate = premium ? '5000k' : '2500k';
-  const audioRate = premium ? '128k' : '96k';
+  const crf = premium ? '21' : '22';
+  const maxRate = premium ? '8000k' : '6000k';
+  const audioRate = '128k';
   // Cap the longest edge, regardless of portrait or landscape orientation.
   const vf = `scale=w='if(gte(iw,ih),min(${maxDimension},iw),-2)':h='if(gte(iw,ih),-2,min(${maxDimension},ih))':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,format=yuv420p`;
   await updateJob(job, { stage: 'encoding_pc_compatibility', progress: 68, sourceMetadata: metadata });
@@ -66,7 +66,7 @@ async function transcodeCompatibleMp4(input, outputPath, metadata, mode, job) {
     '-hide_banner','-loglevel','error','-y','-i',input,
     '-map','0:v:0','-map','0:a:0?', '-vf',vf,
     '-c:v','libx264','-preset',preset,'-crf',crf,'-maxrate',maxRate,'-bufsize',premium ? '10M' : '5M',
-    '-profile:v','high','-level',premium ? '4.1' : '3.1','-pix_fmt','yuv420p','-tag:v','avc1',
+    '-profile:v','high','-level','4.2','-pix_fmt','yuv420p','-tag:v','avc1',
     '-c:a','aac','-b:a',audioRate,'-ac','2','-movflags','+faststart',
     '-max_muxing_queue_size','2048','-progress','pipe:1','-nostats',outputPath,
   ], { maxOutput: 64 * 1024 });
@@ -117,17 +117,17 @@ function frameRateValue(value) {
 }
 function makeRenditions(metadata, mode, maxOutputHeight) {
   const sourceShortEdge = Math.min(metadata.width, metadata.height);
-  // Standard playback is deliberately capped at 720p for lower-end phones and PCs.
-  // Premium retains 1080p/1440p options without generating wasteful 4K upscales.
+  // Standard accounts receive a real 1080p Full HD rendition when the source
+  // contains enough pixels. Premium may retain up to 1440p. Never upscale.
   const premium = mode === 'premium';
-  const cap = premium ? Math.min(1440, maxOutputHeight) : Math.min(720, maxOutputHeight);
-  const candidates = premium ? [480, 720, 1080, 1440] : [360, 480, 720];
+  const cap = premium ? Math.min(1440, maxOutputHeight) : Math.min(1080, maxOutputHeight);
+  const candidates = premium ? [360, 480, 720, 1080, 1440] : [360, 480, 720, 1080];
   const targets = candidates.filter((value) => value <= cap && value <= sourceShortEdge);
   if (!targets.length) targets.push(Math.max(1, Math.min(cap, sourceShortEdge)));
   return [...new Set(targets)].sort((a, b) => a - b).map((edge) => ({
     edge,
     label: `${edge}p`,
-    bitrate: edge <= 360 ? 420000 : edge <= 480 ? 700000 : edge <= 720 ? 1400000 : edge <= 1080 ? 2600000 : 4200000,
+    bitrate: edge <= 360 ? 500000 : edge <= 480 ? 950000 : edge <= 720 ? 2400000 : edge <= 1080 ? 5000000 : 7500000,
     upscaled: false,
   }));
 }
@@ -154,7 +154,7 @@ async function getSettings(client) {
 async function workerHeartbeat(status, currentJobId = null, details = {}) {
   await pool.query(
     `INSERT INTO public.sociality_video_workers(worker_id,status,current_job_id,version,last_seen_at,details)
-     VALUES($1,$2,$3,'v58',NOW(),$4::jsonb)
+     VALUES($1,$2,$3,'v59',NOW(),$4::jsonb)
      ON CONFLICT(worker_id) DO UPDATE SET status=EXCLUDED.status,current_job_id=EXCLUDED.current_job_id,
        last_seen_at=NOW(),details=EXCLUDED.details`,
     [workerId, status, currentJobId, JSON.stringify(details)],
@@ -228,7 +228,25 @@ async function updateJob(job, fields = {}) {
 }
 async function isCancellationRequested(jobId) {
   const result = await pool.query("SELECT cancel_requested FROM public.sociality_video_jobs WHERE id=$1", [jobId]);
-  return Boolean(result.rows[0]?.cancel_requested);
+  // A missing job means its publication/media was deleted while this worker was running.
+  return !result.rows[0] || Boolean(result.rows[0].cancel_requested);
+}
+async function deleteProcessedPrefix(prefix) {
+  const value = String(prefix || '');
+  const parts = value.split('/').filter(Boolean);
+  if (!value.endsWith('/') || parts.length !== 5 || parts[0] !== 'processed' || parts.slice(1).some((part) => !/^[a-zA-Z0-9_-]{1,160}$/.test(part))) {
+    throw new Error('Préfixe de sortie vidéo invalide.');
+  }
+  let continuationToken;
+  do {
+    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: value, MaxKeys: 1000, ...(continuationToken ? { ContinuationToken: continuationToken } : {}) }));
+    const keys = (page.Contents || []).map((item) => String(item.Key || '')).filter((key) => key.startsWith(value));
+    for (let offset = 0; offset < keys.length; offset += 10) {
+      await Promise.all(keys.slice(offset, offset + 10).map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key }))));
+    }
+    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+    if (page.IsTruncated && !continuationToken) throw new Error('Curseur de pagination du stockage absent.');
+  } while (continuationToken);
 }
 async function markCancelled(job) {
   await pool.query(
@@ -331,6 +349,7 @@ async function processJob(job) {
   const workDir = await mkdtemp(join(tmpdir(), 'sociality-video-'));
   const input = join(workDir, 'source.bin');
   const outputDir = join(workDir, 'hls');
+  let outputPrefix = '';
   try {
     await mkdir(outputDir, { recursive: true });
     await updateJob(job, { stage: 'downloading', progress: 3 });
@@ -368,6 +387,7 @@ async function processJob(job) {
     if (await isCancellationRequested(job.id)) return await markCancelled(job);
 
     const prefix = `processed/${job.owner_id}/${job.post_id}/${job.media_id}/${job.id}`;
+    outputPrefix = `${prefix}/`;
     const compatibilityDir = join(outputDir, 'compatibility');
     await mkdir(compatibilityDir, { recursive: true });
     const playbackPath = join(compatibilityDir, 'playback.mp4');
@@ -377,6 +397,12 @@ async function processJob(job) {
     await writeFile(join(outputDir, 'master.m3u8'), manifest, 'utf8');
     await updateJob(job, { stage: 'uploading_video_variants', progress: 74, sourceMetadata: metadata });
     const upload = await uploadDirectory(outputDir, prefix);
+    // If the post was deleted during upload, do not leave orphaned derivatives behind.
+    if (await isCancellationRequested(job.id)) {
+      await deleteProcessedPrefix(outputPrefix);
+      await markCancelled(job);
+      return;
+    }
     const manifestKey = `${prefix}/master.m3u8`;
     const commitClient = await pool.connect();
     try {
@@ -419,6 +445,11 @@ async function processJob(job) {
     } finally { commitClient.release(); }
     console.log(JSON.stringify({ event: 'video_job_completed', jobId: job.id, mediaId: job.media_id, variants: variants.length, playback: compatibility, outputBytes: upload.totalBytes }));
   } catch (error) {
+    if (outputPrefix) {
+      await deleteProcessedPrefix(outputPrefix).catch((cleanupError) => {
+        console.error(JSON.stringify({ event: 'video_output_cleanup_failed', jobId: job.id, code: cleanupError?.code || 'UNKNOWN' }));
+      });
+    }
     const code = String(error?.code || 'VIDEO_WORKER_FAILED').slice(0, 80);
     const message = String(error?.message || 'Échec du traitement vidéo').slice(0, 1200);
     const state = await pool.query('SELECT attempt_count,max_attempts,cancel_requested FROM public.sociality_video_jobs WHERE id=$1', [job.id]);
@@ -451,7 +482,7 @@ async function main() {
   // Verify the binaries before the worker begins claiming jobs.
   await run(ffmpegPath, ['-version'], { maxOutput: 4000 });
   await run(ffprobePath, ['-version'], { maxOutput: 4000 });
-  await workerHeartbeat('idle', null, { version: 'v48' });
+  await workerHeartbeat('idle', null, { version: 'v59', engine: VERSION });
   while (!stopping) {
     try {
       const job = await claimJob();

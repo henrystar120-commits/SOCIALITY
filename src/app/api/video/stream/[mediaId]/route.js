@@ -1,5 +1,5 @@
 import { db, json } from '../../../../../lib/server/sociality.js';
-import { getMediaObject, getMediaObjectRange, getMediaObjectStream, headMediaObject } from '../../../../../lib/server/sociality-media.js';
+import { createPresignedMediaDownload, getMediaObject, getMediaObjectStream, headMediaObject } from '../../../../../lib/server/sociality-media.js';
 import { getVisibleVideo } from '../../../../../lib/server/sociality-video.js';
 
 export const runtime = 'nodejs';
@@ -51,24 +51,21 @@ export async function GET(request, context) {
       if (!objectKey.startsWith(`${prefix}/`)) return json({ ok: false, error: 'Chemin vidéo hors périmètre.' }, 400);
 
       if (file === 'compatibility/playback.mp4') {
-        const range = request.headers.get('range');
-        if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) {
-          return new Response(null, { status: 416, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes */*' } });
-        }
-        const stored = range ? await getMediaObjectRange(objectKey, range) : await getMediaObjectStream(objectKey);
-        if (!stored || !stored.body) return json({ ok: false, error: 'Vidéo MP4 compatible introuvable.' }, 404);
-        const headers = new Headers({
-          'Content-Type': 'video/mp4',
-          'Accept-Ranges': stored.acceptRanges || 'bytes',
-          'Cache-Control': 'private, max-age=86400, immutable',
-          'X-Content-Type-Options': 'nosniff',
-          'Cross-Origin-Resource-Policy': 'same-site',
-          'Content-Disposition': 'inline; filename="sociality-video.mp4"',
+        // The browser should fetch video bytes directly from Neon Object Storage.
+        // This keeps Range/seek requests out of the Vercel function bandwidth path.
+        // Authorization is checked above for every fresh signed-URL request.
+        const signed = await createPresignedMediaDownload({
+          key: objectKey,
+          expiresIn: 3600,
+          responseCacheControl: 'private, max-age=86400, immutable',
         });
-        if (stored.contentRange) headers.set('Content-Range', stored.contentRange);
-        if (stored.contentLength != null) headers.set('Content-Length', String(stored.contentLength));
-        if (stored.etag) headers.set('ETag', `"${stored.etag}"`);
-        return new Response(stored.body, { status: stored.status || (range ? 206 : 200), headers });
+        return new Response(null, { status: 302, headers: {
+          Location: signed.url,
+          'Cache-Control': 'private, max-age=300',
+          Vary: 'Cookie',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+        } });
       }
 
       if (file.endsWith('.m3u8')) {

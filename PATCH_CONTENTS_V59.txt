@@ -1,0 +1,18 @@
+SOCIALITY V59 — fichiers à téléverser dans GitHub
+
+- src/app/api/posts/[id]/route.js
+- src/app/page.js
+- src/app/api/video/stream/[mediaId]/route.js
+- src/app/api/posts/media-upload/route.js
+- src/app/api/admin/video/route.js
+- src/lib/server/sociality-media.js
+- scripts/sociality-video-worker.mjs
+- scripts/check-sociality-beta-launch-v49.mjs
+- scripts/check-sociality-media-performance-v58.mjs
+- scripts/check-sociality-media-delete-hd-v59.mjs
+- package.json
+- README-SOCIALITY-MEDIA-PERFORMANCE-V58-FR.md (document historique remplacé)
+- README-SOCIALITY-MEDIA-DELETE-HD-V59-FR.md
+- SHA256SUMS.txt (contrôle d'intégrité)
+
+Aucune migration SQL V59. Aucune purge globale de médias.

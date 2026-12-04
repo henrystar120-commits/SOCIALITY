@@ -320,7 +320,7 @@ async function handleComplete(request, user, body) {
              VALUES ($1,$2,$3,$4,$5,$6,'r2',$7,$8,$9,$10)`,
             [ticket.mediaId, ticket.postId, String(user.id), ticket.mediaType, ticket.mimeType, ticket.fileName, ticket.finalKey, null, ticket.sizeBytes, tickets.indexOf(ticket)],
           );
-          // Queue a standard 720p-compatible derivative immediately. The original object remains untouched.
+          // Queue an adaptive HD derivative (up to 1080p when the source allows it). The original object remains untouched.
           if (ticket.mediaType === "video") {
             const jobId = randomUUID();
             const settings = await client.query("SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1");
