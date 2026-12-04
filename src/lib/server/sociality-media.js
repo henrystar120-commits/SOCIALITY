@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -639,6 +639,81 @@ export async function getMediaObjectRange(key, range) {
 export async function deleteMediaObject(key) {
   if (!key) return;
   await requestNeon("DELETE", key);
+}
+
+/**
+ * Delete only the derivative objects for one video-processing job.
+ *
+ * Object key layout: processed/{ownerId}/{postId}/{mediaId}/{jobId}/...
+ * The exact five-segment prefix is required so callers cannot accidentally
+ * pass a user's folder, a whole bucket, or the original-media namespace.
+ * Original uploads are deliberately never touched by this helper.
+ */
+export async function deleteProcessedVideoObjects(prefix) {
+  const value = String(prefix || "");
+  const segments = value.split("/").filter(Boolean);
+  if (
+    !value.endsWith("/") ||
+    value.startsWith("/") ||
+    value.includes("\\") ||
+    segments.length !== 5 ||
+    segments[0] !== "processed" ||
+    segments.slice(1).some((part) => !/^[a-zA-Z0-9_-]{1,160}$/.test(part))
+  ) {
+    throw new MediaStorageError(
+      "Préfixe de traitement vidéo invalide : seul le dossier d'un traitement précis peut être nettoyé.",
+      "MEDIA_STORAGE_INVALID_PREFIX",
+      400,
+    );
+  }
+
+  const config = requireMediaBucket();
+  const client = getS3Client(config);
+  let continuationToken;
+  let deleted = 0;
+
+  try {
+    do {
+      const page = await client.send(new ListObjectsV2Command({
+        Bucket: config.bucket,
+        Prefix: value,
+        MaxKeys: 1000,
+        ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+      }));
+
+      const keys = (page.Contents || [])
+        .map((item) => String(item.Key || ""))
+        .filter((key) => key.startsWith(value) && key.length > value.length);
+
+      for (let offset = 0; offset < keys.length; offset += 10) {
+        const batch = keys.slice(offset, offset + 10);
+        const results = await Promise.allSettled(batch.map((Key) => client.send(
+          new DeleteObjectCommand({ Bucket: config.bucket, Key }),
+        )));
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed) throw failed.reason;
+        deleted += batch.length;
+      }
+
+      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+      if (page.IsTruncated && !continuationToken) {
+        throw new MediaStorageError(
+          "Pagination du stockage interrompue pendant le nettoyage vidéo.",
+          "MEDIA_STORAGE_LIST_CURSOR_MISSING",
+          502,
+        );
+      }
+    } while (continuationToken);
+  } catch (error) {
+    if (error instanceof MediaStorageError) throw error;
+    throw new MediaStorageError(
+      "Impossible de supprimer les variantes vidéo dans Neon Object Storage.",
+      error?.name || error?.code || "MEDIA_STORAGE_DERIVATIVE_DELETE_FAILED",
+      502,
+    );
+  }
+
+  return { deleted, prefix: value };
 }
 
 export async function readMediaRow(row, legacyColumn = "media_data") {

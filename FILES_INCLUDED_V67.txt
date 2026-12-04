@@ -1,0 +1,9 @@
+SOCIALITY V67 — cumul V66 + correction de l'export de nettoyage vidéo.
+Fichiers nouveaux ou modifiés dans cette livraison :
+- package.json
+- src/lib/server/sociality-media.js
+- src/app/api/admin/posts/purge/route.js
+- scripts/check-sociality-media-cleanup-v67.mjs
+- README-SOCIALITY-BUILD-HOTFIX-V67-FR.md
+- FILES_INCLUDED_V67.txt
+Les fichiers V66 cumulés sont également inclus dans cette archive.
