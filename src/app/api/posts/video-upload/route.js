@@ -5,9 +5,7 @@ import {
   createMediaUploadTicket,
   createPresignedMediaUpload,
   deleteMediaObject,
-  getMediaObjectPrefix,
-  headMediaObject,
-  mediaSignatureMatches,
+  waitForUploadedMediaObject,
   safeFileName,
   verifyMediaUploadTicket,
 } from "../../../../lib/server/sociality-media.js";
@@ -139,13 +137,14 @@ export async function POST(request) {
   let commitAttempted = false;
 
   try {
-    const uploadedHead = await headMediaObject(ticket.finalKey);
-    if (!uploadedHead || uploadedHead.size !== Number(ticket.sizeBytes) || uploadedHead.size > MAX_VIDEO_BYTES) {
-      throw Object.assign(new Error("Le fichier reçu dans Neon est incomplet ou sa taille ne correspond pas au fichier exporté."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH" });
-    }
-    const signature = await getMediaObjectPrefix(ticket.finalKey, 16);
-    if (!signature || !mediaSignatureMatches(signature, ticket.mimeType)) {
-      throw Object.assign(new Error("Le contenu du fichier ne correspond pas à un MP4 ou WebM valide."), { code: "VIDEO_UPLOAD_SIGNATURE_INVALID" });
+    const uploadedHead = await waitForUploadedMediaObject({
+      key: ticket.finalKey,
+      sizeBytes: Number(ticket.sizeBytes),
+      mimeType: ticket.mimeType,
+      attempts: 7,
+    });
+    if (uploadedHead.size > MAX_VIDEO_BYTES) {
+      throw Object.assign(new Error("La vidéo reçue dépasse la limite de 50 Mo."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH", status: 413 });
     }
     const stored = { etag: uploadedHead.etag };
 
@@ -222,8 +221,17 @@ export async function POST(request) {
   } catch (error) {
     // A dropped response while COMMIT is in flight is ambiguous: PostgreSQL may
     // already have committed. Keep the object in that case to avoid dangling rows.
-    if (!commitAttempted) await deleteMediaObject(ticket.finalKey).catch(() => {});
     const code = error?.code || "VIDEO_PUBLISH_FAILED";
+    const preserveForStorageRetry = new Set([
+      "MEDIA_STORAGE_OBJECT_NOT_VISIBLE",
+      "MEDIA_STORAGE_OBJECT_READ_UNAVAILABLE",
+      "MEDIA_STORAGE_NETWORK_ERROR",
+      "MEDIA_STORAGE_ACCESS_DENIED",
+      "MEDIA_STORAGE_SIZE_MISMATCH",
+    ]).has(String(code)) || /^MEDIA_STORAGE_HTTP_(?:404|408|425|429|5\d\d)$/.test(String(code));
+    if (!commitAttempted && !preserveForStorageRetry && code !== "MEDIA_STORAGE_SIGNATURE_MISMATCH") {
+      await deleteMediaObject(ticket.finalKey).catch(() => {});
+    }
     console.error("SOCIALITY_VIDEO_PUBLISH_FAILED", { code });
     return json({ ok: false, error: error?.message || "La vidéo n'a pas été publiée. Aucune réussite ne sera annoncée.", code }, error?.status || 503);
   }

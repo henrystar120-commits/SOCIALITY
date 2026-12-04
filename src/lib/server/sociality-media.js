@@ -722,6 +722,72 @@ export function mediaSignatureMatches(bytes, mimeType) {
   return false;
 }
 
+
+export async function waitForUploadedMediaObject({ key, sizeBytes, mimeType, attempts = 7 } = {}) {
+  validateKey(key);
+  const expectedSize = Number(sizeBytes);
+  if (!Number.isSafeInteger(expectedSize) || expectedSize < 16) {
+    throw new MediaStorageError("Taille attendue invalide pour la vérification du média.", "MEDIA_STORAGE_EXPECTED_SIZE_INVALID", 400);
+  }
+  const totalAttempts = Math.max(1, Math.min(8, Math.floor(Number(attempts) || 7)));
+  const delays = [350, 650, 1100, 1600, 2100, 2100, 2100];
+  let lastHead = null;
+  let lastError = null;
+  let signatureWasNotReadable = false;
+
+  for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
+    try {
+      lastHead = await headMediaObject(key);
+      lastError = null;
+      if (lastHead && lastHead.size === expectedSize) {
+        const prefix = await getMediaObjectPrefix(key, 16);
+        if (prefix && prefix.length >= 4) {
+          if (!mediaSignatureMatches(prefix, mimeType)) {
+            throw new MediaStorageError(
+              "Le contenu reçu dans Neon ne correspond pas au format annoncé.",
+              "MEDIA_STORAGE_SIGNATURE_MISMATCH",
+              415,
+            );
+          }
+          return { ...lastHead, signatureVerified: true };
+        }
+        signatureWasNotReadable = true;
+      }
+    } catch (error) {
+      lastError = error;
+      const code = String(error?.code || "");
+      const retryable = /NETWORK|HTTP_(404|408|425|429|5\d\d)|OBJECT_NOT_VISIBLE/i.test(code);
+      if (!retryable || code === "MEDIA_STORAGE_SIGNATURE_MISMATCH") throw error;
+    }
+
+    if (attempt < totalAttempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, delays[Math.min(attempt, delays.length - 1)]));
+    }
+  }
+
+  if (lastError) throw lastError;
+  if (lastHead && lastHead.size === expectedSize && signatureWasNotReadable) {
+    throw new MediaStorageError(
+      "Le fichier a été trouvé dans Neon, mais son contenu n'est pas encore lisible. Réessaie sans fermer la page.",
+      "MEDIA_STORAGE_OBJECT_READ_UNAVAILABLE",
+      502,
+    );
+  }
+  if (!lastHead) {
+    throw new MediaStorageError(
+      "Neon n'a pas encore rendu le fichier visible après le transfert. Le fichier n'a pas été déclaré publié ; vérifie le bucket et réessaie.",
+      "MEDIA_STORAGE_OBJECT_NOT_VISIBLE",
+      502,
+    );
+  }
+  throw new MediaStorageError(
+    `Le fichier est présent dans Neon, mais sa taille reçue (${lastHead.size ?? "inconnue"} octets) ne correspond pas à la taille envoyée (${expectedSize} octets).`,
+    "MEDIA_STORAGE_SIZE_MISMATCH",
+    502,
+  );
+}
+
+
 export function mediaResponse(bytes, mimeType, { cache = "private, no-store, max-age=0", etag = null } = {}) {
   const headers = new Headers({
     "Content-Type": mimeType,

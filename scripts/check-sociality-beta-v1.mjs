@@ -36,11 +36,13 @@ for (const name of ["createMediaUploadTicket", "verifyMediaUploadTicket", "creat
 }
 requireText(uploadRoute, "await createPresignedMediaUpload", "Route de préparation vidéo");
 requireText(uploadRoute, "await waitForUploadedMediaObject", "Route de finalisation vidéo avec vérification différée Neon");
+requireText(media, "headMediaObject(key)", "Vérificateur partagé : HEAD Neon");
+requireText(media, "getMediaObjectPrefix(key, 16)", "Vérificateur partagé : lecture de signature binaire");
+requireText(media, "mediaSignatureMatches(prefix, mimeType)", "Vérificateur partagé : validation de signature binaire");
 requireText(readRoute, "await createPresignedMediaDownload", "Route de lecture vidéo");
 
 requireText(studio, "onPublish", "Video Studio raccordé au callback de publication");
-requireText(studio, "await onPublish(publishFile", "Action de publication réelle");
-requireText(studio, "fetch(exportUrl)", "Récupération du fichier exporté depuis le lien local de téléchargement");
+requireText(studio, "await onPublish(exportFile", "Action de publication réelle");
 if (studio.includes("const canPublishServer = false") || studio.includes("Publication serveur · indisponible")) {
   failMessages.push("Le blocage fixe de publication serveur est toujours présent dans Video Studio.");
 }

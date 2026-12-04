@@ -4,9 +4,7 @@ import {
   createPostMediaUploadTicket,
   createPresignedMediaUpload,
   deleteMediaObject,
-  getMediaObjectPrefix,
-  headMediaObject,
-  mediaSignatureMatches,
+  waitForUploadedMediaObject,
   safeFileName,
   verifyPostMediaUploadTicket,
 } from "../../../../lib/server/sociality-media.js";
@@ -184,16 +182,26 @@ async function handleComplete(request, user, body) {
   const location = String(body.location || "").trim().slice(0, 120) || null;
   if (!content && !tickets.length) return json({ ok: false, error: "Ajoute un texte ou un média avant de publier." }, 400);
 
-  // Confirm the full object exists in Neon and matches the signed manifest before
-  // inserting any public post metadata. The bytes never enter the Vercel function.
+  // Neon Object Storage may expose a completed browser PUT to HEAD and GET
+  // a little later. Confirm with bounded backoff before committing publication
+  // metadata; do not treat a short visibility delay as an absent object.
   for (const ticket of tickets) {
-    const head = await headMediaObject(ticket.finalKey);
-    if (!head || head.size !== ticket.sizeBytes) {
-      throw Object.assign(new Error(`Le transfert de « ${ticket.fileName} » est incomplet. Réessaie de l'envoyer.`), { status: 502, code: "POST_MEDIA_UPLOAD_INCOMPLETE" });
-    }
-    const prefix = await getMediaObjectPrefix(ticket.finalKey, 16);
-    if (!prefix || !mediaSignatureMatches(prefix, ticket.mimeType)) {
-      throw Object.assign(new Error(`Le contenu de « ${ticket.fileName} » n'est pas un fichier ${ticket.mediaType} valide.`), { status: 415, code: "POST_MEDIA_SIGNATURE_INVALID" });
+    try {
+      await waitForUploadedMediaObject({
+        key: ticket.finalKey,
+        sizeBytes: ticket.sizeBytes,
+        mimeType: ticket.mimeType,
+        attempts: 7,
+      });
+    } catch (error) {
+      const code = error?.code || "POST_MEDIA_UPLOAD_INCOMPLETE";
+      const message = code === "MEDIA_STORAGE_SIGNATURE_MISMATCH"
+        ? `Le contenu de « ${ticket.fileName} » n'est pas un fichier ${ticket.mediaType} valide.`
+        : error?.message || `Le transfert de « ${ticket.fileName} » n'est pas encore confirmé dans Neon.`;
+      throw Object.assign(new Error(message), {
+        status: error?.status || 502,
+        code: code === "MEDIA_STORAGE_SIGNATURE_MISMATCH" ? "POST_MEDIA_SIGNATURE_INVALID" : code,
+      });
     }
   }
 
@@ -281,7 +289,15 @@ async function handleComplete(request, user, body) {
   } catch (error) {
     // Do not delete objects after COMMIT was issued: the server may have
     // committed even if the response was interrupted.
-    if (!commitIssued && error?.code !== "POST_MEDIA_PARTIAL_COMMIT") {
+    const preserveForStorageRetry = new Set([
+      "MEDIA_STORAGE_OBJECT_NOT_VISIBLE",
+      "MEDIA_STORAGE_OBJECT_READ_UNAVAILABLE",
+      "MEDIA_STORAGE_NETWORK_ERROR",
+      "MEDIA_STORAGE_ACCESS_DENIED",
+      "MEDIA_STORAGE_SIZE_MISMATCH",
+      "POST_MEDIA_UPLOAD_INCOMPLETE",
+    ]).has(String(error?.code || "")) || /^MEDIA_STORAGE_HTTP_(?:404|408|425|429|5\d\d)$/.test(String(error?.code || ""));
+    if (!commitIssued && error?.code !== "POST_MEDIA_PARTIAL_COMMIT" && !preserveForStorageRetry) {
       await Promise.all(tickets.map((ticket) => deleteMediaObject(ticket.finalKey).catch(() => {})));
     }
     throw error;

@@ -1,0 +1,13 @@
+SOCIALITY V63 — FICHIERS À TÉLÉVERSER SUR GITHUB
+
+package.json
+src/lib/server/sociality-media.js
+src/app/api/posts/media-upload/route.js
+src/app/api/posts/video-upload/route.js
+scripts/check-sociality-media-v45.mjs
+scripts/check-sociality-beta-v1.mjs
+scripts/check-sociality-media-upload-v53.mjs
+scripts/check-sociality-storage-confirm-v63.mjs
+README-SOCIALITY-STORAGE-CONFIRM-V63-FR.md
+
+Aucune migration SQL et aucune variable d'environnement supplémentaire.

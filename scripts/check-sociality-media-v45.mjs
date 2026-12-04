@@ -60,11 +60,14 @@ for (const name of [
   "createMediaUploadTicket",
   "verifyMediaUploadTicket",
   "createPresignedMediaUpload",
+  "waitForUploadedMediaObject",
 ]) {
   if (!uploadRoute.includes(name)) fail(`La route video-upload n'utilise plus ${name}.`);
 }
-if (!uploadRoute.includes("waitForUploadedMediaObject") || !mediaText.includes("waitForUploadedMediaObject") ||
-    !mediaText.includes("headMediaObject(key)") || !mediaText.includes("getMediaObjectPrefix(key, 16)")) {
+if (!mediaText.includes("waitForUploadedMediaObject") ||
+    !mediaText.includes("headMediaObject(key)") ||
+    !mediaText.includes("getMediaObjectPrefix(key, 16)") ||
+    !mediaText.includes("mediaSignatureMatches(prefix, mimeType)")) {
   fail("La vérification différée du fichier Neon (HEAD + signature binaire) est absente.");
 }
 if (!/await\s+createPresignedMediaUpload\s*\(/.test(uploadRoute)) {
