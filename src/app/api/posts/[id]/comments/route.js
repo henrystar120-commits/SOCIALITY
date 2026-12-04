@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 async function visiblePost(client, postId, viewerId) {
   const result = await client.query(
     `SELECT p.id FROM public.sociality_posts p
-      WHERE p.id::text=$1 AND p.status='published'
+      WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
         AND (p.visibility='public' OR p.author_id::text=$2
           OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
           OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))

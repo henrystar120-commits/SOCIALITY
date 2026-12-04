@@ -1,5 +1,5 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
-import { putMediaObject, safeFileName, deleteMediaObject, deleteProcessedVideoObjects } from "../../../../lib/server/sociality-media.js";
+import { putMediaObject, safeFileName, deleteMediaObject } from "../../../../lib/server/sociality-media.js";
 import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -53,7 +53,7 @@ async function selectPost(client, id, ownerId) {
             COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes) ORDER BY m.position,m.created_at)
               FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
        FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
-      WHERE p.id::text=$1 AND p.author_id::text=$2 AND p.status='published' LIMIT 1`, [String(id), String(ownerId)],
+      WHERE p.id::text=$1 AND p.author_id::text=$2 AND p.status='published' AND p.deleted_at IS NULL LIMIT 1`, [String(id), String(ownerId)],
   );
   return result.rows[0] || null;
 }
@@ -77,7 +77,6 @@ export async function PATCH(request, context) {
     checked.push({ file, bytes, ...type });
   }
   const uploadedKeys = [];
-  let commitIssued = false;
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
@@ -96,7 +95,7 @@ export async function PATCH(request, context) {
       try {
         const updated = await client.query(
           `UPDATE sociality_posts SET content=$1,visibility=$2,category=$3,hashtags=$4::jsonb,mentions=$5::jsonb,location=$6
-            WHERE id::text=$7 AND author_id::text=$8 AND status='published' RETURNING id`,
+            WHERE id::text=$7 AND author_id::text=$8 AND status='published' AND deleted_at IS NULL RETURNING id`,
           [payload.content, payload.visibility, payload.category, JSON.stringify(payload.hashtags), JSON.stringify(payload.mentions), payload.location || null, String(id), String(user.id)],
         );
         if (!updated.rows.length) {
@@ -119,7 +118,6 @@ export async function PATCH(request, context) {
         }
         const updatedPost = await selectPost(client, id, user.id);
         if (!updatedPost) throw Object.assign(new Error("La publication modifiée n'a pas pu être relue."), { code: "POST_READBACK_FAILED" });
-        commitIssued = true;
         await client.query("COMMIT");
         uploadedKeys.length = 0;
         for (const key of oldKeys) await deleteMediaObject(key).catch(() => {});
@@ -127,10 +125,7 @@ export async function PATCH(request, context) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    // Do not remove replacement objects if PostgreSQL may have committed them.
-    if (!commitIssued) {
-      for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
-    }
+    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_UPDATE_FAILED", { code });
     return json({ ok: false, error: code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Modification de la publication non confirmée par le serveur.", code }, 503);
@@ -139,124 +134,53 @@ export async function PATCH(request, context) {
 
 export async function DELETE(request, context) {
   if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
-  const params = await context.params;
-  const id = String(params?.id || "").trim();
-  if (!id || id.length > 160) return json({ ok: false, error: "Identifiant de publication invalide." }, 400);
-
+  const { id } = await context.params;
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-
       await client.query("BEGIN");
-      let storageKeys = [];
-      let processedPrefixes = [];
-      let alreadyDeleted = false;
-      let deletedPostId = id;
       try {
-        // Lock and resolve the real database row first. Do not rely on a status
-        // predicate in the UPDATE: an own post may already be soft-deleted by
-        // a previous attempt while its browser cache still shows it.
-        const found = await client.query(
-          `SELECT id, author_id, status
-             FROM public.sociality_posts
-            WHERE id::text = $1
-            FOR UPDATE`,
-          [id],
+        // Lock the parent first. Never remove media rows or object bytes here:
+        // media may be shared/referenced by derivatives and a failed SQL commit
+        // must not leave a published post pointing to deleted bytes.
+        const existing = await client.query(
+          `SELECT id,author_id,deleted_at FROM public.sociality_posts WHERE id::text=$1 FOR UPDATE`,
+          [String(id)],
         );
-        const post = found.rows[0];
-        if (!post) {
+        const post = existing.rows[0];
+        if (!post || String(post.author_id) !== String(user.id)) {
           await client.query("ROLLBACK");
-          return json({ ok: false, code: "POST_NOT_FOUND", error: "Cette publication n'existe plus sur le serveur." }, 404);
+          return json({ ok: false, error: "Publication introuvable ou suppression non autorisée.", code: "POST_NOT_FOUND_OR_FORBIDDEN" }, 404);
         }
-        if (String(post.author_id) !== String(user.id)) {
-          await client.query("ROLLBACK");
-          return json({ ok: false, code: "POST_DELETE_FORBIDDEN", error: "Tu ne peux supprimer que tes propres publications." }, 403);
+        if (post.deleted_at) {
+          await client.query("COMMIT");
+          return json({ ok: true, deleted: true, alreadyDeleted: true, id: String(post.id) });
         }
-
-        deletedPostId = String(post.id);
-        alreadyDeleted = String(post.status || "").toLowerCase() === "deleted";
-
-        const old = await client.query(
-          `SELECT id, storage_provider, storage_key
-             FROM public.sociality_post_media
-            WHERE post_id = $1
-            FOR UPDATE`,
-          [deletedPostId],
-        );
-        const objectProviders = new Set(["r2", "neon", "s3", "object_storage", "neon_object_storage"]);
-        storageKeys = [...new Set(old.rows
-          .filter((row) => objectProviders.has(String(row.storage_provider || "").toLowerCase()) && row.storage_key)
-          .map((row) => String(row.storage_key)))];
-        const mediaIds = old.rows.map((row) => String(row.id)).filter(Boolean);
-        if (mediaIds.length) {
-          const jobs = await client.query(
-            `SELECT id, owner_id, post_id, media_id
-               FROM public.sociality_video_jobs
-              WHERE media_id = ANY($1::text[])
-              FOR UPDATE`,
-            [mediaIds],
-          );
-          processedPrefixes = jobs.rows
-            .filter((job) => job.id && job.owner_id && job.post_id && job.media_id)
-            .map((job) => `processed/${job.owner_id}/${job.post_id}/${job.media_id}/${job.id}/`);
-        }
-
-        const updated = await client.query(
+        const result = await client.query(
           `UPDATE public.sociality_posts
-              SET status = 'deleted'
-            WHERE id::text = $1 AND author_id::text = $2
-            RETURNING id`,
-          [deletedPostId, String(user.id)],
+              SET deleted_at=COALESCE(deleted_at,NOW()), deleted_by=$2
+            WHERE id::text=$1 AND author_id::text=$2 AND deleted_at IS NULL
+            RETURNING id,deleted_at`,
+          [String(id), String(user.id)],
         );
-        if (!updated.rows.length) {
-          throw Object.assign(new Error("POST_DELETE_ROW_NOT_UPDATED"), { code: "POST_DELETE_ROW_NOT_UPDATED" });
+        if (!result.rows.length) {
+          await client.query("ROLLBACK");
+          return json({ ok: false, error: "La suppression n'a pas été confirmée par PostgreSQL.", code: "POST_DELETE_NOT_CONFIRMED" }, 409);
         }
-
-        // Removing the media rows also cascades to their processing jobs and
-        // renditions. The post itself remains as a soft-deleted record.
-        await client.query(
-          `DELETE FROM public.sociality_post_media WHERE post_id = $1`,
-          [deletedPostId],
-        );
         await client.query("COMMIT");
+        return json({ ok: true, deleted: true, id: String(result.rows[0].id), deletedAt: result.rows[0].deleted_at });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
       }
-
-      // Object deletion happens only after the database commit. A storage error
-      // must not restore a post that is already deleted in PostgreSQL.
-      const cleanup = await Promise.allSettled([
-        ...storageKeys.map((key) => deleteMediaObject(key)),
-        ...processedPrefixes.map((prefix) => deleteProcessedVideoObjects(prefix)),
-      ]);
-      const failedCleanup = cleanup.filter((result) => result.status === "rejected");
-      for (const result of failedCleanup) {
-        console.error("SOCIALITY_POST_OBJECT_DELETE_FAILED", {
-          code: result.reason?.code || "UNKNOWN",
-        });
-      }
-
-      return json({
-        ok: true,
-        deleted: true,
-        alreadyDeleted,
-        id: deletedPostId,
-        storageCleanupPending: failedCleanup.length > 0,
-      });
     });
   } catch (error) {
-    console.error("SOCIALITY_POST_DELETE_FAILED", {
-      code: error?.code || "UNKNOWN",
-      constraint: error?.constraint || null,
-    });
-    return json({
-      ok: false,
-      code: error?.code || "POST_DELETE_FAILED",
-      error: error?.code === "23503"
-        ? "La suppression est bloquée par une dépendance de base de données. Les médias sont conservés."
-        : "La suppression n'a pas pu être confirmée par le serveur.",
-    }, 503);
+    const diagnostic = {
+      code: error?.code || "DATABASE_ERROR",
+      relation: error?.table || String(error?.message || "").match(/relation\s+[\'\"]([^\'\"]+)[\'\"]\s+does not exist/i)?.[1] || null,
+    };
+    console.error("SOCIALITY_POST_DELETE_FAILED", diagnostic);
+    return json({ ok: false, error: "Suppression impossible : le serveur n'a pas confirmé le changement.", ...diagnostic }, 503);
   }
 }

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 import { hasPremiumVideoAccess } from "../../../../lib/server/sociality-video.js";
-import { assertSocialityPublicationSchema } from "../../../../lib/server/sociality-publish-schema.js";
 import {
   createMediaUploadTicket,
   createPresignedMediaUpload,
   deleteMediaObject,
+  getMediaObjectPrefix,
+  headMediaObject,
+  mediaSignatureMatches,
   safeFileName,
-  waitForUploadedMediaObject,
   verifyMediaUploadTicket,
 } from "../../../../lib/server/sociality-media.js";
 
@@ -42,31 +43,13 @@ async function selectPost(client, postId, viewerId) {
               'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
               ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
        FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
-      WHERE p.id::text=$1 AND p.status='published'
+      WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
         AND (p.author_id::text=$2 OR p.visibility='public'
           OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
           OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
       LIMIT 1`, [String(postId), String(viewerId || "")],
   );
   return result.rows[0] || null;
-}
-
-async function deleteVideoObjectIfUnlinked(ticket, ownerId) {
-  try {
-    const linked = await db(async (client) => {
-      const result = await client.query(
-        `SELECT 1 FROM sociality_post_media
-          WHERE id=$1 AND post_id=$2 AND owner_id::text=$3 AND storage_key=$4
-          LIMIT 1`,
-        [ticket.mediaId, ticket.postId, String(ownerId), ticket.finalKey],
-      );
-      return Boolean(result.rows[0]);
-    });
-    if (!linked) await deleteMediaObject(ticket.finalKey);
-  } catch (error) {
-    // A DB/network error must not turn into deletion of a possibly committed video.
-    console.warn("SOCIALITY_VIDEO_ORPHAN_CLEANUP_PRESERVED", { code: error?.code || "UNKNOWN" });
-  }
 }
 
 export async function POST(request) {
@@ -84,19 +67,6 @@ export async function POST(request) {
     return json({ ok: false, error: "La session SOCIALITY n'a pas pu être vérifiée." }, 503);
   }
   if (!user) return json({ ok: false, error: "Connecte-toi à SOCIALITY pour publier une vidéo." }, 401);
-
-  if (body.action === "prepare" || body.action === "complete") {
-    try {
-      await db((client) => assertSocialityPublicationSchema(client, { video: true }));
-    } catch (schemaError) {
-      return json({
-        ok: false,
-        error: schemaError?.message || "Le schéma Neon de publication vidéo est incomplet. Applique la migration V56.",
-        code: schemaError?.code || "SOCIALITY_PUBLICATION_SCHEMA_REQUIRED",
-        missingSchema: schemaError?.missingSchema || [],
-      }, schemaError?.status || 503);
-    }
-  }
 
   if (body.action === "prepare") {
     const sizeBytes = Number(body.sizeBytes);
@@ -169,14 +139,13 @@ export async function POST(request) {
   let commitAttempted = false;
 
   try {
-    const uploadedHead = await waitForUploadedMediaObject({
-      key: ticket.finalKey,
-      sizeBytes: Number(ticket.sizeBytes),
-      mimeType: ticket.mimeType,
-      attempts: 7,
-    });
-    if (uploadedHead.size > MAX_VIDEO_BYTES) {
-      throw Object.assign(new Error("La vidéo reçue dépasse la limite de 50 Mo."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH", status: 413 });
+    const uploadedHead = await headMediaObject(ticket.finalKey);
+    if (!uploadedHead || uploadedHead.size !== Number(ticket.sizeBytes) || uploadedHead.size > MAX_VIDEO_BYTES) {
+      throw Object.assign(new Error("Le fichier reçu dans Neon est incomplet ou sa taille ne correspond pas au fichier exporté."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH" });
+    }
+    const signature = await getMediaObjectPrefix(ticket.finalKey, 16);
+    if (!signature || !mediaSignatureMatches(signature, ticket.mimeType)) {
+      throw Object.assign(new Error("Le contenu du fichier ne correspond pas à un MP4 ou WebM valide."), { code: "VIDEO_UPLOAD_SIGNATURE_INVALID" });
     }
     const stored = { etag: uploadedHead.etag };
 
@@ -253,7 +222,7 @@ export async function POST(request) {
   } catch (error) {
     // A dropped response while COMMIT is in flight is ambiguous: PostgreSQL may
     // already have committed. Keep the object in that case to avoid dangling rows.
-    if (!commitAttempted) await deleteVideoObjectIfUnlinked(ticket, user.id);
+    if (!commitAttempted) await deleteMediaObject(ticket.finalKey).catch(() => {});
     const code = error?.code || "VIDEO_PUBLISH_FAILED";
     console.error("SOCIALITY_VIDEO_PUBLISH_FAILED", { code });
     return json({ ok: false, error: error?.message || "La vidéo n'a pas été publiée. Aucune réussite ne sera annoncée.", code }, error?.status || 503);

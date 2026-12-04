@@ -19,7 +19,12 @@ export async function GET() {
                to_regclass('public.sociality_video_settings') AS video_settings_table,
                to_regclass('public.sociality_admin_audit') AS admin_audit_table,
                to_regclass('public.sociality_beta_feedback') AS beta_feedback_table,
-               to_regclass('public.sociality_user_identity_badges') AS identity_badges_table
+               to_regclass('public.sociality_user_identity_badges') AS identity_badges_table,
+               to_regclass('public.sociality_sessions') AS sessions_table,
+               to_regclass('public.sociality_close_friends') AS close_friends_table,
+               to_regclass('public.sociality_post_saves') AS post_saves_table,
+               to_regclass('public.sociality_post_shares') AS post_shares_table,
+               to_regclass('public.sociality_profile_field_privacy') AS profile_privacy_table
       `);
       const row = result.rows[0];
       const tables = {
@@ -35,6 +40,11 @@ export async function GET() {
         adminAudit: Boolean(row.admin_audit_table),
         betaFeedback: Boolean(row.beta_feedback_table),
         identityBadges: Boolean(row.identity_badges_table),
+        sessions: Boolean(row.sessions_table),
+        closeFriends: Boolean(row.close_friends_table),
+        postSaves: Boolean(row.post_saves_table),
+        postShares: Boolean(row.post_shares_table),
+        profilePrivacy: Boolean(row.profile_privacy_table),
       };
       let videoWorkerSeenRecently = false;
       if (tables.videoWorkers) {
@@ -57,6 +67,7 @@ export async function GET() {
         },
         readiness: {
           videoEngineSchema: tables.postMedia && tables.videoJobs && tables.videoVariants && tables.videoWorkers && tables.videoSettings && tables.adminAudit,
+          feedSchema: tables.posts && tables.postMedia && tables.sessions && tables.closeFriends && tables.postSaves && tables.postShares && tables.profilePrivacy && tables.identityBadges,
           betaCenterSchema: tables.betaFeedback,
           identitySchema: tables.identityBadges,
           videoWorkerSeenRecently,

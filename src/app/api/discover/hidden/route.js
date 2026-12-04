@@ -20,7 +20,7 @@ export async function POST(request) {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise pour personnaliser Discover." }, 401);
-      const post = await client.query("SELECT id FROM sociality_posts WHERE id::text=$1 AND status='published' AND visibility='public'", [postId]);
+      const post = await client.query("SELECT id FROM sociality_posts WHERE id::text=$1 AND status='published' AND deleted_at IS NULL AND visibility='public'", [postId]);
       if (!post.rows.length) return json({ ok: false, error: "Publication publique introuvable." }, 404);
       await client.query(
         `INSERT INTO sociality_discover_hidden_posts (user_id,post_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,

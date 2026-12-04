@@ -17,15 +17,13 @@ export async function POST(request, context) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const result = await client.query(
-        `SELECT p.id AS post_id,p.author_id,p.visibility,
-                COALESCE((to_jsonb(p)->>'download_allowed')::boolean,FALSE) AS download_allowed,
-                COALESCE((to_jsonb(p)->>'premium_no_watermark_allowed')::boolean,FALSE) AS premium_no_watermark_allowed,
+        `SELECT p.id AS post_id,p.author_id,p.visibility,p.download_allowed,p.premium_no_watermark_allowed,
                 owner.username AS creator_username,
                 m.id AS media_id,m.storage_key,m.mime_type,m.media_type,m.size_bytes,m.processing_status
            FROM public.sociality_posts p
            JOIN public.sociality_users owner ON owner.id=p.author_id
            JOIN public.sociality_post_media m ON m.post_id=p.id::text
-          WHERE p.id::text=$1 AND m.id::text=$2 AND p.status='published' AND owner.status='active'
+          WHERE p.id::text=$1 AND m.id::text=$2 AND p.status='published' AND p.deleted_at IS NULL AND owner.status='active'
             AND (p.author_id::text=$3 OR p.visibility='public'
               OR (p.visibility='followers' AND EXISTS (
                 SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$3 AND f.following_id::text=p.author_id::text))

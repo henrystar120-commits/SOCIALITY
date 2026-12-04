@@ -38,7 +38,7 @@ export async function getProfilePrivacyContexts(client, viewerId, ownerIds) {
   const result = await client.query(
     `SELECT u.id::text AS owner_id,
        COALESCE((SELECT json_object_agg(p.field_key,p.visibility)
-                   FROM public.sociality_profile_field_privacy p WHERE p.user_id=u.id), '{}'::json) AS settings,
+                   FROM public.sociality_profile_field_privacy p WHERE p.user_id=u.id AND p.field_key IS NOT NULL AND p.visibility IS NOT NULL), '{}'::json) AS settings,
        CASE WHEN $1='' THEN FALSE ELSE EXISTS (
          SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=u.id::text
        ) END AS viewer_follows,

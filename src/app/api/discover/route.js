@@ -58,7 +58,7 @@ export async function GET(request) {
                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=p.author_id::text
                  ) THEN 1 ELSE 0 END AS discover_followed_rank
             FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
-           WHERE p.status='published' AND p.visibility='public' AND u.status='active'
+           WHERE p.status='published' AND p.deleted_at IS NULL AND p.visibility='public' AND u.status='active'
              AND ($2::text IS NULL OR p.content ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
              AND ($1='' OR NOT EXISTS (
                SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id=$1 AND h.post_id=p.id::text
@@ -85,7 +85,7 @@ export async function GET(request) {
         `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
                 u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id AND b.badge_key IS NOT NULL
                     AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 COUNT(f.follower_id)::int AS followers_count,
                 CASE WHEN $1<>'' THEN EXISTS (SELECT 1 FROM sociality_follows mine WHERE mine.follower_id::text=$1 AND mine.following_id::text=u.id::text) ELSE FALSE END AS is_following
@@ -98,7 +98,7 @@ export async function GET(request) {
 
       const contentRows = await client.query(
         `SELECT p.content FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
-          WHERE p.status='published' AND p.visibility='public' AND u.status='active'
+          WHERE p.status='published' AND p.deleted_at IS NULL AND p.visibility='public' AND u.status='active'
             AND p.created_at > NOW() - INTERVAL '30 days'
             AND ($1::text IS NULL OR p.content ILIKE $1 OR u.username ILIKE $1 OR u.display_name ILIKE $1)
             AND ($2='' OR NOT EXISTS (SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id=$2 AND h.post_id=p.id::text))

@@ -92,7 +92,7 @@ export async function GET(request, context) {
                     FROM sociality_user_identity_badges b WHERE b.user_id=u.id
                       AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                   (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
+                    WHERE p.author_id = u.id AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
                   (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
                   CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
@@ -111,7 +111,7 @@ export async function GET(request, context) {
                   NULL::text AS profile_banner_media_id, '[]'::jsonb AS profile_links,
                   '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
                   (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id = u.id AND p.status = 'published' AND p.visibility = 'public') AS posts_count,
+                    WHERE p.author_id = u.id AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
                   (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
                   CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
@@ -143,7 +143,7 @@ export async function GET(request, context) {
                     ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
              FROM sociality_posts p
              JOIN sociality_users u ON u.id = p.author_id
-            WHERE p.author_id = $1 AND p.status = 'published'
+            WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
               AND (p.visibility = 'public'
                 OR p.author_id::text = COALESCE($2::text, '')
                 OR (p.visibility = 'followers' AND $2 IS NOT NULL AND EXISTS (

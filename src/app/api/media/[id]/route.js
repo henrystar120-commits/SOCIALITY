@@ -29,6 +29,7 @@ export async function GET(request, context) {
                 SELECT 1 FROM sociality_posts p
                  WHERE p.author_id::text = m.owner_id
                    AND p.status = 'published'
+                   AND p.deleted_at IS NULL
                    AND p.media_ids ? m.id::text
                    AND (
                      p.visibility = 'public'

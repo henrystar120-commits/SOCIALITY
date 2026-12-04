@@ -17,7 +17,7 @@ export async function POST(request, context) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
       const post = await client.query(
-        `SELECT p.id FROM public.sociality_posts p WHERE p.id::text=$1 AND p.status='published'
+        `SELECT p.id FROM public.sociality_posts p WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
           AND (p.author_id::text=$2 OR p.visibility='public'
             OR (p.visibility='followers' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
             OR (p.visibility='close_friends' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))`,

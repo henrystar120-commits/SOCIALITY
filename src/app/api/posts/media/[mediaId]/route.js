@@ -12,40 +12,39 @@ export async function GET(request, context) {
       const viewerId = user ? String(user.id) : "";
       const result = await client.query(
         `SELECT m.id,m.mime_type,m.size_bytes,m.storage_provider,m.storage_key,m.etag,
-                NULL::bytea AS media_data,p.author_id,p.visibility,p.status
-           FROM sociality_post_media m JOIN sociality_posts p ON p.id::text=m.post_id
-           JOIN sociality_users u ON u.id=p.author_id
-          WHERE m.id=$1 AND u.status='active' AND p.status='published'
+                CASE WHEN COALESCE(m.storage_provider,'legacy_bytea') NOT IN ('r2','neon')
+                     THEN m.media_data ELSE NULL::bytea END AS media_data,
+                p.author_id,p.visibility,p.status
+           FROM public.sociality_post_media m JOIN public.sociality_posts p ON p.id::text=m.post_id
+           JOIN public.sociality_users u ON u.id=p.author_id
+          WHERE m.id=$1 AND u.status='active' AND p.status='published' AND p.deleted_at IS NULL
             AND (p.author_id::text=$2 OR p.visibility='public'
-              OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
-              OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
+              OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
+              OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
           LIMIT 1`, [String(mediaId), viewerId],
       );
       const row = result.rows[0];
       if (!row) return Response.json({ ok: false, error: "Média introuvable ou accès refusé." }, { status: 404 });
-      if (row.storage_provider === "r2" || row.storage_provider === "neon") {
+      const isLegacyBytea = String(row.storage_provider || "").toLowerCase() === "legacy_bytea";
+      const usesObjectStorage = !isLegacyBytea && Boolean(row.storage_key);
+      if (usesObjectStorage) {
         if (!row.storage_key) return Response.json({ ok: false, error: "Référence de stockage absente." }, { status: 404 });
         const object = await headMediaObject(row.storage_key);
         if (!object) {
-          return Response.json({
-            ok: false,
-            code: "MEDIA_OBJECT_NOT_FOUND",
-            error: "Neon Object Storage ne trouve pas le fichier lié à cette publication. La référence existe dans SOCIALITY, mais l'objet est absent du bucket.",
-          }, { status: 404 });
+          return Response.json({ ok: false, error: "Fichier introuvable dans Neon Object Storage.", code: "MEDIA_OBJECT_NOT_FOUND" }, { status: 404 });
         }
-        const expectedSize = Number(row.size_bytes || 0);
-        if (expectedSize > 0 && Number.isFinite(object.size) && object.size > 0 && object.size !== expectedSize) {
-          return Response.json({
-            ok: false,
-            code: "MEDIA_OBJECT_SIZE_MISMATCH",
-            error: `Le fichier existe dans Neon, mais sa taille ne correspond pas aux métadonnées SOCIALITY (${object.size} octets reçus, ${expectedSize} attendus).`,
-          }, { status: 409 });
+        // Some S3-compatible HEAD responses omit Content-Length, and old rows
+        // may contain stale size metadata. A size mismatch alone is not proof
+        // that the object is missing; preserve access and leave a diagnostic.
+        if (Number(row.size_bytes) > 0 && object.size != null && object.size !== Number(row.size_bytes)) {
+          console.warn("SOCIALITY_MEDIA_SIZE_METADATA_MISMATCH", {
+            mediaId: String(row.id), databaseBytes: Number(row.size_bytes), objectBytes: object.size,
+          });
         }
-        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600, responseCacheControl: "private, max-age=300" });
+        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
         return new Response(null, { status: 302, headers: {
           Location: signed.url,
-          "Cache-Control": "private, max-age=300",
-          "Vary": "Cookie",
+          "Cache-Control": "private, no-store, max-age=0",
           "Referrer-Policy": "no-referrer",
           "X-Content-Type-Options": "nosniff",
         } });
@@ -55,7 +54,9 @@ export async function GET(request, context) {
       return mediaResponse(bytes, row.mime_type, { etag: row.etag });
     });
   } catch (error) {
-    console.error("SOCIALITY_POST_MEDIA_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return Response.json({ ok: false, error: error?.code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Média de publication indisponible." }, { status: 503 });
+    const code = error?.code || "MEDIA_STORAGE_ERROR";
+    const relation = error?.table || String(error?.message || "").match(/relation\s+[\'\"]([^\'\"]+)[\'\"]\s+does not exist/i)?.[1] || null;
+    console.error("SOCIALITY_POST_MEDIA_GET_FAILED", { code, relation });
+    return Response.json({ ok: false, error: error?.code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Média de publication indisponible.", code, relation }, { status: 503 });
   }
 }

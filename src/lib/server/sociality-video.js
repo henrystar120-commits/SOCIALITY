@@ -29,10 +29,11 @@ export async function getVisibleVideo(client, request, mediaId) {
        JOIN public.sociality_posts p ON p.id::text=m.post_id::text
        LEFT JOIN LATERAL (
          SELECT * FROM public.sociality_video_jobs x
-          WHERE x.media_id=m.id AND x.status='completed' AND x.manifest_key IS NOT NULL
+          WHERE x.media_id=m.id
           ORDER BY x.created_at DESC LIMIT 1
        ) j ON TRUE
-      WHERE m.id=$1 AND m.media_type='video' AND p.status='published'
+      WHERE m.id=$1 AND (LOWER(COALESCE(m.media_type,'')) IN ('video','reel') OR LOWER(COALESCE(m.mime_type,'')) LIKE 'video/%')
+        AND p.status='published' AND p.deleted_at IS NULL
         AND (p.author_id::text=$2 OR p.visibility='public'
           OR (p.visibility='followers' AND $2<>'' AND EXISTS (
             SELECT 1 FROM public.sociality_follows f

@@ -133,10 +133,10 @@ export async function currentUser(request, client) {
             u.account_type, u.subscription_tier, u.verification_status,
             u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-              FROM sociality_user_identity_badges b
-              WHERE b.user_id = u.id AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
-       FROM sociality_sessions s
-       JOIN sociality_users u ON u.id = s.user_id
+              FROM public.sociality_user_identity_badges b
+              WHERE b.user_id = u.id AND b.badge_key IS NOT NULL AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
+       FROM public.sociality_sessions s
+       JOIN public.sociality_users u ON u.id = s.user_id
       WHERE s.token_hash = $1
         AND s.expires_at > NOW()
         AND u.status = 'active'

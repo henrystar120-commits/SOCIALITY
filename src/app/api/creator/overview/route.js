@@ -13,15 +13,15 @@ export async function GET(request) {
         client.query(
           `SELECT
              (SELECT COUNT(*)::int FROM sociality_posts p
-               WHERE p.author_id = $1 AND p.status = 'published') AS posts,
+               WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL) AS posts,
              (SELECT COUNT(DISTINCT (r.post_id, r.user_id))::int
                 FROM sociality_reactions r
                 JOIN sociality_posts p ON p.id = r.post_id
-               WHERE p.author_id = $1 AND p.status = 'published') AS reactions,
+               WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL) AS reactions,
              (SELECT COUNT(*)::int
                 FROM sociality_comments c
                 JOIN sociality_posts p ON p.id = c.post_id
-               WHERE p.author_id = $1 AND p.status = 'published') AS comments,
+               WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL) AS comments,
              (SELECT COUNT(DISTINCT f.follower_id)::int
                 FROM sociality_follows f WHERE f.following_id = $1) AS followers`,
           [user.id],
@@ -32,7 +32,7 @@ export async function GET(request) {
                      FROM sociality_reactions r WHERE r.post_id = p.id) AS reactions,
                   (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id = p.id) AS comments
              FROM sociality_posts p
-            WHERE p.author_id = $1 AND p.status = 'published'
+            WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
             ORDER BY p.created_at DESC
             LIMIT 5`,
           [user.id],
@@ -44,7 +44,7 @@ export async function GET(request) {
            daily_posts AS (
              SELECT p.created_at::date AS day, COUNT(*)::int AS total
                FROM sociality_posts p
-              WHERE p.author_id = $1 AND p.status = 'published'
+              WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
                 AND p.created_at >= CURRENT_DATE - INTERVAL '29 days'
               GROUP BY p.created_at::date
            ),
@@ -53,7 +53,7 @@ export async function GET(request) {
                     COUNT(DISTINCT (r.post_id, r.user_id))::int AS total
                FROM sociality_reactions r
                JOIN sociality_posts p ON p.id = r.post_id
-              WHERE p.author_id = $1 AND p.status = 'published'
+              WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
                 AND r.created_at >= CURRENT_DATE - INTERVAL '29 days'
               GROUP BY r.created_at::date
            ),
@@ -61,7 +61,7 @@ export async function GET(request) {
              SELECT c.created_at::date AS day, COUNT(*)::int AS total
                FROM sociality_comments c
                JOIN sociality_posts p ON p.id = c.post_id
-              WHERE p.author_id = $1 AND p.status = 'published'
+              WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
                 AND c.created_at >= CURRENT_DATE - INTERVAL '29 days'
               GROUP BY c.created_at::date
            )

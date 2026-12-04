@@ -97,7 +97,7 @@ export async function GET(request) {
                 s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
                 u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id AND b.badge_key IS NOT NULL
                     AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text) AS views_count,
                 TRUE AS seen_by_me
@@ -108,7 +108,7 @@ export async function GET(request) {
                 s.media_id, s.media_type, s.audio_id, s.audience, s.appearance, s.interactive,
                 u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id AND b.badge_key IS NOT NULL
                     AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 CASE WHEN s.author_id::text = $1 THEN
                   (SELECT COUNT(*)::int FROM sociality_story_views v WHERE v.story_id = s.id::text)

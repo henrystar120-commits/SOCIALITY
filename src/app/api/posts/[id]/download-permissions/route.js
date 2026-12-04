@@ -27,7 +27,7 @@ export async function PATCH(request, context) {
       const updated = await client.query(
         `UPDATE public.sociality_posts
             SET download_allowed=$3,premium_no_watermark_allowed=$4
-          WHERE id::text=$1 AND author_id::text=$2 AND status='published'
+          WHERE id::text=$1 AND author_id::text=$2 AND status='published' AND deleted_at IS NULL
           RETURNING id,download_allowed,premium_no_watermark_allowed`,
         [String(id), String(user.id), body.downloadAllowed, body.premiumNoWatermarkAllowed],
       );
@@ -35,14 +35,7 @@ export async function PATCH(request, context) {
       return json({ ok: true, permissions: updated.rows[0] });
     });
   } catch (error) {
-    console.error('SOCIALITY_DOWNLOAD_PERMISSIONS_PATCH_FAILED', { code: error?.code || 'UNKNOWN', column: error?.column || null });
-    const schemaMissing = error?.code === '42703' && ['download_allowed','premium_no_watermark_allowed'].includes(String(error?.column || ''));
-    return json({
-      ok: false,
-      error: schemaMissing
-        ? 'Le schéma de publication est incomplet. Exécute la migration V56 dans Neon, puis réessaie.'
-        : 'Les autorisations de téléchargement ne peuvent pas être modifiées.',
-      code: schemaMissing ? 'SOCIALITY_PUBLICATION_SCHEMA_REQUIRED' : (error?.code || 'DOWNLOAD_PERMISSION_UPDATE_FAILED'),
-    }, 503);
+    console.error('SOCIALITY_DOWNLOAD_PERMISSIONS_PATCH_FAILED', { code: error?.code || 'UNKNOWN' });
+    return json({ ok: false, error: 'Les autorisations de téléchargement ne peuvent pas être modifiées.' }, 503);
   }
 }

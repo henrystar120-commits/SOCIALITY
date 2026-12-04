@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -322,19 +322,11 @@ export async function createPresignedMediaUpload({ key, mimeType, expiresIn = 90
 }
 
 /** Create a short-lived browser GET URL; callers must authorize access first. */
-export async function createPresignedMediaDownload({ key, expiresIn = 300, responseCacheControl = null } = {}) {
+export async function createPresignedMediaDownload({ key, expiresIn = 300 } = {}) {
   validateKey(key);
   const config = requireMediaBucket();
   const lifetime = normalizePresignLifetime(expiresIn);
-  const cacheControl = responseCacheControl == null ? "" : String(responseCacheControl).trim();
-  if (/[\r\n]/.test(cacheControl)) {
-    throw new MediaStorageError("En-tête de cache invalide pour le média.", "MEDIA_STORAGE_INVALID_CACHE_CONTROL", 400);
-  }
-  const command = new GetObjectCommand({
-    Bucket: config.bucket,
-    Key: key,
-    ...(cacheControl ? { ResponseCacheControl: cacheControl } : {}),
-  });
+  const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
   const url = await getSignedUrl(getS3Client(config), command, { expiresIn: lifetime });
   return { url, method: "GET", expiresIn: lifetime };
 }
@@ -344,7 +336,8 @@ export async function headMediaObject(key) {
   if (!key) return null;
   const response = await requestNeon("HEAD", key, { allowNotFound: true });
   if (!response) return null;
-  const size = Number(response.headers.get("content-length"));
+  const rawSize = response.headers.get("content-length");
+  const size = rawSize == null || rawSize === "" ? null : Number(rawSize);
   return {
     size: Number.isSafeInteger(size) && size >= 0 ? size : null,
     mimeType: response.headers.get("content-type") || null,
@@ -640,45 +633,6 @@ export async function deleteMediaObject(key) {
   await requestNeon("DELETE", key);
 }
 
-/** Remove only one deterministic processed-video job directory, never a bucket or user-wide prefix. */
-export async function deleteProcessedVideoObjects(prefix) {
-  const value = String(prefix || "");
-  const segments = value.split("/").filter(Boolean);
-  if (!value.endsWith("/") || segments.length !== 5 || segments[0] !== "processed" ||
-      segments.slice(1).some((part) => !/^[a-zA-Z0-9_-]{1,160}$/.test(part))) {
-    throw new MediaStorageError("Préfixe de traitement vidéo invalide.", "MEDIA_STORAGE_INVALID_PREFIX", 400);
-  }
-
-  const config = requireMediaBucket();
-  const client = getS3Client(config);
-  let continuationToken;
-  let deleted = 0;
-  do {
-    const page = await client.send(new ListObjectsV2Command({
-      Bucket: config.bucket,
-      Prefix: value,
-      MaxKeys: 1000,
-      ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
-    }));
-    const keys = (page.Contents || []).map((item) => String(item.Key || ""))
-      .filter((key) => key.startsWith(value));
-    for (let offset = 0; offset < keys.length; offset += 10) {
-      const batch = keys.slice(offset, offset + 10);
-      const results = await Promise.allSettled(batch.map((Key) => client.send(
-        new DeleteObjectCommand({ Bucket: config.bucket, Key }),
-      )));
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed) throw failed.reason;
-      deleted += batch.length;
-    }
-    continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
-    if (page.IsTruncated && !continuationToken) {
-      throw new MediaStorageError("Pagination du stockage interrompue pendant le nettoyage vidéo.", "MEDIA_STORAGE_LIST_CURSOR_MISSING", 502);
-    }
-  } while (continuationToken);
-  return { deleted };
-}
-
 export async function readMediaRow(row, legacyColumn = "media_data") {
   if (!row) return null;
   if (row.storage_provider === DATABASE_OBJECT_STORAGE_MARKER || row.storage_provider === "neon") {
@@ -766,76 +720,6 @@ export function mediaSignatureMatches(bytes, mimeType) {
   if (mimeType === "audio/wav" || mimeType === "audio/x-wav") return data.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
   if (mimeType === "audio/mpeg") return data.length >= 3 && (ascii(0, 3) === "ID3" || (data[0] === 0xff && (data[1] & 0xe0) === 0xe0));
   return false;
-}
-
-/**
- * Neon may take a short moment to expose a just-completed browser PUT to the
- * metadata/read APIs. Do not mistake that visibility delay for a missing file
- * and immediately delete the upload. Confirm both the exact byte count and
- * the media container signature with bounded backoff.
- */
-export async function waitForUploadedMediaObject({ key, sizeBytes, mimeType, attempts = 7 } = {}) {
-  validateKey(key);
-  const expectedSize = Number(sizeBytes);
-  if (!Number.isSafeInteger(expectedSize) || expectedSize < 16) {
-    throw new MediaStorageError("Taille attendue invalide pour la vérification du média.", "MEDIA_STORAGE_EXPECTED_SIZE_INVALID", 400);
-  }
-  const totalAttempts = Math.max(1, Math.min(8, Math.floor(Number(attempts) || 7)));
-  const delays = [350, 650, 1100, 1600, 2100, 2100, 2100];
-  let lastHead = null;
-  let lastError = null;
-  let signatureWasNotReadable = false;
-
-  for (let attempt = 0; attempt < totalAttempts; attempt += 1) {
-    try {
-      lastHead = await headMediaObject(key);
-      lastError = null;
-      if (lastHead && lastHead.size === expectedSize) {
-        const prefix = await getMediaObjectPrefix(key, 16);
-        if (prefix && prefix.length >= 4) {
-          if (!mediaSignatureMatches(prefix, mimeType)) {
-            throw new MediaStorageError(
-              "Le contenu reçu dans Neon ne correspond pas au format annoncé.",
-              "MEDIA_STORAGE_SIGNATURE_MISMATCH",
-              415,
-            );
-          }
-          return { ...lastHead, signatureVerified: true };
-        }
-        signatureWasNotReadable = true;
-      }
-    } catch (error) {
-      lastError = error;
-      const code = String(error?.code || "");
-      const retryable = /NETWORK|HTTP_(404|408|425|429|5\d\d)|OBJECT_NOT_VISIBLE/i.test(code);
-      if (!retryable || code === "MEDIA_STORAGE_SIGNATURE_MISMATCH") throw error;
-    }
-
-    if (attempt < totalAttempts - 1) {
-      await new Promise((resolve) => setTimeout(resolve, delays[Math.min(attempt, delays.length - 1)]));
-    }
-  }
-
-  if (lastError) throw lastError;
-  if (lastHead && lastHead.size === expectedSize && signatureWasNotReadable) {
-    throw new MediaStorageError(
-      "Le fichier a été trouvé dans Neon, mais son contenu n'est pas encore lisible. Réessaie sans fermer la page.",
-      "MEDIA_STORAGE_OBJECT_READ_UNAVAILABLE",
-      502,
-    );
-  }
-  if (!lastHead) {
-    throw new MediaStorageError(
-      "Neon n'a pas encore rendu le fichier visible après le transfert. Le fichier n'a pas été déclaré publié ; vérifie le bucket et réessaie.",
-      "MEDIA_STORAGE_OBJECT_NOT_VISIBLE",
-      502,
-    );
-  }
-  throw new MediaStorageError(
-    `Le fichier est présent dans Neon, mais sa taille reçue (${lastHead.size ?? "inconnue"} octets) ne correspond pas à la taille envoyée (${expectedSize} octets).`,
-    "MEDIA_STORAGE_SIZE_MISMATCH",
-    502,
-  );
 }
 
 export function mediaResponse(bytes, mimeType, { cache = "private, no-store, max-age=0", etag = null } = {}) {
