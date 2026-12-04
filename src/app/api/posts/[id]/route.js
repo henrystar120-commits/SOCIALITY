@@ -168,6 +168,16 @@ export async function DELETE(request, context) {
           await client.query("ROLLBACK");
           return json({ ok: false, error: "La suppression n'a pas été confirmée par PostgreSQL.", code: "POST_DELETE_NOT_CONFIRMED" }, 409);
         }
+        // Stop queued/running derivatives after the soft-delete commits. The original upload is retained;
+        // V59 worker removes only the deterministic derivative directory for a cancelled active job.
+        await client.query(
+          `UPDATE public.sociality_video_jobs j
+              SET cancel_requested=TRUE,updated_at=NOW(),error_code='POST_SOFT_DELETED',
+                  error_message='La publication a été retirée ; le traitement vidéo est annulé.'
+            FROM public.sociality_post_media m
+           WHERE j.media_id=m.id AND m.post_id::text=$1 AND j.status IN ('queued','processing')`,
+          [String(id)],
+        );
         await client.query("COMMIT");
         return json({ ok: true, deleted: true, id: String(result.rows[0].id), deletedAt: result.rows[0].deleted_at });
       } catch (error) {

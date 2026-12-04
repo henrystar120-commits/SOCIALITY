@@ -95,9 +95,18 @@ async function selectPost(client, postId, viewerId) {
             (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
             (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
             (SELECT r.reaction FROM sociality_reactions r WHERE r.post_id=p.id AND r.user_id::text=$2 ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
-            COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
+            COALESCE((SELECT json_agg(json_build_object('id',m.id,
+              'url',CASE WHEN latest_job.manifest_key IS NOT NULL THEN '/api/video/stream/' || m.id || '?file=compatibility%2Fplayback.mp4' ELSE '/api/posts/media/' || m.id END,
+              'original_url','/api/posts/media/' || m.id,
+              'compatible_url',CASE WHEN latest_job.manifest_key IS NOT NULL THEN '/api/video/stream/' || m.id || '?file=compatibility%2Fplayback.mp4' ELSE NULL END,
+              'processing_status',COALESCE(m.processing_status,'not_requested'),
               'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
-              ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
+              ORDER BY m.position,m.created_at)
+              FROM sociality_post_media m
+              LEFT JOIN LATERAL (SELECT vj.manifest_key FROM public.sociality_video_jobs vj
+                WHERE vj.media_id=m.id AND vj.status='completed' AND vj.manifest_key IS NOT NULL
+                ORDER BY vj.created_at DESC LIMIT 1) latest_job ON TRUE
+              WHERE m.post_id=p.id::text),'[]'::json) AS media_items
        FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
       WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
         AND (p.author_id::text=$2 OR p.visibility='public'
@@ -271,6 +280,18 @@ async function handleComplete(request, user, body) {
              VALUES ($1,$2,$3,$4,$5,$6,'r2',$7,$8,$9,$10)`,
             [ticket.mediaId, ticket.postId, String(user.id), ticket.mediaType, ticket.mimeType, ticket.fileName, ticket.finalKey, null, ticket.sizeBytes, tickets.indexOf(ticket)],
           );
+          if (ticket.mediaType === "video") {
+            const jobId = randomUUID();
+            const settings = await client.query("SELECT settings FROM public.sociality_video_settings WHERE settings_key='engine' LIMIT 1");
+            const configuredAttempts = Number(settings.rows[0]?.settings?.maxAttempts);
+            const maxAttempts = Number.isInteger(configuredAttempts) ? Math.max(1, Math.min(10, configuredAttempts)) : 3;
+            await client.query(
+              `INSERT INTO public.sociality_video_jobs(id,media_id,post_id,owner_id,requested_by,mode,status,stage,max_attempts)
+               VALUES($1,$2,$3,$4,$4,'standard','queued','queued',$5)`,
+              [jobId, ticket.mediaId, ticket.postId, String(user.id), maxAttempts],
+            );
+            await client.query("UPDATE sociality_post_media SET processing_status='queued',active_video_job_id=$2 WHERE id=$1", [ticket.mediaId, jobId]);
+          }
         }
         const savedPost = await selectPost(client, tickets[0].postId, user.id);
         if (!savedPost || !Array.isArray(savedPost.media_items) || savedPost.media_items.length !== tickets.length) {

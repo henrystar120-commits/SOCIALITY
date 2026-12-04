@@ -69,10 +69,10 @@ export async function GET(request) {
                 CASE WHEN $1='' THEN FALSE ELSE EXISTS (SELECT 1 FROM public.sociality_post_saves s WHERE s.post_id=p.id AND s.user_id::text=$1) END AS saved_by_me,
                 (SELECT COUNT(*)::int FROM public.sociality_post_shares sh WHERE sh.post_id=p.id) AS shares_count,
                 COALESCE((SELECT json_agg(json_build_object('id',m.id,
-                  'url',CASE WHEN latest_job.status='completed' AND latest_job.manifest_key IS NOT NULL
+                  'url',CASE WHEN completed_job.status='completed' AND completed_job.manifest_key IS NOT NULL
                     THEN '/api/video/stream/' || m.id || '?file=master.m3u8' ELSE '/api/posts/media/' || m.id END,
                   'original_url','/api/posts/media/' || m.id,
-                  'compatible_url',CASE WHEN latest_job.status='completed' AND latest_job.manifest_key IS NOT NULL
+                  'compatible_url',CASE WHEN completed_job.status='completed' AND completed_job.manifest_key IS NOT NULL
                     THEN '/api/video/stream/' || m.id || '?file=compatibility%2Fplayback.mp4' ELSE NULL END,
                   'processing_status',COALESCE(latest_job.status,m.processing_status,'not_requested'),
                   'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
@@ -80,6 +80,11 @@ export async function GET(request) {
                   FROM public.sociality_post_media m
                   LEFT JOIN LATERAL (
                     SELECT vj.status,vj.manifest_key FROM public.sociality_video_jobs vj
+                    WHERE vj.media_id=m.id AND vj.status='completed' AND vj.manifest_key IS NOT NULL
+                    ORDER BY vj.created_at DESC LIMIT 1
+                  ) completed_job ON TRUE
+                  LEFT JOIN LATERAL (
+                    SELECT vj.status FROM public.sociality_video_jobs vj
                     WHERE vj.media_id=m.id ORDER BY vj.created_at DESC LIMIT 1
                   ) latest_job ON TRUE
                   WHERE m.post_id=p.id::text),'[]'::json) AS media_items

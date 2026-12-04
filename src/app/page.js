@@ -10,6 +10,16 @@ import SocialityAlgoLab from "./sociality-algo-lab.jsx";
 import { BUILTIN_ALGO_KNOWLEDGE, createAlgoReply, ALGO_CORE_VERSION } from "../lib/algo/core.js";
 
 const STORAGE_KEY = "sociality-the-new-universe-v1";
+
+function describeStorageUploadResponse(xhr) {
+  const raw = String(xhr?.responseText || "").slice(0, 6000);
+  if (!raw) return "";
+  const code = raw.match(/<Code>\s*([^<]+)\s*<\/Code>/i)?.[1]?.trim();
+  const message = raw.match(/<Message>\s*([^<]+)\s*<\/Message>/i)?.[1]?.trim();
+  if (code || message) return [code, message].filter(Boolean).join(" — ").slice(0, 260);
+  return raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
+}
+
 const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
 const ACTIVE_ACCOUNT_KEY = "sociality-active-account-v1";
 const LEGACY_SAMPLE_ACCOUNT_IDS = new Set(["maya", "noah", "lina", "adam", "sara", "ethan", "ines", "studio-team"]);
@@ -261,63 +271,135 @@ function formatVideoClock(value) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function SocialityFeedVideo({ src, title, filter = "none" }) {
+async function optimizeSocialityImageUpload(file) {
+  if (!file || !String(file.type || "").startsWith("image/") || typeof createImageBitmap !== "function") return file;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const maxDimension = 1600;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    if (file.size <= 500 * 1024 && scale === 1) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+    if (!blob || blob.type !== "image/webp" || blob.size < 16) return file;
+    if (scale === 1 && blob.size >= file.size * 0.99) return file;
+    const baseName = String(file.name || "sociality-image").replace(/\.[^.]+$/, "").slice(0, 100) || "sociality-image";
+    return new File([blob], `${baseName}.webp`, { type: "image/webp", lastModified: Date.now() });
+  } catch (error) {
+    console.warn("SOCIALITY_IMAGE_OPTIMIZATION_SKIPPED", error?.name || "decode");
+    return file;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
+function SocialityFeedVideo({ src, fallbackSrc = "", title, filter = "none" }) {
   const stageRef = useRef(null);
   const videoRef = useRef(null);
+  const sourceLoadedRef = useRef(false);
+  const fallbackAttemptedRef = useRef(false);
   const mutedRef = useRef(true);
   const [muted, setMuted] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
 
+  const ensureVideoSource = () => {
+    const video = videoRef.current;
+    if (!video || !src) return false;
+    if (!sourceLoadedRef.current) {
+      sourceLoadedRef.current = true;
+      video.src = src;
+      video.load();
+    }
+    return true;
+  };
+
   useEffect(() => {
     const stage = stageRef.current;
     const video = videoRef.current;
-    if (!stage || !video || typeof IntersectionObserver === "undefined") return undefined;
+    if (!stage || !video) return undefined;
+    sourceLoadedRef.current = false;
+    fallbackAttemptedRef.current = false;
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (reducedMotion) return undefined;
-
-    const observer = new IntersectionObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
-        if (activeSocialityFeedVideo && activeSocialityFeedVideo !== video) {
-          activeSocialityFeedVideo.pause();
-        }
-        activeSocialityFeedVideo = video;
-        video.muted = mutedRef.current;
-        const attempt = video.play();
-        if (attempt && typeof attempt.catch === "function") {
-          attempt.catch(async () => {
-            // Browsers may reject audible autoplay after a user changes the sound setting.
-            video.muted = true;
-            mutedRef.current = true;
-            setMuted(true);
-            try { await video.play(); } catch { setPlaying(false); }
-          });
-        }
-      } else {
-        video.pause();
-        if (activeSocialityFeedVideo === video) activeSocialityFeedVideo = null;
+    const playWhenVisible = async () => {
+      if (document.visibilityState !== "visible" || !ensureVideoSource()) return;
+      if (activeSocialityFeedVideo && activeSocialityFeedVideo !== video) activeSocialityFeedVideo.pause();
+      activeSocialityFeedVideo = video;
+      video.muted = mutedRef.current;
+      try { await video.play(); }
+      catch {
+        video.muted = true;
+        mutedRef.current = true;
+        setMuted(true);
+        try { await video.play(); } catch { setPlaying(false); }
       }
-    }, { threshold: [0, 0.25, 0.6, 0.85] });
-
-    observer.observe(stage);
-    return () => {
-      observer.disconnect();
+    };
+    const pauseIfInactive = () => {
       video.pause();
       if (activeSocialityFeedVideo === video) activeSocialityFeedVideo = null;
     };
-  }, [src]);
+    const observer = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.62 && !reducedMotion) void playWhenVisible();
+          else pauseIfInactive();
+        }, { threshold: [0, 0.25, 0.62, 0.85] })
+      : null;
+
+    observer?.observe(stage);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") {
+        pauseIfInactive();
+        return;
+      }
+      if (reducedMotion) return;
+      const rect = stage.getBoundingClientRect();
+      const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
+      const visibleRatio = rect.height > 0 ? visibleHeight / rect.height : 0;
+      if (visibleRatio >= 0.62) void playWhenVisible();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      pauseIfInactive();
+    };
+  }, [src, fallbackSrc]);
+
+  const handleVideoError = () => {
+    const video = videoRef.current;
+    if (!video || !fallbackSrc || fallbackSrc === src || fallbackAttemptedRef.current) {
+      setPlaying(false);
+      return;
+    }
+    fallbackAttemptedRef.current = true;
+    sourceLoadedRef.current = true;
+    video.src = fallbackSrc;
+    video.load();
+    void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+  };
 
   const togglePlayback = async () => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
+      if (!ensureVideoSource()) return;
+      if (activeSocialityFeedVideo && activeSocialityFeedVideo !== video) activeSocialityFeedVideo.pause();
+      activeSocialityFeedVideo = video;
       try { await video.play(); } catch { setPlaying(false); }
     } else {
       video.pause();
+      if (activeSocialityFeedVideo === video) activeSocialityFeedVideo = null;
     }
   };
 
@@ -350,13 +432,14 @@ function SocialityFeedVideo({ src, title, filter = "none" }) {
     <div ref={stageRef} className="sociality-feed-video-stage group" data-video-playing={playing ? "true" : "false"}>
       <video
         ref={videoRef}
-        src={src}
         muted
         playsInline
         loop
-        preload="metadata"
-        controls={false}
+        preload="none"
+        decoding="async"
+        disablePictureInPicture
         aria-label={title || "Vidéo publiée sur SOCIALITY"}
+        controls={false}
         style={{ filter: filter || "none" }}
         className="sociality-feed-video"
         onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
@@ -365,6 +448,7 @@ function SocialityFeedVideo({ src, title, filter = "none" }) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
+        onError={handleVideoError}
       />
       <div className="sociality-feed-video-topline" aria-hidden="true">
         <span className="sociality-feed-video-label"><span/> VIDÉO</span>
@@ -554,6 +638,108 @@ async function inspectWallpaperFile(file) {
   }
 }
 
+const SOCIALITY_FIRST_RUN_INTERESTS = ["Lifestyle", "Créativité", "Technologie", "Culture", "Sport", "Musique", "Photographie", "Voyage"];
+const SOCIALITY_FIRST_RUN_STYLES = [
+  { id: "explorer", title: "Explorateur", detail: "Découvrir de nouveaux sujets et créateurs.", symbol: "⌕" },
+  { id: "creator", title: "Créateur", detail: "Publier, partager et développer tes idées.", symbol: "✦" },
+  { id: "community", title: "Communauté", detail: "Suivre tes proches et participer aux échanges.", symbol: "◎" },
+  { id: "observer", title: "Observateur", detail: "Prendre le temps de regarder et enregistrer.", symbol: "◉" },
+];
+
+function SocialityWelcomeIntro({ onContinue }) {
+  return (
+    <section className="sociality-intro-screen" role="dialog" aria-modal="true" aria-labelledby="sociality-intro-title">
+      <div className="sociality-intro-atmosphere" aria-hidden="true"><i/><i/><i/></div>
+      <div className="sociality-intro-grain" aria-hidden="true"/>
+      <div className="sociality-intro-content">
+        <div className="sociality-intro-crown" aria-hidden="true">
+          <svg viewBox="0 0 72 58" fill="none"><path d="M7 15 21 27 35 7 50 27 65 15 59 47H13L7 15Z" fill="currentColor"/><path d="M14 53H58" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
+        </div>
+        <p className="sociality-intro-eyebrow">YOUR UNIVERSE STARTS HERE</p>
+        <h1 id="sociality-intro-title"><span>WELCOME</span><span>TO SOCIALITY</span></h1>
+        <p className="sociality-intro-tagline">MORE THAN SOCIAL.<br/><strong>IT'S YOUR WORLD.</strong></p>
+        <div className="sociality-intro-rule" aria-hidden="true"><span/><span/><span/></div>
+        <p className="sociality-intro-copy">Un espace pour découvrir, créer et partager à ta manière.</p>
+        <button type="button" className="sociality-intro-continue" onClick={onContinue}>DÉCOUVRIR SOCIALITY <span aria-hidden="true">↗</span></button>
+        <p className="sociality-intro-footnote">UNE NOUVELLE FAÇON DE RESTER CONNECTÉ</p>
+      </div>
+    </section>
+  );
+}
+
+function SocialityAlgoFirstRun({ onComplete }) {
+  const [step, setStep] = useState(0);
+  const [interests, setInterests] = useState([]);
+  const [usageStyle, setUsageStyle] = useState("explorer");
+  const [saving, setSaving] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  useEffect(() => {
+    setSpeechSupported(typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
+    return () => { try { window.speechSynthesis?.cancel(); } catch {} };
+  }, []);
+  useEffect(() => {
+    setSpeaking(false);
+    try { window.speechSynthesis?.cancel(); } catch {}
+  }, [step]);
+  const speakCurrentStep = () => {
+    if (!speechSupported || typeof window === "undefined") return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(`${current.title}. ${current.body}`);
+      utterance.lang = "fr-FR";
+      utterance.rate = 0.96;
+      utterance.pitch = 1.04;
+      const frenchVoice = window.speechSynthesis.getVoices().find((voice) => /^fr(-|_)/i.test(voice.lang));
+      if (frenchVoice) utterance.voice = frenchVoice;
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      window.speechSynthesis.speak(utterance);
+    } catch { setSpeaking(false); }
+  };
+  const stopSpeaking = () => {
+    try { window.speechSynthesis?.cancel(); } catch {}
+    setSpeaking(false);
+  };
+  const steps = [
+    { eyebrow: "RENCONTRE ALGO", title: "Je suis ALGO.", body: "Je suis le guide de ton univers SOCIALITY. Je t'aide à découvrir les fonctions, à organiser tes idées et à personnaliser les recommandations. Je fonctionne avec le moteur local de SOCIALITY : je ne prétends pas être une IA distante ni envoyer tes conversations à un fournisseur externe.", expression: "welcome" },
+    { eyebrow: "TON ACCUEIL", title: "Un fil qui te ressemble.", body: "Passe de Pour toi à Abonnements ou Amis. Actualise le fil pour retrouver les nouveautés. Les contenus déjà chargés restent présents pendant la synchronisation.", expression: "speaking" },
+    { eyebrow: "DÉCOUVRIR", title: "Explore au-delà de ton cercle.", body: "Recherche des membres et des créateurs, ouvre les profils, découvre leurs publications et suis les comptes qui t'intéressent.", expression: "curious" },
+    { eyebrow: "RÉELS", title: "Place aux vidéos.", body: "Fais défiler les vidéos, règle le son, mets en pause ou ouvre le plein écran. Une seule vidéo du fil est active à la fois pour préserver les ressources de ton appareil.", expression: "excited" },
+    { eyebrow: "CRÉER & CONSERVER", title: "Tes idées ont leur place.", body: "Le bouton + ouvre la création de publications, photos, vidéos et stories. Le Studio Réel sert à préparer une vidéo. Les favoris et collections t'aident à retrouver les contenus enregistrés.", expression: "writing" },
+    { eyebrow: "TON PROFIL", title: "Fais de ton profil ta signature.", body: "Personnalise ta photo, ta bannière, ta biographie, tes liens et les sections visibles. Les badges et le type de compte sont liés à ton identité SOCIALITY, pas à un simple décor.", expression: "proud" },
+    { eyebrow: "TES ESPACES & TES RÉGLAGES", title: "Garde la main sur ton univers.", body: "Configure la confidentialité, les amis proches, les notifications et les préférences d'affichage. Tu peux aussi retrouver tes contenus enregistrés, ton historique et tes brouillons.", expression: "thinking" },
+    { eyebrow: "TES CENTRES D'INTÉRÊT", title: "Qu'est-ce qui t'intéresse ?", body: "Choisis au moins un sujet. ALGO s'en servira pour ajuster l'ordre des suggestions. Tu pourras modifier tes choix dans les réglages et rien ne t'empêche d'explorer d'autres sujets.", expression: "curious" },
+    { eyebrow: "TON RYTHME", title: "Comment veux-tu utiliser SOCIALITY ?", body: "Choisis le mode qui décrit le mieux ton envie du moment : explorer, créer, échanger ou observer. Ce choix ne bloque aucune fonctionnalité et peut être modifié ensuite.", expression: "happy" },
+  ];
+  const current = steps[step];
+  const toggleInterest = (interest) => setInterests((currentValues) => currentValues.includes(interest) ? currentValues.filter((value) => value !== interest) : [...currentValues, interest]);
+  const finish = async () => {
+    if (!interests.length || saving) return;
+    setSaving(true);
+    try { await onComplete({ interests, usageStyle }); }
+    finally { setSaving(false); }
+  };
+  return (
+    <section className="sociality-algo-first-run" role="dialog" aria-modal="true" aria-labelledby="sociality-guide-title" data-guide-step={step}>
+      <div className="sociality-guide-orbit sociality-guide-orbit-a" aria-hidden="true"/><div className="sociality-guide-orbit sociality-guide-orbit-b" aria-hidden="true"/>
+      <div className="sociality-guide-panel">
+        <header className="sociality-guide-header"><div className="sociality-guide-brand"><span className="sociality-guide-mini-crown">♛</span><span><b>SOCIALITY</b><small>GUIDE DE PREMIÈRE VISITE</small></span></div><span className="sociality-guide-counter">{step + 1} <i>/</i> {steps.length}</span></header>
+        <div className="sociality-guide-progress" aria-label={`Étape ${step + 1} sur ${steps.length}`}><span style={{ width: `${((step + 1) / steps.length) * 100}%` }}/></div>
+        <div className="sociality-guide-main">
+          <div className="sociality-guide-character"><div className="sociality-guide-aura"/><AlgoFace expression={current.expression} color="#b9a5ff" enabled motion="expressive" tone="dark" className="sociality-guide-face"/><span className="sociality-guide-character-label">ALGO <i>•</i> À TON ÉCOUTE</span></div>
+          <div className="sociality-guide-message"><p className="sociality-guide-eyebrow">{current.eyebrow}</p><h2 id="sociality-guide-title" key={`title-${step}`}>{current.title}</h2><p className="sociality-guide-body" key={`body-${step}`}>{current.body}</p><button type="button" className="sociality-guide-listen" disabled={!speechSupported} onClick={speaking ? stopSpeaking : speakCurrentStep} aria-label={speaking ? "Arrêter la lecture d’ALGO" : "Écouter ALGO lire cette étape"}>{speechSupported ? (speaking ? "Ⅱ  Arrêter ALGO" : "▶  Écouter ALGO") : "Lecture audio non disponible sur cet appareil"}</button></div>
+          {step === 7 && <div className="sociality-guide-choices sociality-guide-interest-choices">{SOCIALITY_FIRST_RUN_INTERESTS.map((interest) => <button type="button" key={interest} aria-pressed={interests.includes(interest)} className={interests.includes(interest) ? "is-selected" : ""} onClick={() => toggleInterest(interest)}><span>{interests.includes(interest) ? "✓" : "+"}</span>{interest}</button>)}</div>}
+          {step === 8 && <div className="sociality-guide-choices sociality-guide-style-choices">{SOCIALITY_FIRST_RUN_STYLES.map((style) => <button type="button" key={style.id} aria-pressed={usageStyle === style.id} className={usageStyle === style.id ? "is-selected" : ""} onClick={() => setUsageStyle(style.id)}><span className="sociality-guide-style-symbol">{style.symbol}</span><span><b>{style.title}</b><small>{style.detail}</small></span><i>{usageStyle === style.id ? "✓" : ""}</i></button>)}</div>}
+        </div>
+        <footer className="sociality-guide-footer"><button type="button" className="sociality-guide-back" disabled={step === 0 || saving} onClick={() => setStep((value) => Math.max(0, value - 1))}>Retour</button>{step < steps.length - 1 ? <button type="button" className="sociality-guide-next" disabled={step === 7 && interests.length === 0} onClick={() => setStep((value) => Math.min(steps.length - 1, value + 1))}>{step === 7 ? `OK, continuer · ${interests.length} choisi(s)` : "OK, continuer"}<span aria-hidden="true">→</span></button> : <button type="button" className="sociality-guide-next" disabled={!interests.length || saving} onClick={() => void finish()}>{saving ? "Enregistrement…" : "Entrer dans SOCIALITY"}<span aria-hidden="true">→</span></button>}</footer>
+        <p className="sociality-guide-privacy">Tes préférences peuvent être modifiées à tout moment. Tu gardes le contrôle de ton fil.</p>
+      </div>
+    </section>
+  );
+}
+
 function AlgoFace({ expression = "idle", color = "#a78bfa", enabled = true, motion = "normal", tone = "dark", className = "" }) {
   const safeExpression = ["idle", "neutral", "morning", "evening", "sleep", "happy", "writing", "thinking", "speaking", "satisfied", "confused", "surprise", "curious", "excited", "astonished", "proud", "welcome", "sad"].includes(expression) ? expression : "idle";
   const faceColor = enabled ? color : "#b8b8c2";
@@ -736,6 +922,9 @@ export default function Home() {
   const [commentsLoaded, setCommentsLoaded] = useState({});
   const [commentsLoading, setCommentsLoading] = useState({});
   const [interestScores, setInterestScores] = useState({ Lifestyle: 1, Créativité: 2, Technologie: 1, Gaming: 1, Sport: 1, Musique: 1, Voyage: 1 });
+  const [algoInterests, setAlgoInterests] = useState([]);
+  const [algoUsageStyle, setAlgoUsageStyle] = useState("explorer");
+  const [algoOnboardingComplete, setAlgoOnboardingComplete] = useState(false);
   const [mutedCategories, setMutedCategories] = useState({});
   const [hiddenPosts, setHiddenPosts] = useState({});
   const [creatorAffinity, setCreatorAffinity] = useState({});
@@ -1021,6 +1210,8 @@ export default function Home() {
   const [appearanceSyncStatus, setAppearanceSyncStatus] = useState("local");
   const [appearanceSyncTick, setAppearanceSyncTick] = useState(0);
   const [serverDataStatus, setServerDataStatus] = useState("loading");
+  const [showBrandIntro, setShowBrandIntro] = useState(false);
+  const [showAlgoFirstRun, setShowAlgoFirstRun] = useState(false);
   const [serverRefreshing, setServerRefreshing] = useState(false);
   const feedRefreshInFlightRef = useRef(false);
   const refreshServerFeedRef = useRef(null);
@@ -1141,6 +1332,9 @@ export default function Home() {
         if (data.saved) setSaved(stripLegacySampleMap(data.saved));
         // Messages and conversations are loaded only from authenticated server routes.
         if (data.interestScores) setInterestScores(data.interestScores);
+        if (Array.isArray(data.algoInterests)) setAlgoInterests(data.algoInterests.filter((item) => SOCIALITY_FIRST_RUN_INTERESTS.includes(item)));
+        if (["explorer", "creator", "community", "observer"].includes(data.algoUsageStyle)) setAlgoUsageStyle(data.algoUsageStyle);
+        if (data.algoOnboardingComplete === true) setAlgoOnboardingComplete(true);
         if (data.mutedCategories) setMutedCategories(data.mutedCategories);
         if (data.hiddenPosts) setHiddenPosts(stripLegacySampleMap(data.hiddenPosts));
         if (data.creatorAffinity) setCreatorAffinity(stripLegacySampleMap(data.creatorAffinity));
@@ -1304,9 +1498,21 @@ export default function Home() {
           setChatMessages({});
           setCommunities([]); setCommunityPosts([]); setEvents([]);
           setServerUserId(authenticatedUser.id);
+          setAlgoOnboardingComplete(false);
+          setAlgoInterests([]);
+          setAlgoUsageStyle("explorer");
           setProfile({ ...authenticatedUser, avatar: authenticatedUser.avatar || "" });
           setProfileDraft({ name: authenticatedUser.name, handle: authenticatedUser.handle, nickname: "", bio: authenticatedUser.bio || "", links: "", accountType: authenticatedUser.accountType || "personal" });
           setServerAuthStatus("authenticated");
+          const firstRunPrefix = `sociality:first-run:v1:${authenticatedUser.id}`;
+          let localFirstRunDone = false;
+          let localIntroSeen = false;
+          try {
+            localFirstRunDone = window.localStorage.getItem(`${firstRunPrefix}:complete`) === "1";
+            localIntroSeen = window.localStorage.getItem(`${firstRunPrefix}:intro`) === "1" || window.localStorage.getItem("sociality:first-run:v1:device:intro") === "1";
+          } catch {}
+          setShowBrandIntro(false);
+          setShowAlgoFirstRun(false);
           try {
             const [preferencesResult, profileResult] = await Promise.allSettled([
               socialityRequest("/api/preferences", { method: "GET" }),
@@ -1343,12 +1549,32 @@ export default function Home() {
               if (profileResult.status === "fulfilled" && profileResult.value.profileCustomizationConfigured === true) {
                 setProfileAppearance(profileResult.value.user?.profileCustomization || DEFAULT_PROFILE_APPEARANCE);
               }
+              const storedAppearance = preferencesResult.status === "fulfilled" ? (preferencesResult.value.preferences || {}) : {};
+              const remoteFirstRunDone = storedAppearance.algoOnboardingComplete === true;
+              if (remoteFirstRunDone || localFirstRunDone) {
+                setAlgoOnboardingComplete(true);
+                try { window.localStorage.setItem("sociality:first-run:v1:device:intro", "1"); } catch {}
+                setShowBrandIntro(false);
+                setShowAlgoFirstRun(false);
+              } else if (localIntroSeen) {
+                setAlgoOnboardingComplete(false);
+                setShowBrandIntro(false);
+                setShowAlgoFirstRun(true);
+              } else {
+                setAlgoOnboardingComplete(false);
+                setShowBrandIntro(true);
+                setShowAlgoFirstRun(false);
+              }
             }
           } catch (preferenceError) {
             if (!cancelled) {
               appearanceSyncRef.current.ready = false;
               setAppearanceSyncStatus("unavailable");
               console.warn("SOCIALITY_APPEARANCE_SYNC_UNAVAILABLE", preferenceError?.status || "network");
+              if (!localFirstRunDone) {
+                if (localIntroSeen) setShowAlgoFirstRun(true);
+                else setShowBrandIntro(true);
+              }
             }
           }
           try {
@@ -1415,7 +1641,26 @@ export default function Home() {
         setSubscriptionTier("Free");
         setProfile(currentUser);
         setProfileDraft({ name: currentUser.name, handle: currentUser.handle, nickname: "", bio: currentUser.bio, links: "", accountType: currentUser.accountType || "personal" });
-        setServerAuthStatus(error?.status === 401 ? "guest" : "unavailable");
+        const authIsGuest = error?.status === 401;
+        setServerAuthStatus(authIsGuest ? "guest" : "unavailable");
+        if (authIsGuest) {
+          let deviceIntroSeen = false;
+          let deviceGuideDone = false;
+          try {
+            deviceIntroSeen = window.localStorage.getItem("sociality:first-run:v1:device:intro") === "1";
+            deviceGuideDone = window.localStorage.getItem("sociality:first-run:v1:device:complete") === "1";
+          } catch {}
+          if (deviceGuideDone) {
+            setShowBrandIntro(false);
+            setShowAlgoFirstRun(false);
+          } else if (deviceIntroSeen) {
+            setShowBrandIntro(false);
+            setShowAlgoFirstRun(true);
+          } else {
+            setShowBrandIntro(true);
+            setShowAlgoFirstRun(false);
+          }
+        }
       }
 
       try {
@@ -1674,6 +1919,35 @@ export default function Home() {
     };
   }, [page, serverAuthStatus]);
 
+  const hasPendingFeedVideo = posts.some((post) => post.mediaType === "video" &&
+    (post.mediaItems || []).some((media) => ["queued", "processing"].includes(String(media.processingStatus || "").toLowerCase())));
+
+  useEffect(() => {
+    if (page !== "Accueil" || serverAuthStatus !== "authenticated" || !serverUserId || !hasPendingFeedVideo) return undefined;
+    let cancelled = false;
+    let inFlight = false;
+    let attempts = 0;
+    const refreshOptimizedMedia = async () => {
+      if (cancelled || inFlight || attempts >= 36 || document.visibilityState !== "visible") return;
+      inFlight = true;
+      attempts += 1;
+      try {
+        const result = await socialityRequest("/api/posts?limit=60", { method: "GET" });
+        if (cancelled) return;
+        const nextPosts = (Array.isArray(result.posts) ? result.posts : []).map((row) => mapServerPost(row, serverUserId));
+        setPosts((current) => [
+          ...current.filter((post) => !post.serverBacked),
+          ...nextPosts,
+        ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        writeServerFeedCache(serverUserId, nextPosts);
+      } catch (error) {
+        console.debug("SOCIALITY_VIDEO_OPTIMIZATION_POLL_FAILED", { code: error?.code || error?.payload?.code || null });
+      } finally { inFlight = false; }
+    };
+    const timer = window.setInterval(() => { void refreshOptimizedMedia(); }, 10000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [page, serverAuthStatus, serverUserId, hasPendingFeedVideo]);
+
   const refreshServerRelationships = async () => {
     const result = await socialityRequest("/api/follows", { method: "GET" });
     const toAccount = (row) => ({
@@ -1896,6 +2170,9 @@ export default function Home() {
     cardRadius,
     pageBackgrounds,
     profileAppearance,
+    algoInterests,
+    algoUsageStyle,
+    algoOnboardingComplete,
     savedThemes: savedThemes.slice(0, 30).map((theme) => {
       const { wallpaperMediaKey, ...portableTheme } = theme || {};
       return { ...portableTheme, wallpaperMediaKey: "" };
@@ -1956,7 +2233,45 @@ export default function Home() {
             bannerCrop: sanitizeProfileCrop(candidate.bannerCrop),
       });
     }
+    if (Array.isArray(data.algoInterests)) setAlgoInterests([...new Set(data.algoInterests.filter((item) => SOCIALITY_FIRST_RUN_INTERESTS.includes(item)))]);
+    if (["explorer", "creator", "community", "observer"].includes(data.algoUsageStyle)) setAlgoUsageStyle(data.algoUsageStyle);
+    if (data.algoOnboardingComplete === true) setAlgoOnboardingComplete(true);
     if (Array.isArray(data.savedThemes)) setSavedThemes(data.savedThemes.slice(0, 30));
+  };
+
+  const finishAlgoFirstRun = async ({ interests, usageStyle }) => {
+    const selectedInterests = [...new Set((Array.isArray(interests) ? interests : []).filter((item) => SOCIALITY_FIRST_RUN_INTERESTS.includes(item)))];
+    if (!selectedInterests.length) return;
+    const nextScores = Object.fromEntries(SOCIALITY_FIRST_RUN_INTERESTS.map((item) => [item, selectedInterests.includes(item) ? 4 : 1]));
+    const nextStyle = ["explorer", "creator", "community", "observer"].includes(usageStyle) ? usageStyle : "explorer";
+    setAlgoInterests(selectedInterests);
+    setAlgoUsageStyle(nextStyle);
+    setAlgoOnboardingComplete(true);
+    setInterestScores(nextScores);
+    setAlgoPersonalization(true);
+    setShowAlgoFirstRun(false);
+    try {
+      const prefix = serverUserId ? `sociality:first-run:v1:${serverUserId}` : "sociality:first-run:v1:device";
+      window.localStorage.setItem(`${prefix}:intro`, "1");
+      window.localStorage.setItem(`${prefix}:complete`, "1");
+      window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
+      if (!serverUserId) window.localStorage.setItem("sociality:first-run:v1:device:complete", "1");
+    } catch {}
+    setAppearanceSyncTick((value) => value + 1);
+    if (serverAuthStatus === "authenticated" && serverUserId) {
+      try {
+        await socialityRequest("/api/algo/preferences", {
+          method: "PATCH",
+          body: { preferences: { interestScores: nextScores, mutedCategories, personalizationEnabled: true, chronological: false } },
+        });
+      } catch (error) {
+        console.warn("SOCIALITY_FIRST_RUN_ALGO_PREFERENCES_SAVE_FAILED", { status: error?.status || "network" });
+        notify("Tes choix sont gardés sur cet appareil. La synchronisation serveur sera réessayée.");
+      }
+      notify("Bienvenue dans SOCIALITY. Ton univers est prêt.");
+    } else {
+      notify("Tes préférences sont enregistrées sur cet appareil. Connecte-toi pour les synchroniser sur ton compte.");
+    }
   };
 
   useEffect(() => {
@@ -1975,13 +2290,13 @@ export default function Home() {
         watchHistory, blockedUsers, restrictedUsers, privacySettings, notificationSettings,
         closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames,
         feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences,
-        interestProfiles, activeInterestProfile, savedThemes, ftIdentity, ftConnections,
+        interestProfiles, activeInterestProfile, algoInterests, algoUsageStyle, algoOnboardingComplete, savedThemes, ftIdentity, ftConnections,
         wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus,
       })));
     } catch (error) {
       console.warn("SOCIALITY : stockage local saturé ou indisponible.", error);
     }
-  }, [hydrated, notes, saved, interestScores, mutedCategories, hiddenPosts, creatorAffinity, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, algoFacePreset, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperServerMediaId, wallpaperMediaType, wallpaperScope, wallpaperTargetPage, wallpaperAdjustments, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, accentColor, appearancePalette, appearancePaletteEnabled, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, fontFamily, fontScale, buttonRadius, cardRadius, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, storyArchive, highlights, watchHistory, blockedUsers, restrictedUsers, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, savedThemes, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus, pageBackgrounds, profileAppearance]);
+  }, [hydrated, notes, saved, interestScores, mutedCategories, hiddenPosts, creatorAffinity, algoMessages, algoCollections, algoPersonalization, algoChronological, algoFaceEnabled, algoFaceMotion, algoFacePreset, themePreference, ledColor, ledIntensity, ledEnabled, wallpaperStyle, wallpaperPromptSeen, wallpaperMediaKey, wallpaperServerMediaId, wallpaperMediaType, wallpaperScope, wallpaperTargetPage, wallpaperAdjustments, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperTone, wallpaperDetectedTone, accentColor, appearancePalette, appearancePaletteEnabled, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, fontFamily, fontScale, buttonRadius, cardRadius, pinnedChats, archivedChats, temporaryMessages, drafts, scheduledPosts, savedVideoProjects, storyArchive, highlights, watchHistory, blockedUsers, restrictedUsers, privacySettings, notificationSettings, closeFriends, profileLink, profileBanner, profileBannerMediaKey, contactNicknames, feedMode, recommendationIntensity, recommendationFrequency, sponsoredPreferences, interestProfiles, activeInterestProfile, algoInterests, algoUsageStyle, algoOnboardingComplete, savedThemes, ftIdentity, ftConnections, wellbeingSettings, premiumInterestSaved, ftAccountEmail, ftEmailStatus, pageBackgrounds, profileAppearance]);
 
   useEffect(() => {
     if (!hydrated || serverAuthStatus !== "authenticated" || !appearanceSyncRef.current.ready) return undefined;
@@ -2020,7 +2335,7 @@ export default function Home() {
     return () => {
       if (appearanceSyncRef.current.timer) window.clearTimeout(appearanceSyncRef.current.timer);
     };
-  }, [hydrated, serverAuthStatus, appearanceSyncTick, themePreference, wallpaperTone, wallpaperStyle, wallpaperServerMediaId, wallpaperMediaType, wallpaperScope, wallpaperTargetPage, wallpaperAdjustments, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperDetectedTone, ledColor, ledIntensity, ledEnabled, accentColor, appearancePalette, appearancePaletteEnabled, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, fontFamily, fontScale, buttonRadius, cardRadius, pageBackgrounds, profileAppearance, savedThemes]);
+  }, [hydrated, serverAuthStatus, appearanceSyncTick, themePreference, wallpaperTone, wallpaperStyle, wallpaperServerMediaId, wallpaperMediaType, wallpaperScope, wallpaperTargetPage, wallpaperAdjustments, wallpaperPattern, wallpaperColorA, wallpaperColorB, wallpaperDetectedTone, ledColor, ledIntensity, ledEnabled, accentColor, appearancePalette, appearancePaletteEnabled, navGlassOpacity, navGlassBlur, uiDensity, fontStyle, fontFamily, fontScale, buttonRadius, cardRadius, pageBackgrounds, profileAppearance, algoInterests, algoUsageStyle, algoOnboardingComplete, savedThemes]);
 
   useEffect(() => {
     const retryWhenOnline = () => setAppearanceSyncTick((value) => value + 1);
@@ -2414,8 +2729,12 @@ export default function Home() {
     const key = `${action}:${jobId || "settings"}`;
     setAdminVideoActionBusy(key);
     try {
-      await socialityRequest("/api/admin/video", { method: "POST", body: { action, jobId, settings } });
-      notify(action === "retry" ? "Traitement vidéo remis en file." : action === "cancel" ? "Annulation du traitement demandée." : "Configuration vidéo enregistrée.");
+      const result = await socialityRequest("/api/admin/video", { method: "POST", body: { action, jobId, settings } });
+      if (action === "retry") notify("Traitement vidéo remis en file.");
+      else if (action === "cancel") notify("Annulation du traitement demandée.");
+      else if (action === "enqueue_pending") notify(`${Number(result.queued || 0)} ancienne(s) vidéo(s) ajoutée(s) à la file.`);
+      else if (action === "reprocess") notify("La vidéo a été ajoutée à la file de ré-encodage HD.");
+      else notify("Configuration vidéo enregistrée.");
       await loadAdminVideo();
     } catch (error) {
       notify(error?.message || "La commande administrative n'a pas abouti.");
@@ -2868,9 +3187,13 @@ export default function Home() {
     setPostPublishing(true);
 
     let preparedMedia = null;
+    let mediaCompleteStarted = false;
     try {
       let result;
       if (selected.length) {
+        // Compress images sequentially so low-memory phones do not allocate several full-size bitmaps at once.
+        const uploadFiles = [];
+        for (const item of selected) uploadFiles.push(await optimizeSocialityImageUpload(item.file));
         // Never send binary files through a Vercel Function request body. Vercel
         // applies a small request payload limit, so obtain short-lived signed
         // URLs, upload each file directly to Neon Object Storage, then commit
@@ -2881,10 +3204,10 @@ export default function Home() {
             action: "prepare",
             postId: editing ? String(editing.id) : undefined,
             replaceMedia: Boolean(editing),
-            files: selected.map((item) => ({
-              fileName: item.name || item.file?.name || "sociality-media",
-              mimeType: item.file?.type || item.type,
-              sizeBytes: Number(item.file?.size || 0),
+            files: selected.map((item, index) => ({
+              fileName: uploadFiles[index]?.name || item.name || item.file?.name || "sociality-media",
+              mimeType: uploadFiles[index]?.type || item.file?.type || item.type,
+              sizeBytes: Number(uploadFiles[index]?.size || item.file?.size || 0),
             })),
           },
         });
@@ -2894,8 +3217,9 @@ export default function Home() {
 
         for (let index = 0; index < selected.length; index += 1) {
           const item = selected[index];
+          const uploadFile = uploadFiles[index];
           const signed = preparedMedia.items[index];
-          if (!item.file || !signed?.uploadUrl || !signed?.ticket || !signed?.uploadHeaders) {
+          if (!uploadFile || !signed?.uploadUrl || !signed?.ticket || !signed?.uploadHeaders) {
             throw new Error(`Le transfert du média ${index + 1} n'a pas pu être préparé. Réimporte le fichier.`);
           }
           await new Promise((resolve, reject) => {
@@ -2905,14 +3229,18 @@ export default function Home() {
             request.timeout = 480000;
             request.addEventListener("load", () => {
               if (request.status >= 200 && request.status < 300) resolve();
-              else reject(new Error(`Neon a refusé « ${item.name || `média ${index + 1}`} » (HTTP ${request.status}). Vérifie les autorisations CORS du stockage.`));
+              else {
+                const detail = describeStorageUploadResponse(request);
+                reject(new Error(`Neon a refusé « ${item.name || `média ${index + 1}`} » (HTTP ${request.status})${detail ? ` · ${detail}` : ""}. Vérifie le bucket, les autorisations et le CORS du stockage.`));
+              }
             });
             request.addEventListener("error", () => reject(new Error("Le navigateur n'a pas pu joindre le stockage Neon. Vérifie le CORS du bucket et ta connexion.")));
             request.addEventListener("timeout", () => reject(new Error(`Le transfert de « ${item.name || `média ${index + 1}`} » a expiré. Réessaie avec une connexion stable.`)));
-            request.send(item.file);
+            request.send(uploadFile);
           });
         }
 
+        mediaCompleteStarted = true;
         result = await socialityRequest("/api/posts/media-upload", {
           method: "POST",
           body: {
@@ -2958,7 +3286,9 @@ export default function Home() {
     } catch (error) {
       // Abort removes only orphaned uploads; the server checks whether a ticket
       // has already been attached to a committed post before deleting an object.
-      if (preparedMedia?.items?.length) {
+      // Once completion is sent, PostgreSQL may already have committed.
+      // Never race an uncertain commit with an abort that could delete referenced media.
+      if (preparedMedia?.items?.length && !mediaCompleteStarted) {
         await socialityRequest("/api/posts/media-upload", {
           method: "POST",
           body: { action: "abort", tickets: preparedMedia.items.map((item) => item.ticket) },
@@ -4842,7 +5172,7 @@ export default function Home() {
   };
 
   if (!hydrated || serverAuthStatus === "checking" || serverDataStatus === "loading") {
-    return <main className="min-h-[100dvh] grid place-items-center bg-[#080808] px-6 text-white" aria-live="polite"><div className="text-center"><img src="/sociality-mark.png" alt="SOCIALITY" className="mx-auto h-14 w-14 object-contain"/><p className="mt-5 text-xs font-semibold tracking-[.22em] text-white/55">SOCIALITY</p><div className="mx-auto mt-5 h-1 w-36 overflow-hidden rounded-full bg-white/10"><div className="h-full w-1/2 animate-pulse rounded-full bg-white/75"/></div><p className="mt-3 text-[11px] text-white/45">Connexion sécurisée et synchronisation du fil…</p></div></main>;
+    return <main className="sociality-boot-loader" aria-live="polite" aria-busy="true"><div className="sociality-boot-smoke" aria-hidden="true"><i/><i/><i/><i/></div><div className="sociality-boot-core"><div className="sociality-boot-emblem"><svg viewBox="0 0 72 58" fill="none" aria-hidden="true"><path d="M7 15 21 27 35 7 50 27 65 15 59 47H13L7 15Z" fill="currentColor"/><path d="M14 53H58" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg></div><span className="sociality-boot-ring" aria-hidden="true"/><p className="sociality-boot-wordmark">SOCIALITY</p><p className="sociality-boot-status">Connexion sécurisée et synchronisation du fil…</p><div className="sociality-boot-progress"><span/></div></div><span className="sociality-boot-footer">MORE THAN SOCIAL · IT'S YOUR WORLD</span></main>;
   }
 
   return (
@@ -5999,11 +6329,12 @@ export default function Home() {
                   {adminSection==="video" && <section>
                     <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/35">ALGO VIDEO ENGINE · V48</p><h2 className="mt-1 text-xl font-black">Video Control Center</h2><p className="mt-1 text-[10px] text-white/45">File de traitement persistante, diffusion HLS et commandes contrôlées côté serveur.</p></div><button onClick={()=>void loadAdminVideo()} disabled={adminVideoLoading} className="rounded-xl border border-white/10 bg-white/[.06] px-3 py-2 text-[9px] font-black text-white">{adminVideoLoading?"Actualisation…":"Actualiser les métriques"}</button></div>
                     {adminVideoError && <div role="alert" className="mb-4 rounded-xl border border-rose-300/20 bg-rose-300/[.07] p-3 text-[10px] text-rose-100">{adminVideoError} <button onClick={()=>void loadAdminVideo()} className="ml-2 font-black underline">Réessayer</button></div>}
+                    {adminVideoData?.permissions?.canManageJobs && <article className="mb-4 flex flex-col gap-3 rounded-2xl border border-white/[.08] bg-[#151a23] p-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><h3 className="text-[11px] font-black">Optimisation des anciennes vidéos</h3><p className="mt-1 text-[8px] leading-4 text-white/45">Ajoute jusqu’à 10 vidéos originales non encore traitées à la file. Les fichiers originaux restent conservés.</p></div><button type="button" onClick={()=>void runAdminVideoAction("enqueue_pending")} disabled={!!adminVideoActionBusy} className="shrink-0 rounded-xl bg-white px-4 py-3 text-[9px] font-black text-[#11151d] disabled:opacity-40">{adminVideoActionBusy.startsWith("enqueue_pending:")?"Mise en file…":"Optimiser 10 anciennes vidéos"}</button></article>}
                     <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{[{key:"total",label:"Traitements"},{key:"queued",label:"En attente"},{key:"processing",label:"En cours"},{key:"completed",label:"Terminés"},{key:"failed",label:"Échecs"},{key:"cancelled",label:"Annulés"},{key:"average_seconds",label:"Durée moyenne · s"},{key:"output_bytes",label:"Octets générés"}].map((item)=><article key={item.key} className="rounded-xl border border-white/[.08] bg-[#151a23] p-3"><b className="block text-lg font-black">{adminVideoData?.metrics?.[item.key]==null?"—":Number(adminVideoData.metrics[item.key]).toLocaleString("fr-FR")}</b><small className="mt-1 block text-[8px] text-white/40">{item.label}</small></article>)}</div>
                     <div className="mb-4 grid gap-3 sm:grid-cols-2"><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Workers de transcodage</h3><div className="mt-3 space-y-2">{adminVideoData?.workers?.map(worker=><div key={worker.worker_id} className="flex items-center justify-between gap-2 rounded-xl bg-black/15 p-2.5"><span className="min-w-0"><b className="block truncate text-[9px]">{worker.worker_id}</b><small className="text-[8px] text-white/40">{worker.current_job_id?`Job ${worker.current_job_id}`:"Au repos"} · {worker.version}</small></span><span className={`rounded-full px-2 py-1 text-[8px] font-black ${worker.online?"bg-emerald-300/10 text-emerald-200":"bg-amber-300/10 text-amber-200"}`}>{worker.online?worker.status:"HORS LIGNE"}</span></div>)}{!adminVideoData?.workers?.length&&<p className="text-[9px] text-white/40">Aucun worker enregistré. Installe et démarre le processus scripts/sociality-video-worker.mjs pour traiter la file.</p>}</div></article>
                     <article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Stockage média</h3><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-xl bg-black/15 p-3"><b className="text-sm">{(Number(adminVideoData?.storage?.original_bytes||0)/1048576).toFixed(1)} Mo</b><small className="mt-1 block text-[8px] text-white/40">Originaux conservés</small></div><div className="rounded-xl bg-black/15 p-3"><b className="text-sm">{(Number(adminVideoData?.storage?.derived_bytes||0)/1048576).toFixed(1)} Mo</b><small className="mt-1 block text-[8px] text-white/40">Playlists dérivées suivies</small></div></div><p className="mt-3 text-[8px] leading-4 text-white/35">Le calcul des dérivés est basé sur les playlists enregistrées. Les segments HLS restent dans le stockage objet et ne sont jamais confondus avec les originaux.</p></article></div>
                     {adminVideoData?.permissions?.canManageSettings && <article className="mb-4 rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><div className="mb-3"><h3 className="text-[11px] font-black">Configuration du moteur</h3><p className="mt-1 text-[8px] text-white/40">Réservée au super-administrateur. Les changements sont journalisés.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="flex items-center justify-between gap-2 text-[9px] text-white/70">Moteur actif<input type="checkbox" checked={adminVideoSettingsDraft.enabled} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,enabled:e.target.checked}))} className="accent-white"/></label><label className="flex items-center justify-between gap-2 text-[9px] text-white/70">ALGO Pro actif<input type="checkbox" checked={adminVideoSettingsDraft.premiumEnabled} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,premiumEnabled:e.target.checked}))} className="accent-white"/></label><label className="text-[9px] text-white/60">Résolution maximale<select value={adminVideoSettingsDraft.maxOutputHeight} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,maxOutputHeight:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white">{[480,720,1080,1440,2160].map(x=><option key={x} value={x}>{x}p</option>)}</select></label><label className="text-[9px] text-white/60">Durée des segments HLS<select value={adminVideoSettingsDraft.segmentSeconds} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,segmentSeconds:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white">{[4,6,8,10].map(x=><option key={x} value={x}>{x} secondes</option>)}</select></label><label className="text-[9px] text-white/60">Tentatives maximum<input type="number" min="1" max="10" value={adminVideoSettingsDraft.maxAttempts} onChange={e=>setAdminVideoSettingsDraft(v=>({...v,maxAttempts:Number(e.target.value)}))} className="mt-1 block w-full rounded-lg border border-white/10 bg-[#202631] p-2 text-xs text-white"/></label></div><button onClick={()=>void runAdminVideoAction("settings","",adminVideoSettingsDraft)} disabled={!!adminVideoActionBusy} className="mt-3 rounded-xl bg-white px-4 py-2.5 text-[9px] font-black text-[#11151d] disabled:opacity-40">{adminVideoActionBusy==="settings:settings"?"Enregistrement…":"Enregistrer la configuration"}</button></article>}
-                    <article className="overflow-hidden rounded-2xl border border-white/[.08] bg-[#151a23]"><div className="border-b border-white/[.07] p-4"><h3 className="text-[11px] font-black">File des traitements vidéo</h3><p className="mt-1 text-[8px] text-white/40">Les administrateurs peuvent relancer les échecs et demander l'annulation d'un job actif. Les originaux ne sont jamais supprimés.</p></div><div className="space-y-2 p-3">{adminVideoData?.jobs?.map(job=><div key={job.id} className="rounded-xl border border-white/[.06] bg-black/15 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><b className="block truncate text-[9px]">{job.file_name||job.media_id} · {job.mode==="premium"?"ALGO PRO":"STANDARD"}</b><small className="mt-1 block text-[8px] text-white/40">{job.id} · {job.stage} · {new Date(job.created_at).toLocaleString("fr-FR")}</small></div><span className={`rounded-full px-2 py-1 text-[8px] font-black ${job.status==="completed"?"bg-emerald-300/10 text-emerald-200":job.status==="failed"?"bg-rose-300/10 text-rose-200":job.status==="processing"?"bg-sky-300/10 text-sky-200":"bg-white/10 text-white/60"}`}>{job.status} · {job.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-white/75" style={{width:`${Number(job.progress)||0}%`}}/></div>{job.error_message&&<p className="mt-2 text-[8px] leading-4 text-rose-200/80">{job.error_code||"ERREUR"} · {job.error_message}</p>}{adminVideoData?.permissions?.canManageJobs&&<div className="mt-2 flex flex-wrap gap-2">{["failed","cancelled"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("retry",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-white/15 px-3 py-1.5 text-[8px] font-bold text-white/80 disabled:opacity-40">Relancer</button>}{["queued","processing"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("cancel",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-rose-300/20 px-3 py-1.5 text-[8px] font-bold text-rose-200 disabled:opacity-40">Annuler le traitement</button>}</div>}<details className="mt-3 rounded-lg border border-white/[.06] bg-black/10 p-2"><summary className="cursor-pointer text-[8px] font-bold text-white/55">Inspecter les métadonnées source / sortie</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[8px] leading-4 text-white/45">{JSON.stringify({mimeType:job.mime_type,sourceBytes:job.source_bytes,source:job.source_metadata||{},output:job.output_metadata||{},manifestReady:Boolean(job.manifest_key)},null,2)}</pre></details></div>)}{!adminVideoData?.jobs?.length&&<p className="p-6 text-center text-[9px] text-white/40">Aucun traitement vidéo enregistré.</p>}</div></article>
+                    <article className="overflow-hidden rounded-2xl border border-white/[.08] bg-[#151a23]"><div className="border-b border-white/[.07] p-4"><h3 className="text-[11px] font-black">File des traitements vidéo</h3><p className="mt-1 text-[8px] text-white/40">Les administrateurs peuvent relancer les échecs et demander l'annulation d'un job actif. Les originaux ne sont jamais supprimés.</p></div><div className="space-y-2 p-3">{adminVideoData?.jobs?.map(job=><div key={job.id} className="rounded-xl border border-white/[.06] bg-black/15 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 flex-1"><b className="block truncate text-[9px]">{job.file_name||job.media_id} · {job.mode==="premium"?"ALGO PRO":"STANDARD"}</b><small className="mt-1 block text-[8px] text-white/40">{job.id} · {job.stage} · {new Date(job.created_at).toLocaleString("fr-FR")}</small></div><span className={`rounded-full px-2 py-1 text-[8px] font-black ${job.status==="completed"?"bg-emerald-300/10 text-emerald-200":job.status==="failed"?"bg-rose-300/10 text-rose-200":job.status==="processing"?"bg-sky-300/10 text-sky-200":"bg-white/10 text-white/60"}`}>{job.status} · {job.progress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-white/75" style={{width:`${Number(job.progress)||0}%`}}/></div>{job.error_message&&<p className="mt-2 text-[8px] leading-4 text-rose-200/80">{job.error_code||"ERREUR"} · {job.error_message}</p>}{adminVideoData?.permissions?.canManageJobs&&<div className="mt-2 flex flex-wrap gap-2">{["failed","cancelled"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("retry",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-white/15 px-3 py-1.5 text-[8px] font-bold text-white/80 disabled:opacity-40">Relancer</button>}{["queued","processing"].includes(job.status)&&<button onClick={()=>void runAdminVideoAction("cancel",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-rose-300/20 px-3 py-1.5 text-[8px] font-bold text-rose-200 disabled:opacity-40">Annuler le traitement</button>}{job.status==="completed"&&<button onClick={()=>void runAdminVideoAction("reprocess",job.id)} disabled={!!adminVideoActionBusy} className="rounded-lg border border-sky-300/20 px-3 py-1.5 text-[8px] font-bold text-sky-100 disabled:opacity-40">Ré-optimiser en version légère</button>}</div>}<details className="mt-3 rounded-lg border border-white/[.06] bg-black/10 p-2"><summary className="cursor-pointer text-[8px] font-bold text-white/55">Inspecter les métadonnées source / sortie</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[8px] leading-4 text-white/45">{JSON.stringify({mimeType:job.mime_type,sourceBytes:job.source_bytes,source:job.source_metadata||{},output:job.output_metadata||{},manifestReady:Boolean(job.manifest_key)},null,2)}</pre></details></div>)}{!adminVideoData?.jobs?.length&&<p className="p-6 text-center text-[9px] text-white/40">Aucun traitement vidéo enregistré.</p>}</div></article>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2"><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Diagnostic technique</h3><div className="mt-3 space-y-2 text-[9px] text-white/60">{[{key:"jobs_table_ready",label:"File vidéo V48"},{key:"variants_table_ready",label:"Versions HLS"},{key:"audit_table_ready",label:"Journal d'audit"}].map(item=><div key={item.key} className="flex items-center justify-between"><span>{item.label}</span><b className={adminVideoData?.diagnostics?.[item.key]===true?"text-emerald-200":"text-rose-200"}>{adminVideoData?.diagnostics?.[item.key]===true?"OK":"Indisponible"}</b></div>)}<small className="block break-all text-white/30">Base : {adminVideoData?.diagnostics?.database_name||"—"} · {adminVideoData?.diagnostics?.database_time?new Date(adminVideoData.diagnostics.database_time).toLocaleString("fr-FR"):""}</small></div></article><article className="rounded-2xl border border-white/[.08] bg-[#151a23] p-4"><h3 className="text-[11px] font-black">Audit administratif immuable</h3><div className="mt-3 max-h-52 space-y-2 overflow-y-auto">{adminVideoData?.audit?.map(entry=><div key={entry.id} className="border-b border-white/[.06] pb-2 last:border-0"><b className="block text-[9px] text-white/80">{entry.action}</b><span className="block text-[8px] text-white/45">{entry.actor_label} · {entry.actor_role} · {entry.target_type} {entry.target_id||""}</span><small className="text-[8px] text-white/30">{new Date(entry.created_at).toLocaleString("fr-FR")}</small></div>)}{!adminVideoData?.audit?.length&&<p className="text-[8px] text-white/35">Aucune action sensible enregistrée pour le moment.</p>}</div><p className="mt-2 text-[8px] text-white/30">Les lignes de ce journal sont protégées contre UPDATE et DELETE par le moteur SQL.</p></article></div>
                     <p className="mt-3 text-[8px] leading-4 text-white/30">Le pipeline utilise FFmpeg et des filtres spatiaux. Il n'emploie pas de modèle neuronal d'IA : un upscale Lanczos ne recrée pas les détails d'une vidéo basse résolution.</p>
                   </section>}
@@ -6137,13 +6468,13 @@ export default function Home() {
 
           {page === "Enregistrés" && <><SectionTitle eyebrow="COLLECTION PERSONNELLE · SOCIALITY" title="Mes favoris" subtitle="Toutes les publications que tu as choisi de garder, réunies dans leur propre espace."/><div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] px-4 py-3"><div><p className="text-[10px] font-black uppercase tracking-[.14em] text-[var(--adaptive-muted)]">Ta collection</p><p className="mt-1 text-sm font-extrabold text-[var(--adaptive-ink)]">{visiblePosts.length} publication(s) enregistrée(s)</p></div><button onClick={() => goTo("Découvrir")} className="rounded-full border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3.5 py-2 text-[10px] font-bold text-[var(--adaptive-ink)]">Découvrir du contenu <Icon name="arrow" size={12} className="ml-1 inline"/></button></div>{visiblePosts.length === 0 && <div className="rounded-[22px] border border-dashed border-[#3a4250] bg-[#171c26] p-10 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2b2442] text-[#a78bfa]"><Icon name="bookmark" size={22}/></span><p className="mt-4 font-extrabold">Aucun favori pour le moment</p><p className="mt-1 text-sm text-[#9eabbd]">Enregistre une publication pour la retrouver ici.</p><button onClick={() => goTo("Accueil")} className="mt-4 rounded-full bg-[#a78bfa] px-4 py-2.5 text-xs font-bold text-white">Retour au fil</button></div>}</>}
 
-          {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => { const primaryPostMedia = post.image || post.mediaItems?.[0]?.url || ""; return <article key={post.id} data-post-media={post.mediaType === "video" ? "video" : "standard"} className={`sociality-feed-post overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49] ${post.mediaType === "video" ? "sociality-video-post" : ""}`}>
+          {(page === "Accueil" || page === "Enregistrés") && <div className="space-y-4">{visiblePosts.map((post) => { const firstMedia = post.mediaItems?.[0] || null; const primaryPostMedia = firstMedia?.compatibleUrl || post.image || firstMedia?.url || ""; return <article key={post.id} data-post-media={post.mediaType === "video" ? "video" : "standard"} className={`sociality-feed-post overflow-hidden rounded-[23px] border border-[#343b48] bg-[#171c26] shadow-[0_3px_18px_rgba(32,26,50,.025)] transition hover:border-[#343a49] ${post.mediaType === "video" ? "sociality-video-post" : ""}`}>
             {page === "Enregistrés" && <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[.025] px-4 py-2.5 sm:px-5"><span className="text-[9px] font-black uppercase tracking-[.13em] text-[#9daabc]">Dans tes favoris</span><button type="button" onClick={() => { setProfilePostDetail(post); setModal("profile-post"); }} className="rounded-full border border-white/10 px-3 py-1.5 text-[9px] font-bold text-[#d7ccff] transition hover:bg-white/10">Ouvrir la publication d'origine <Icon name="arrow" size={11} className="ml-1 inline"/></button></div>}
             <div className="flex items-center gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5"><button type="button" onClick={()=>openAccount(post.author)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={post.author} size="h-10 w-10"/><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-extrabold">{post.author.nickname || post.author.name}</span><IdentityBadgeList identity={post.author} compact/><IdentityTypePill accountType={post.author?.accountType}/>{post.author.verified && !(post.author?.verificationStatus === "verified" || post.author?.identityBadges?.includes("verified")) && <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#a78bfa] text-white"><Icon name="check" size={10}/></span>}<span className="text-[10px] text-[#9ba8ba]">· {post.time}</span></span><span className="mt-0.5 block text-[10px] text-[#a2adbf]">{post.author.handle} <span className="mx-1">·</span><span className="font-bold text-[#a78bfa]">{post.category}</span></span></span></button><div className="relative"><button onClick={() => setOpenPostMenu((current) => current === post.id ? null : post.id)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#202631]" aria-label="Plus d'options"><Icon name="more" size={20}/></button>{openPostMenu === post.id && <div className="absolute right-0 top-10 z-30 w-[210px] rounded-2xl border border-[#343b48] bg-[#171c26] p-1.5 shadow-[0_14px_40px_rgba(30,24,48,.16)]"><button onClick={() => { setAlgoFocus({ category: post.category, followed: !!following[post.author?.name] }); setShowAlgoInfo(true); setOpenPostMenu(null); }} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Pourquoi cette publication ?</button><button onClick={() => showLessFromTopic(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Voir moins de « {post.category} »</button><button onClick={() => hidePostFromFeed(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Masquer cette publication</button><button onClick={() => repostPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Republication</button>{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void requestAlgoVideoEnhancement(post,"standard")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333]">✦ ALGO · Améliorer ma vidéo</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void requestAlgoVideoEnhancement(post,"premium")} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">✦ ALGO Pro · Amélioration avancée</button>}</>}{post.own && post.serverBacked && post.mediaType === "video" && <><div className="my-1 border-t border-white/10"/><button onClick={() => void updatePostDownloadPermissions(post, { downloadAllowed: !post.downloadAllowed, premiumNoWatermarkAllowed: post.downloadAllowed ? false : post.premiumNoWatermarkAllowed })} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">{post.downloadAllowed ? "Désactiver les téléchargements" : "Autoriser les téléchargements"}</button>{(String(profile.subscriptionTier||"free").toLowerCase() !== "free" || ["admin","semi_admin","semi-admin","super_admin","super-admin"].includes(String(profile.role||"").toLowerCase())) && <button onClick={() => void updatePostDownloadPermissions(post, { downloadAllowed: true, premiumNoWatermarkAllowed: !post.premiumNoWatermarkAllowed })} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#e9d9a8] hover:bg-[#252333]">{post.premiumNoWatermarkAllowed ? "Désactiver l'export Premium sans filigrane" : "Autoriser l'export Premium sans filigrane"}</button>}</>}{!post.own && post.serverBacked && post.mediaType === "video" && post.downloadAllowed && <button onClick={() => { setOpenPostMenu(null); void downloadPostVideo(post); }} disabled={exportingPostId === String(post.id)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#d8cbff] hover:bg-[#252333] disabled:opacity-50">{exportingPostId === String(post.id) ? "Préparation de l'export…" : "Télécharger avec filigrane SOCIALITY"}</button>}<button onClick={() => reportPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff9ab1] hover:bg-[#3a2632]">Signaler</button>{!post.own && <><button onClick={() => { const name = post.author?.name || "Membre"; setBlockedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} a été bloqué sur cet appareil.`); }}>Bloquer {post.author?.name}</button><button onClick={() => { const name = post.author?.name || "Membre"; setRestrictedUsers((current)=>current.includes(name)?current:[...current,name]); setOpenPostMenu(null); notify(`${name} est restreint localement.`); }}>Restreindre {post.author?.name}</button></>}{post.own && <><button onClick={() => beginEditPost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#bac2d0] hover:bg-[#252333]">Modifier</button><button onClick={() => deletePost(post)} className="w-full rounded-xl px-3 py-2.5 text-left text-[11px] font-semibold text-[#ff809f] hover:bg-[#3a2632]">Supprimer</button></>}</div>}</div></div>
             {post.text && post.mediaType !== "video" && <p className="px-4 pb-4 text-[13px] leading-[1.75] text-[#c5cbd7] sm:px-5">{post.text}</p>}
             {post.location && post.mediaType !== "video" && <p className="px-4 pb-3 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
             {post.mediaType !== "video" && ((post.tags || []).length > 0 || (post.mentions || []).length > 0) && <div className="flex flex-wrap gap-1.5 px-4 pb-3 sm:px-5">{(post.tags || []).map((tag) => <button key={tag} onClick={() => { setSearch(tag); setPage("Accueil"); }} className="text-[10px] font-bold text-[#a78bfa]">#{tag}</button>)}{(post.mentions || []).map((mention) => <button key={mention} onClick={() => { setSearch(mention.replace(/^@/,"")); setPage("Accueil"); }} className="text-[10px] font-bold text-[#66c7ee]">{mention}</button>)}</div>}
-            {primaryPostMedia && (post.mediaType === "video" ? <div className="sociality-post-video-wrap"><SocialityFeedVideo key={`${post.id}-video-player`} src={primaryPostMedia} title={`Vidéo publiée par ${post.author?.nickname || post.author?.name || "un membre"}`} filter={post.mediaFilter || "none"}/></div> : <div className="relative mx-3 overflow-hidden rounded-[17px] bg-[#2e3440] sm:mx-4"><img src={primaryPostMedia} alt={`Publication de ${post.author?.name || "un membre"}`} loading="lazy" style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full object-cover"/></div>)}
+            {primaryPostMedia && (post.mediaType === "video" ? <div className="sociality-post-video-wrap"><SocialityFeedVideo key={`${post.id}-video-player`} src={primaryPostMedia} fallbackSrc={firstMedia?.originalUrl || ""} title={`Vidéo publiée par ${post.author?.nickname || post.author?.name || "un membre"}`} filter={post.mediaFilter || "none"}/></div> : <div className="relative mx-3 overflow-hidden rounded-[17px] bg-[#2e3440] sm:mx-4"><img src={primaryPostMedia} alt={`Publication de ${post.author?.name || "un membre"}`} loading="lazy" style={{ filter: post.mediaFilter || "none" }} className="max-h-[560px] w-full object-cover"/></div>)}
             {(post.mediaItems || []).length > 1 && <div className="mt-2 flex gap-2 overflow-x-auto px-3 sm:px-4">{post.mediaItems.slice(1).map((media,index) => <div key={`${post.id}-${index}`} className="w-28 shrink-0 overflow-hidden rounded-xl bg-[#222934]">{media.type?.startsWith("video/") ? <video src={media.url} muted playsInline preload="metadata" className="h-24 w-full object-cover"/> : <img src={media.url} alt="Média supplémentaire" className="h-24 w-full object-cover"/>}</div>)}</div>}
             {post.mediaType === "video" && post.text && <p className="px-4 pt-3 text-[13px] leading-[1.65] text-[#c5cbd7] sm:px-5">{post.text}</p>}
             {post.mediaType === "video" && post.location && <p className="px-4 pt-2 text-[10px] text-[#8e9bae] sm:px-5">⌖ {post.location} · {post.audience || "Public"}</p>}
@@ -6766,6 +7097,15 @@ export default function Home() {
         .sociality-shell:is([data-page-surface="mist"],[data-page-surface="surface"],[data-page-surface="contrast"]) .sociality-global-wallpaper { display:none !important; }
         .sociality-shell .sociality-wallpaper-theme-wash { pointer-events:none !important; }
       `}</style>
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showBrandIntro && <SocialityWelcomeIntro onContinue={() => {
+        try {
+          window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
+          if (serverUserId) window.localStorage.setItem(`sociality:first-run:v1:${serverUserId}:intro`, "1");
+        } catch {}
+        setShowBrandIntro(false);
+        setShowAlgoFirstRun(true);
+      }}/>}
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showAlgoFirstRun && <SocialityAlgoFirstRun onComplete={finishAlgoFirstRun}/>}
       {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
     </div>
   );

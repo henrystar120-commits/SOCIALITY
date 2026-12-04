@@ -41,12 +41,13 @@ export async function GET(request, context) {
             mediaId: String(row.id), databaseBytes: Number(row.size_bytes), objectBytes: object.size,
           });
         }
-        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
+        const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600, responseCacheControl: "private, max-age=300" });
         return new Response(null, { status: 302, headers: {
           Location: signed.url,
-          "Cache-Control": "private, no-store, max-age=0",
+          "Cache-Control": "private, max-age=120",
           "Referrer-Policy": "no-referrer",
           "X-Content-Type-Options": "nosniff",
+          "Vary": "Cookie, Authorization",
         } });
       }
       const bytes = await readMediaRow(row, "media_data");
