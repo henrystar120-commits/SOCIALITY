@@ -35,11 +35,12 @@ for (const name of ["createMediaUploadTicket", "verifyMediaUploadTicket", "creat
   requireText(media, `function ${name}`, `sociality-media.js/${name}`);
 }
 requireText(uploadRoute, "await createPresignedMediaUpload", "Route de préparation vidéo");
-requireText(uploadRoute, "await headMediaObject", "Route de finalisation vidéo");
+requireText(uploadRoute, "await waitForUploadedMediaObject", "Route de finalisation vidéo avec vérification différée Neon");
 requireText(readRoute, "await createPresignedMediaDownload", "Route de lecture vidéo");
 
 requireText(studio, "onPublish", "Video Studio raccordé au callback de publication");
-requireText(studio, "await onPublish(exportFile", "Action de publication réelle");
+requireText(studio, "await onPublish(publishFile", "Action de publication réelle");
+requireText(studio, "fetch(exportUrl)", "Récupération du fichier exporté depuis le lien local de téléchargement");
 if (studio.includes("const canPublishServer = false") || studio.includes("Publication serveur · indisponible")) {
   failMessages.push("Le blocage fixe de publication serveur est toujours présent dans Video Studio.");
 }

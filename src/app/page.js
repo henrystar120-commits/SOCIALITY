@@ -10,6 +10,16 @@ import SocialityAlgoLab from "./sociality-algo-lab.jsx";
 import { BUILTIN_ALGO_KNOWLEDGE, createAlgoReply, ALGO_CORE_VERSION } from "../lib/algo/core.js";
 
 const STORAGE_KEY = "sociality-the-new-universe-v1";
+
+function describeStorageUploadResponse(xhr) {
+  const raw = String(xhr?.responseText || "").slice(0, 6000);
+  if (!raw) return "";
+  const code = raw.match(/<Code>\s*([^<]+)\s*<\/Code>/i)?.[1]?.trim();
+  const message = raw.match(/<Message>\s*([^<]+)\s*<\/Message>/i)?.[1]?.trim();
+  if (code || message) return [code, message].filter(Boolean).join(" — ").slice(0, 260);
+  const plain = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return plain.slice(0, 180);
+}
 const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
 const ACTIVE_ACCOUNT_KEY = "sociality-active-account-v1";
 const LEGACY_SAMPLE_ACCOUNT_IDS = new Set(["maya", "noah", "lina", "adam", "sara", "ethan", "ines", "studio-team"]);
@@ -2083,7 +2093,9 @@ export default function Home() {
   const notify = (message) => {
     setToast(message);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 2400);
+    // Publish/storage failures may contain a diagnostic code; keep them visible
+    // long enough to read or capture instead of hiding them after 2.4 seconds.
+    toastTimer.current = window.setTimeout(() => setToast(""), 9000);
   };
 
   const loadIdentityAdminUsers = async (query = "") => {
@@ -2756,7 +2768,10 @@ export default function Home() {
             request.timeout = 480000;
             request.addEventListener("load", () => {
               if (request.status >= 200 && request.status < 300) resolve();
-              else reject(new Error(`Neon a refusé « ${item.name || `média ${index + 1}`} » (HTTP ${request.status}). Vérifie les autorisations CORS du stockage.`));
+              else {
+                const detail = describeStorageUploadResponse(request);
+                reject(new Error(`Neon a refusé « ${item.name || `média ${index + 1}`} » (HTTP ${request.status})${detail ? ` · ${detail}` : ""}. Vérifie le bucket, les autorisations et le CORS du stockage.`));
+              }
             });
             request.addEventListener("error", () => reject(new Error("Le navigateur n'a pas pu joindre le stockage Neon. Vérifie le CORS du bucket et ta connexion.")));
             request.addEventListener("timeout", () => reject(new Error(`Le transfert de « ${item.name || `média ${index + 1}`} » a expiré. Réessaie avec une connexion stable.`)));
@@ -2857,14 +2872,17 @@ export default function Home() {
         });
         request.addEventListener("load", () => {
           if (request.status >= 200 && request.status < 300) resolve();
-          else reject(new Error(`Neon a refusé le transfert de la vidéo (HTTP ${request.status}). Vérifie la configuration CORS du bucket.`));
+          else {
+            const detail = describeStorageUploadResponse(request);
+            reject(new Error(`Neon a refusé le transfert de la vidéo (HTTP ${request.status})${detail ? ` · ${detail}` : ""}. Vérifie le nom du bucket, les droits storage:write et le CORS.`));
+          }
         });
         request.addEventListener("error", () => reject(new Error("Le navigateur n'a pas pu joindre Neon Object Storage. Vérifie la configuration CORS du bucket et ta connexion.")));
         request.addEventListener("timeout", () => reject(new Error("Le transfert vidéo a expiré. Réessaie avec une connexion stable.")));
         request.timeout = 480000;
         request.send(file);
       });
-      onProgress(96);
+      onProgress(95);
       completeStarted = true;
       const published = await socialityRequest("/api/posts/video-upload", {
         method: "POST",
@@ -6600,7 +6618,10 @@ export default function Home() {
         .sociality-shell:is([data-page-surface="mist"],[data-page-surface="surface"],[data-page-surface="contrast"]) .sociality-global-wallpaper { display:none !important; }
         .sociality-shell .sociality-wallpaper-theme-wash { pointer-events:none !important; }
       `}</style>
-      {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
+      {toast && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-[70] flex max-w-[min(620px,calc(100%-28px))] -translate-x-1/2 items-start gap-3 rounded-2xl border border-white/15 bg-[#111620] px-4 py-3 text-left text-xs font-semibold leading-5 text-white shadow-2xl">
+        <span className="min-w-0 flex-1 whitespace-normal break-words">{toast}</span>
+        <button type="button" onClick={() => { if (toastTimer.current) window.clearTimeout(toastTimer.current); setToast(""); }} aria-label="Fermer le message" className="shrink-0 rounded-full bg-white/10 px-2 py-1 text-[10px] font-black text-white/75 hover:bg-white/20">✕</button>
+      </div>}
     </div>
   );
 }

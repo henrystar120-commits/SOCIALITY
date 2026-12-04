@@ -4,10 +4,8 @@ import {
   createPostMediaUploadTicket,
   createPresignedMediaUpload,
   deleteMediaObject,
-  getMediaObjectPrefix,
-  headMediaObject,
-  mediaSignatureMatches,
   safeFileName,
+  waitForUploadedMediaObject,
   verifyPostMediaUploadTicket,
 } from "../../../../lib/server/sociality-media.js";
 
@@ -225,13 +223,22 @@ async function handleComplete(request, user, body) {
   // Confirm the full object exists in Neon and matches the signed manifest before
   // inserting any public post metadata. The bytes never enter the Vercel function.
   for (const ticket of tickets) {
-    const head = await headMediaObject(ticket.finalKey);
-    if (!head || head.size !== ticket.sizeBytes) {
-      throw Object.assign(new Error(`Le transfert de « ${ticket.fileName} » est incomplet. Réessaie de l'envoyer.`), { status: 502, code: "POST_MEDIA_UPLOAD_INCOMPLETE" });
-    }
-    const prefix = await getMediaObjectPrefix(ticket.finalKey, 16);
-    if (!prefix || !mediaSignatureMatches(prefix, ticket.mimeType)) {
-      throw Object.assign(new Error(`Le contenu de « ${ticket.fileName} » n'est pas un fichier ${ticket.mediaType} valide.`), { status: 415, code: "POST_MEDIA_SIGNATURE_INVALID" });
+    try {
+      await waitForUploadedMediaObject({
+        key: ticket.finalKey,
+        sizeBytes: ticket.sizeBytes,
+        mimeType: ticket.mimeType,
+        attempts: 7,
+      });
+    } catch (error) {
+      const code = error?.code || "POST_MEDIA_UPLOAD_INCOMPLETE";
+      const message = code === "MEDIA_STORAGE_SIGNATURE_MISMATCH"
+        ? `Le contenu de « ${ticket.fileName} » n'est pas un fichier ${ticket.mediaType} valide.`
+        : error?.message || `Le transfert de « ${ticket.fileName} » n'est pas encore confirmé dans Neon.`;
+      throw Object.assign(new Error(message), {
+        status: error?.status || 502,
+        code: code === "MEDIA_STORAGE_SIGNATURE_MISMATCH" ? "POST_MEDIA_SIGNATURE_INVALID" : code,
+      });
     }
   }
 

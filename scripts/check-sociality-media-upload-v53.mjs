@@ -19,7 +19,7 @@ const checks = [
   ["signed upload URLs are created server-side", route.includes("createPresignedMediaUpload")],
   ["images and videos are both accepted", route.includes('"image/jpeg"') && route.includes('"image/png"') && route.includes('"image/webp"') && route.includes('"video/mp4"') && route.includes('"video/webm"')],
   ["per-file and total-size limits are enforced", route.includes("MAX_IMAGE_BYTES") && route.includes("MAX_VIDEO_BYTES") && route.includes("MAX_TOTAL_BYTES")],
-  ["uploaded objects are checked by size and binary signature", route.includes("headMediaObject") && route.includes("mediaSignatureMatches")],
+  ["uploaded objects are checked by size and binary signature with bounded Neon visibility retries", route.includes("waitForUploadedMediaObject") && helper.includes("headMediaObject(key)") && helper.includes("mediaSignatureMatches(prefix, mimeType)")],
   ["post row and media rows are committed in one transaction", route.includes('client.query("BEGIN")') && route.includes('client.query("COMMIT")') && route.includes("INSERT INTO sociality_posts") && route.includes("INSERT INTO sociality_post_media")],
   ["abort preserves already-published media", route.includes("alreadyPublished") && route.includes("sociality_post_media")],
   ["upload tickets bind owner, post, object key, MIME and size", helper.includes("createPostMediaUploadTicket") && helper.includes("verifyPostMediaUploadTicket") && helper.includes("POST_MEDIA_TICKET")],

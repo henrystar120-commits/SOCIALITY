@@ -5,10 +5,8 @@ import {
   createMediaUploadTicket,
   createPresignedMediaUpload,
   deleteMediaObject,
-  getMediaObjectPrefix,
-  headMediaObject,
-  mediaSignatureMatches,
   safeFileName,
+  waitForUploadedMediaObject,
   verifyMediaUploadTicket,
 } from "../../../../lib/server/sociality-media.js";
 
@@ -157,13 +155,14 @@ export async function POST(request) {
   let commitAttempted = false;
 
   try {
-    const uploadedHead = await headMediaObject(ticket.finalKey);
-    if (!uploadedHead || uploadedHead.size !== Number(ticket.sizeBytes) || uploadedHead.size > MAX_VIDEO_BYTES) {
-      throw Object.assign(new Error("Le fichier reçu dans Neon est incomplet ou sa taille ne correspond pas au fichier exporté."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH" });
-    }
-    const signature = await getMediaObjectPrefix(ticket.finalKey, 16);
-    if (!signature || !mediaSignatureMatches(signature, ticket.mimeType)) {
-      throw Object.assign(new Error("Le contenu du fichier ne correspond pas à un MP4 ou WebM valide."), { code: "VIDEO_UPLOAD_SIGNATURE_INVALID" });
+    const uploadedHead = await waitForUploadedMediaObject({
+      key: ticket.finalKey,
+      sizeBytes: Number(ticket.sizeBytes),
+      mimeType: ticket.mimeType,
+      attempts: 7,
+    });
+    if (uploadedHead.size > MAX_VIDEO_BYTES) {
+      throw Object.assign(new Error("La vidéo reçue dépasse la limite de 50 Mo."), { code: "VIDEO_UPLOAD_SIZE_MISMATCH", status: 413 });
     }
     const stored = { etag: uploadedHead.etag };
 

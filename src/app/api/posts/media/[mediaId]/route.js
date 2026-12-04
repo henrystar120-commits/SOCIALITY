@@ -26,8 +26,20 @@ export async function GET(request, context) {
       if (row.storage_provider === "r2" || row.storage_provider === "neon") {
         if (!row.storage_key) return Response.json({ ok: false, error: "Référence de stockage absente." }, { status: 404 });
         const object = await headMediaObject(row.storage_key);
-        if (!object || (Number(row.size_bytes) > 0 && object.size !== Number(row.size_bytes))) {
-          return Response.json({ ok: false, error: "Fichier absent ou incomplet dans Neon Object Storage." }, { status: 404 });
+        if (!object) {
+          return Response.json({
+            ok: false,
+            code: "MEDIA_OBJECT_NOT_FOUND",
+            error: "Neon Object Storage ne trouve pas le fichier lié à cette publication. La référence existe dans SOCIALITY, mais l'objet est absent du bucket.",
+          }, { status: 404 });
+        }
+        const expectedSize = Number(row.size_bytes || 0);
+        if (expectedSize > 0 && Number.isFinite(object.size) && object.size > 0 && object.size !== expectedSize) {
+          return Response.json({
+            ok: false,
+            code: "MEDIA_OBJECT_SIZE_MISMATCH",
+            error: `Le fichier existe dans Neon, mais sa taille ne correspond pas aux métadonnées SOCIALITY (${object.size} octets reçus, ${expectedSize} attendus).`,
+          }, { status: 409 });
         }
         const signed = await createPresignedMediaDownload({ key: row.storage_key, expiresIn: 3600 });
         return new Response(null, { status: 302, headers: {

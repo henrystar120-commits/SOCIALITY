@@ -60,10 +60,12 @@ for (const name of [
   "createMediaUploadTicket",
   "verifyMediaUploadTicket",
   "createPresignedMediaUpload",
-  "getMediaObjectPrefix",
-  "headMediaObject",
 ]) {
   if (!uploadRoute.includes(name)) fail(`La route video-upload n'utilise plus ${name}.`);
+}
+if (!uploadRoute.includes("waitForUploadedMediaObject") || !mediaText.includes("waitForUploadedMediaObject") ||
+    !mediaText.includes("headMediaObject(key)") || !mediaText.includes("getMediaObjectPrefix(key, 16)")) {
+  fail("La vérification différée du fichier Neon (HEAD + signature binaire) est absente.");
 }
 if (!/await\s+createPresignedMediaUpload\s*\(/.test(uploadRoute)) {
   fail("La génération de l'URL vidéo présignée doit être attendue (await).");

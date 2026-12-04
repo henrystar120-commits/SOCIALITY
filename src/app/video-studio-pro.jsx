@@ -411,10 +411,6 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
       setError("Connecte-toi à SOCIALITY avant de publier ta vidéo.");
       return;
     }
-    if (!exportFile) {
-      setError("Exporte d'abord ton montage. Le fichier final sera ensuite envoyé à SOCIALITY.");
-      return;
-    }
     if (typeof onPublish !== "function") {
       setError("Le service de publication n'est pas raccordé à cette version de SOCIALITY.");
       return;
@@ -424,9 +420,26 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
     setError("");
     setPublishing(true);
     setPublishProgress(0);
-    setPublishStatus("Préparation de l'envoi vers Neon Object Storage…");
+    setPublishStatus("Vérification du fichier exporté…");
     try {
-      const result = await onPublish(exportFile, {
+      let publishFile = exportFile;
+      // Keep the object URL as a recovery source: in some browser state-restores
+      // the preview/download link survives while the in-memory File reference
+      // has been cleared. Rebuild the File before reporting it as missing.
+      if ((!publishFile || typeof publishFile.slice !== "function" || !publishFile.size) && exportUrl) {
+        const recovered = await fetch(exportUrl);
+        if (!recovered.ok) throw new Error(`Le fichier exporté n'est plus accessible (HTTP ${recovered.status}). Refais l'export avant de publier.`);
+        const blob = await recovered.blob();
+        if (!blob.size) throw new Error("Le téléchargement local de l'export est vide. Refais l'export avant de publier.");
+        const mimeType = blob.type || "video/webm";
+        const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+        publishFile = new File([blob], `${(projectName || "sociality-montage").replace(/[^a-z0-9-_]+/gi, "-")}.${extension}`, { type: mimeType });
+        setExportFile(publishFile);
+      }
+      if (!publishFile || typeof publishFile.slice !== "function" || !publishFile.size) {
+        throw new Error("Le fichier vidéo exporté est introuvable. Clique d'abord sur « Exporter le montage », puis attends la fin de l'export.");
+      }
+      const result = await onPublish(publishFile, {
         caption,
         audience,
         category: "Créativité",

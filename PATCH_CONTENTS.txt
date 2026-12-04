@@ -1,14 +1,20 @@
-SOCIALITY V54 — GLOBAL MEDIA RELIABILITY REPAIR
+SOCIALITY — PUBLICATION FIX V55 (inclut les protections V54)
 
-Fichiers nouveaux/modifiés inclus :
-- package.json
-- README-SOCIALITY-MEDIA-PUBLISH-V53-FR.md
+Fichiers nouveaux ou modifiés :
 - README-SOCIALITY-GLOBAL-REPAIR-V54-FR.md
-- src/app/page.js
-- src/app/api/posts/media-upload/route.js
-- src/app/api/posts/video-upload/route.js
-- src/app/api/posts/route.js
-- src/app/api/posts/[id]/route.js
+- README-SOCIALITY-MEDIA-PUBLISH-V53-FR.md
+- README-SOCIALITY-PUBLISH-FIX-V55-FR.md
+- package.json
+- scripts/check-sociality-beta-v1.mjs
 - scripts/check-sociality-global-repair-v54.mjs
-
-Aucune migration SQL. Aucun node_modules, .git, fichier .env ou secret.
+- scripts/check-sociality-media-upload-v53.mjs
+- scripts/check-sociality-media-v45.mjs
+- scripts/check-sociality-publish-v55.mjs
+- src/app/api/posts/[id]/route.js
+- src/app/api/posts/media/[mediaId]/route.js
+- src/app/api/posts/media-upload/route.js
+- src/app/api/posts/route.js
+- src/app/api/posts/video-upload/route.js
+- src/app/page.js
+- src/app/video-studio-pro.jsx
+- src/lib/server/sociality-media.js
