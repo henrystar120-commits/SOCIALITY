@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 import { hasPremiumVideoAccess } from "../../../../lib/server/sociality-video.js";
+import { assertSocialityPublicationSchema } from "../../../../lib/server/sociality-publish-schema.js";
 import {
   createMediaUploadTicket,
   createPresignedMediaUpload,
@@ -83,6 +84,19 @@ export async function POST(request) {
     return json({ ok: false, error: "La session SOCIALITY n'a pas pu être vérifiée." }, 503);
   }
   if (!user) return json({ ok: false, error: "Connecte-toi à SOCIALITY pour publier une vidéo." }, 401);
+
+  if (body.action === "prepare" || body.action === "complete") {
+    try {
+      await db((client) => assertSocialityPublicationSchema(client, { video: true }));
+    } catch (schemaError) {
+      return json({
+        ok: false,
+        error: schemaError?.message || "Le schéma Neon de publication vidéo est incomplet. Applique la migration V56.",
+        code: schemaError?.code || "SOCIALITY_PUBLICATION_SCHEMA_REQUIRED",
+        missingSchema: schemaError?.missingSchema || [],
+      }, schemaError?.status || 503);
+    }
+  }
 
   if (body.action === "prepare") {
     const sizeBytes = Number(body.sizeBytes);

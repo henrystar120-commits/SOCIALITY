@@ -35,7 +35,14 @@ export async function PATCH(request, context) {
       return json({ ok: true, permissions: updated.rows[0] });
     });
   } catch (error) {
-    console.error('SOCIALITY_DOWNLOAD_PERMISSIONS_PATCH_FAILED', { code: error?.code || 'UNKNOWN' });
-    return json({ ok: false, error: 'Les autorisations de téléchargement ne peuvent pas être modifiées.' }, 503);
+    console.error('SOCIALITY_DOWNLOAD_PERMISSIONS_PATCH_FAILED', { code: error?.code || 'UNKNOWN', column: error?.column || null });
+    const schemaMissing = error?.code === '42703' && ['download_allowed','premium_no_watermark_allowed'].includes(String(error?.column || ''));
+    return json({
+      ok: false,
+      error: schemaMissing
+        ? 'Le schéma de publication est incomplet. Exécute la migration V56 dans Neon, puis réessaie.'
+        : 'Les autorisations de téléchargement ne peuvent pas être modifiées.',
+      code: schemaMissing ? 'SOCIALITY_PUBLICATION_SCHEMA_REQUIRED' : (error?.code || 'DOWNLOAD_PERMISSION_UPDATE_FAILED'),
+    }, 503);
   }
 }

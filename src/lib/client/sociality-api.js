@@ -25,6 +25,7 @@ export async function socialityRequest(path, options = {}) {
   if (!response.ok || payload?.ok === false) {
     const error = new Error(payload?.error || `La requête a échoué (${response.status}).`);
     error.status = response.status;
+    error.code = payload?.code || null;
     error.payload = payload;
     throw error;
   }

@@ -460,7 +460,9 @@ export default function VideoStudioPro({ onClose, onNotify, onPublish, isAuthent
         : "Vidéo publiée et confirmée dans le fil SOCIALITY.");
     } catch (publishError) {
       setError(publishError?.message || "La publication vidéo a échoué. Ton export reste disponible sur cet appareil.");
-      setPublishStatus("Publication non confirmée · ton export est conservé.");
+      const publishCode = publishError?.code ? ` · ${publishError.code}` : "";
+      const publishReason = String(publishError?.message || "Échec de publication").replace(/\s+/g, " ").slice(0, 180);
+      setPublishStatus(`Échec${publishCode} · ${publishReason} · export conservé.`);
     } finally {
       setPublishing(false);
     }

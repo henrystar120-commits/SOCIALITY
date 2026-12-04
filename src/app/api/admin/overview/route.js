@@ -1,5 +1,6 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 import { probeMediaBucket } from "../../../../lib/server/sociality-media.js";
+import { getSocialityPublicationSchemaStatus } from "../../../../lib/server/sociality-publish-schema.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -187,6 +188,8 @@ export async function GET(request) {
         }));
       }
 
+      const publicationSchema = await getSocialityPublicationSchemaStatus(client, { video: true });
+
       const mediaRequired = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3"];
       const mediaMissing = mediaRequired.filter((key) => !String(process.env[key] || "").trim());
       const mediaConfigured = mediaMissing.length === 0;
@@ -225,6 +228,13 @@ export async function GET(request) {
             ready: Boolean(mediaProbe?.ready), writable: Boolean(mediaProbe?.writable),
             readable: Boolean(mediaProbe?.readable), missing: mediaMissing,
             note: mediaProbe?.reason || null,
+          },
+          publicationSchema: {
+            ...publicationSchema,
+            migration: "V56_PUBLICATION_MEDIA_REPAIR",
+            note: publicationSchema.ready
+              ? "Schéma de publication photo/vidéo complet."
+              : `Migration V56 requise : ${publicationSchema.missing.join(", ")}`,
           },
           availableTables: Object.fromEntries(TABLES.map((table) => [table, tables.has(table)])),
         },

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { assertSocialityPublicationSchema } from "../../../../lib/server/sociality-publish-schema.js";
 import {
   createPostMediaUploadTicket,
   createPresignedMediaUpload,
@@ -87,7 +88,9 @@ function readTickets(value, ownerId) {
 async function selectPost(client, postId, viewerId) {
   const result = await client.query(
     `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-            p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
+            p.category,p.hashtags,p.mentions,p.location,
+            COALESCE((to_jsonb(p)->>'download_allowed')::boolean,FALSE) AS download_allowed,
+            COALESCE((to_jsonb(p)->>'premium_no_watermark_allowed')::boolean,FALSE) AS premium_no_watermark_allowed,
             u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
               FROM sociality_user_identity_badges b WHERE b.user_id=u.id
@@ -345,6 +348,18 @@ export async function POST(request) {
     // short database operation. The SOCIALITY pool is intentionally max=1.
     const user = await db((client) => currentUser(request, client));
     if (!user) return json({ ok: false, error: "Connecte-toi à SOCIALITY pour publier." }, 401);
+    if (body.action === "prepare" || body.action === "complete") {
+      try {
+        await db((client) => assertSocialityPublicationSchema(client));
+      } catch (schemaError) {
+        return json({
+          ok: false,
+          error: schemaError?.message || "Le schéma Neon de publication photo est incomplet. Applique la migration V56.",
+          code: schemaError?.code || "SOCIALITY_PUBLICATION_SCHEMA_REQUIRED",
+          missingSchema: schemaError?.missingSchema || [],
+        }, schemaError?.status || 503);
+      }
+    }
     if (body.action === "prepare") return await handlePrepare(user, body);
     if (body.action === "complete") return await handleComplete(request, user, body);
     if (body.action === "abort") return await handleAbort(user, body);

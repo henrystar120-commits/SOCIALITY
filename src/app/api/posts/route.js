@@ -86,7 +86,9 @@ async function validateFiles(files) {
 async function selectPost(client, postId, viewerId) {
   const result = await client.query(
     `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-            p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
+            p.category,p.hashtags,p.mentions,p.location,
+            COALESCE((to_jsonb(p)->>'download_allowed')::boolean,FALSE) AS download_allowed,
+            COALESCE((to_jsonb(p)->>'premium_no_watermark_allowed')::boolean,FALSE) AS premium_no_watermark_allowed,
             u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
               FROM sociality_user_identity_badges b WHERE b.user_id=u.id
@@ -114,7 +116,9 @@ export async function GET(request) {
       const viewerId = viewer?.id ? String(viewer.id) : "";
       const result = await client.query(
         `SELECT p.id,p.author_id,p.content,p.post_type,p.visibility,p.status,p.created_at,
-                p.category,p.hashtags,p.mentions,p.location,p.download_allowed,p.premium_no_watermark_allowed,
+                p.category,p.hashtags,p.mentions,p.location,
+            COALESCE((to_jsonb(p)->>'download_allowed')::boolean,FALSE) AS download_allowed,
+            COALESCE((to_jsonb(p)->>'premium_no_watermark_allowed')::boolean,FALSE) AS premium_no_watermark_allowed,
                 u.username,u.display_name,u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
                   FROM sociality_user_identity_badges b WHERE b.user_id=u.id
