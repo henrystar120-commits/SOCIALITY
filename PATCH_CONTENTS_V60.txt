@@ -1,0 +1,9 @@
+SOCIALITY V60 — PATCH GITHUB
+
+src/app/api/admin/posts/purge/route.js
+src/app/admin/purge-publications/page.js
+scripts/check-sociality-purge-v60.mjs
+README-SOCIALITY-PURGE-ALL-PUBLICATIONS-V60-FR.md
+
+Pré-requis : V59 déjà installé pour les helpers de suppression des objets Neon.
+Aucune migration SQL V60.
