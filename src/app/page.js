@@ -20,6 +20,27 @@ function describeStorageUploadResponse(xhr) {
   const plain = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   return plain.slice(0, 180);
 }
+
+const SERVER_FEED_CACHE_PREFIX = "sociality-server-feed-v57:";
+function readServerFeedCache(userId) {
+  if (typeof window === "undefined" || !userId) return [];
+  try {
+    const raw = window.localStorage.getItem(`${SERVER_FEED_CACHE_PREFIX}${String(userId)}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((post) => post && post.serverBacked === true && post.id && post.author && typeof post.author === "object").slice(0, 60)
+      : [];
+  } catch { return []; }
+}
+function writeServerFeedCache(userId, posts) {
+  if (typeof window === "undefined" || !userId || !Array.isArray(posts)) return;
+  try {
+    const confirmed = posts.filter((post) => post && post.serverBacked === true && post.id).slice(0, 60);
+    window.localStorage.setItem(`${SERVER_FEED_CACHE_PREFIX}${String(userId)}`, JSON.stringify(confirmed));
+  } catch (error) {
+    console.warn("SOCIALITY_SERVER_FEED_CACHE_WRITE_FAILED", error?.name || "storage");
+  }
+}
 const LEGACY_STORAGE_KEYS = ["fayvs-social-demo-v3", "sociality-universe-v4"];
 const ACTIVE_ACCOUNT_KEY = "sociality-active-account-v1";
 const LEGACY_SAMPLE_ACCOUNT_IDS = new Set(["maya", "noah", "lina", "adam", "sara", "ethan", "ines", "studio-team"]);
@@ -1429,16 +1450,20 @@ export default function Home() {
         if (!cancelled) {
           const publicPosts = Array.isArray(postsResult.posts) ? postsResult.posts.map((row) => mapServerPost(row, authenticatedUser?.id)) : [];
           const activeStories = Array.isArray(storiesResult.stories) ? storiesResult.stories.map(mapServerStory) : [];
-          // The PostgreSQL feed is canonical; browser demo snapshots never enter the public feed.
+          // PostgreSQL remains canonical. Cache only rows already confirmed by the server,
+          // scoped to this account, so a temporary feed-read failure cannot erase the UI.
           setPosts(publicPosts);
+          writeServerFeedCache(authenticatedUser?.id, publicPosts);
           setLiked(Object.fromEntries(publicPosts.filter((post) => post.likedByMe).map((post) => [post.id, true])));
           setStories(activeStories);
         }
       } catch (error) {
         if (!cancelled) {
-          setPosts([]);
-          setStories([]);
+          const cachedPosts = readServerFeedCache(authenticatedUser?.id);
+          if (cachedPosts.length) setPosts(cachedPosts);
+          // Do not clear posts on a failed GET: a successful POST may already be committed.
           setServerDataStatus("unavailable");
+          console.warn("SOCIALITY_SERVER_FEED_LOAD_FAILED", { status: error?.status || null, code: error?.code || error?.payload?.code || null, reference: error?.payload?.reference || null });
         }
       }
 
@@ -1514,7 +1539,7 @@ export default function Home() {
     };
   }, [serverAuthStatus, serverUserId, activeChat]);
 
-  const refreshServerFeed = async () => {
+  const refreshServerFeed = async ({ silent = false } = {}) => {
     if (serverRefreshing) return;
     setServerRefreshing(true);
     try {
@@ -1524,11 +1549,19 @@ export default function Home() {
       ]);
       const nextPosts = (Array.isArray(postsResult.posts) ? postsResult.posts : []).map((row) => mapServerPost(row, serverUserId));
       setPosts(nextPosts);
+      writeServerFeedCache(serverUserId, nextPosts);
       setLiked(Object.fromEntries(nextPosts.filter((post) => post.likedByMe).map((post) => [post.id, true])));
       setStories((Array.isArray(storiesResult.stories) ? storiesResult.stories : []).map(mapServerStory));
-      notify("Le fil SOCIALITY a été actualisé.");
+      setServerDataStatus("ready");
+      if (!silent) notify("Le fil SOCIALITY a été actualisé.");
     } catch (error) {
-      notify(error?.message || "Actualisation impossible. Réessaie plus tard.");
+      // Preserve the last confirmed feed. A failed read must never masquerade as deletion.
+      if (!silent) {
+        const suffix = error?.code ? ` [${error.code}]` : "";
+        notify(`${error?.message || "Actualisation impossible. Réessaie plus tard."}${suffix}`);
+      }
+      setServerDataStatus("unavailable");
+      console.warn("SOCIALITY_SERVER_FEED_REFRESH_FAILED", { status: error?.status || null, code: error?.code || error?.payload?.code || null, reference: error?.payload?.reference || null });
     } finally {
       setServerRefreshing(false);
     }
@@ -2818,12 +2851,15 @@ export default function Home() {
 
       const row = result.post || {};
       const post = mapServerPost({ ...row, username: profile.username, display_name: profile.name, avatar_url: profile.avatar }, serverUserId);
-      if (editing) setPosts((current) => current.map((item) => String(item.id) === String(editing.id) ? post : item));
-      else setPosts((current) => [post, ...current.filter((item) => String(item.id) !== String(post.id))]);
+      const confirmedPosts = editing
+        ? posts.map((item) => String(item.id) === String(editing.id) ? post : item)
+        : [post, ...posts.filter((item) => String(item.id) !== String(post.id))];
+      setPosts(confirmedPosts);
+      writeServerFeedCache(serverUserId, confirmedPosts);
       selected.forEach((item) => { if (item.url?.startsWith("blob:")) URL.revokeObjectURL(item.url); });
       setDraft(""); setDraftMedia(null); setDraftMediaList([]); setDraftTags(""); setDraftMentions(""); setDraftLocation(""); setDraftAudience("Public"); setDraftPollQuestion(""); setDraftPollOptions("Oui,Non"); setEditingPostId(null); setModal(""); setPage("Accueil"); setFeedTab("Pour toi");
       notify(editing ? "Publication et médias enregistrés sur SOCIALITY." : "Publication et médias enregistrés sur le serveur SOCIALITY.");
-      void refreshServerFeed();
+      void refreshServerFeed({ silent: true });
     } catch (error) {
       // Abort removes only orphaned uploads; the server checks whether a ticket
       // has already been attached to a committed post before deleting an object.
@@ -2909,11 +2945,13 @@ export default function Home() {
         throw new Error("La publication n'a pas pu être relue correctement depuis Neon. Actualise le fil avant de réessayer.");
       }
       onProgress(100);
-      setPosts((current) => [post, ...current.filter((item) => String(item.id) !== String(post.id))]);
+      const confirmedPosts = [post, ...posts.filter((item) => String(item.id) !== String(post.id))];
+      setPosts(confirmedPosts);
+      writeServerFeedCache(serverUserId, confirmedPosts);
       setPage("Accueil");
       setFeedTab("Pour toi");
       setFeedMode("Pour toi");
-      void refreshServerFeed();
+      void refreshServerFeed({ silent: true });
       if (published.videoJob?.id) notify(`Vidéo publiée. ALGO ${published.videoJob.mode === "premium" ? "Pro" : "Standard"} est en file de traitement.`);
       else notify("Vidéo publiée et relue depuis Neon. Elle est disponible dans le fil SOCIALITY.");
       return { ok: true, post, videoJob: published.videoJob || null };

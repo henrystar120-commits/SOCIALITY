@@ -1,0 +1,11 @@
+SOCIALITY V57 — fichiers à ajouter/remplacer sur GitHub
+
+README-SOCIALITY-FEED-READ-REPAIR-V57-FR.md
+migrations/20261204_sociality_feed_read_repair_v57.sql
+scripts/check-sociality-feed-read-v57.mjs
+package.json
+src/app/page.js
+src/app/api/posts/route.js
+src/lib/server/sociality-publish-schema.js
+
+Ce correctif est un patch cumulatif sur V56 : il contient les versions à jour des fichiers concernés. Il ne contient ni node_modules, ni .git, ni secrets.

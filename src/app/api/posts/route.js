@@ -152,8 +152,22 @@ export async function GET(request) {
       return json({ ok: true, posts });
     });
   } catch (error) {
-    console.error("SOCIALITY_POSTS_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: "Publications momentanément indisponibles.", code: error?.code || "DATABASE_ERROR" }, 503);
+    const reference = randomUUID();
+    console.error("SOCIALITY_POSTS_GET_FAILED", {
+      reference,
+      code: error?.code || "UNKNOWN",
+      message: String(error?.message || error).slice(0, 500),
+      table: error?.table || null,
+      column: error?.column || null,
+      constraint: error?.constraint || null,
+      schema: error?.schema || null,
+    });
+    return json({
+      ok: false,
+      error: "Le fil SOCIALITY n'a pas pu être relu depuis Neon.",
+      code: error?.code || "DATABASE_ERROR",
+      reference,
+    }, 503);
   }
 }
 
