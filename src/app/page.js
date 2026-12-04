@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { socialityRequest, mapServerUser, mapServerPost, mapServerStory, mapServerConversation, mapServerMessage } from "../lib/client/sociality-api.js";
 import VideoStudioPro from "./video-studio-pro.jsx";
 import SocialityReelVideo from "./sociality-reel-video.jsx";
@@ -645,6 +646,36 @@ const SOCIALITY_FIRST_RUN_STYLES = [
   { id: "community", title: "Communauté", detail: "Suivre tes proches et participer aux échanges.", symbol: "◎" },
   { id: "observer", title: "Observateur", detail: "Prendre le temps de regarder et enregistrer.", symbol: "◉" },
 ];
+
+function SocialityFullscreenPortal({ children }) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || typeof document === "undefined") return undefined;
+    const body = document.body;
+    const html = document.documentElement;
+    const previous = {
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+      htmlOverflow: html.style.overflow,
+    };
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    html.style.overflow = "hidden";
+    return () => {
+      body.style.overflow = previous.bodyOverflow;
+      body.style.overscrollBehavior = previous.bodyOverscroll;
+      html.style.overflow = previous.htmlOverflow;
+    };
+  }, [mounted]);
+
+  if (!mounted || typeof document === "undefined") return null;
+  return createPortal(children, document.body);
+}
 
 function SocialityWelcomeIntro({ onContinue }) {
   return (
@@ -7097,15 +7128,15 @@ export default function Home() {
         .sociality-shell:is([data-page-surface="mist"],[data-page-surface="surface"],[data-page-surface="contrast"]) .sociality-global-wallpaper { display:none !important; }
         .sociality-shell .sociality-wallpaper-theme-wash { pointer-events:none !important; }
       `}</style>
-      {(["authenticated", "guest"].includes(serverAuthStatus)) && showBrandIntro && <SocialityWelcomeIntro onContinue={() => {
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showBrandIntro && <SocialityFullscreenPortal><SocialityWelcomeIntro onContinue={() => {
         try {
           window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
           if (serverUserId) window.localStorage.setItem(`sociality:first-run:v1:${serverUserId}:intro`, "1");
         } catch {}
         setShowBrandIntro(false);
         setShowAlgoFirstRun(true);
-      }}/>}
-      {(["authenticated", "guest"].includes(serverAuthStatus)) && showAlgoFirstRun && <SocialityAlgoFirstRun onComplete={finishAlgoFirstRun}/>}
+      }}/></SocialityFullscreenPortal>}
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showAlgoFirstRun && <SocialityFullscreenPortal><SocialityAlgoFirstRun onComplete={finishAlgoFirstRun}/></SocialityFullscreenPortal>}
       {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
     </div>
   );
