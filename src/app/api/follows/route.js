@@ -1,7 +1,6 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
-import { createSocialityNotification } from "../../../lib/server/notifications.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,13 +130,6 @@ export async function POST(request) {
              RETURNING id,(xmax=0) AS created`,
             [requestId, String(user.id), String(targetId)],
           );
-          if (requested.rows[0]?.created === true) {
-            await createSocialityNotification(client, {
-              recipientId: String(targetId), actorId: String(user.id), type: "follow_request",
-              targetType: "account", targetId: String(targetId), payload: { requestId: String(requested.rows[0]?.id || "") },
-              dedupeKey: `follow-request:${String(requested.rows[0]?.id || requestId)}:${Date.now()}`,
-            });
-          }
           await client.query("COMMIT");
           return json({ ok: true, following: false, pending: true, requestId: requested.rows[0]?.id, created: requested.rows[0]?.created === true });
         }
@@ -148,11 +140,6 @@ export async function POST(request) {
              VALUES ($1, $2)`,
             [user.id, targetId],
           );
-          await createSocialityNotification(client, {
-            recipientId: String(targetId), actorId: String(user.id), type: "follow",
-            targetType: "account", targetId: String(targetId),
-            dedupeKey: `follow:${String(user.id)}:${String(targetId)}:${Date.now()}`,
-          });
         }
         await client.query("COMMIT");
         return json({ ok: true, following: true, pending: false, created: !existing.rows.length });

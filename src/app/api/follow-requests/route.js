@@ -1,7 +1,6 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
-import { createSocialityNotification } from "../../../lib/server/notifications.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,13 +81,6 @@ export async function POST(request) {
           `UPDATE public.sociality_follow_requests SET status=$2,updated_at=NOW(),responded_at=NOW() WHERE id=$1::uuid`,
           [requestId, action === "accept" ? "accepted" : "rejected"],
         );
-        if (action === "accept") {
-          await createSocialityNotification(client, {
-            recipientId: String(followRequest.requester_id), actorId: String(user.id), type: "follow_accepted",
-            targetType: "account", targetId: String(user.id), payload: { requestId },
-            dedupeKey: `follow-accepted:${requestId}`,
-          });
-        }
         await client.query("COMMIT");
         return json({ ok: true, status: action === "accept" ? "accepted" : "rejected", requesterId: String(followRequest.requester_id) });
       } catch (error) {

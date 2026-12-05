@@ -60,8 +60,6 @@ function mapPerson(row) {
     avatarUrl: row.avatar_url || "",
     bannerUrl: bannerId ? `/api/profile/media/${encodeURIComponent(bannerId)}` : "",
     bio: row.bio || "",
-    pronouns: row.pronouns || "",
-    birthday: row.birthday ? String(row.birthday).slice(0, 10) : "",
     profileCustomization: cleanCustomization(row.profile_customization),
     profileLinks: cleanPublicLinks(row.profile_links),
     profileSections: cleanPublicSections(row.profile_sections),
@@ -88,7 +86,7 @@ export async function GET(request, context) {
       let accountResult;
       try {
         accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.pronouns, u.birthday, u.profile_customization,
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization,
                   u.profile_banner_media_id, u.profile_links, u.profile_sections, u.role,
                   u.account_type,u.subscription_tier,u.verification_status,u.is_private,
                   COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
@@ -110,7 +108,7 @@ export async function GET(request, context) {
         // Preserve public profile availability during a rolling deployment before V27 migration.
         if (error?.code !== "42703") throw error;
         accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, NULL::text AS pronouns, NULL::date AS birthday, '{}'::jsonb AS profile_customization,
+          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization,
                   NULL::text AS profile_banner_media_id, '[]'::jsonb AS profile_links,
                   '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
                   u.account_type,u.subscription_tier,u.verification_status,FALSE AS is_private,
