@@ -1171,6 +1171,7 @@ export default function Home() {
   const [followingAccounts, setFollowingAccounts] = useState([]);
   const [followersAccounts, setFollowersAccounts] = useState([]);
   const [pendingFollowing, setPendingFollowing] = useState({});
+  const [followsLoadError, setFollowsLoadError] = useState("");
   const [comments, setComments] = useState({});
   const [commentDraft, setCommentDraft] = useState({});
   const [commentsOpen, setCommentsOpen] = useState({});
@@ -1200,6 +1201,7 @@ export default function Home() {
   const discoverRequestRef = useRef(0);
   const [searchUsers, setSearchUsers] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const [draftCategory, setDraftCategory] = useState("Lifestyle");
@@ -1784,6 +1786,8 @@ export default function Home() {
           setActiveChat("");
           setChatContacts([]);
           setChatMessages({});
+          setMessagesLoadError("");
+          setFollowsLoadError("");
           setCommunities([]); setCommunityPosts([]); setEvents([]);
           setServerUserId(authenticatedUser.id);
           setAlgoFirstRunReplayOnly(false);
@@ -1901,14 +1905,12 @@ export default function Home() {
               setFollowersAccounts(nextFollowersAccounts);
               setFollowing(followLookup);
               setPendingFollowing(pendingLookup);
+              setFollowsLoadError("");
             }
           } catch (relationshipError) {
             if (!cancelled) {
-              setFollowingAccounts([]);
-              setFollowersAccounts([]);
-              setFollowing({});
-              setPendingFollowing({});
-              console.warn("SOCIALITY_FOLLOWS_UNAVAILABLE", relationshipError?.status || "network");
+              setFollowsLoadError(relationshipError?.message || "Les abonnements n'ont pas pu être chargés. Vérifie le schéma SOCIALITY.");
+              console.warn("SOCIALITY_FOLLOWS_UNAVAILABLE", { status: relationshipError?.status || 0, code: relationshipError?.code || relationshipError?.payload?.code || "network", payload: relationshipError?.payload || null });
             }
           }
           try {
@@ -2002,13 +2004,14 @@ export default function Home() {
             setChatContacts(conversations);
             setChatMessages({});
             setActiveChat("");
+            setMessagesLoadError("");
             setServerDataStatus((current) => current === "unavailable" ? current : "ready");
           }
-        } catch {
+        } catch (conversationError) {
           if (!cancelled) {
-            setChatContacts([]);
-            setChatMessages({});
+            setMessagesLoadError(conversationError?.message || "La messagerie n'a pas pu charger ses conversations.");
             setServerDataStatus("partial");
+            console.warn("SOCIALITY_CONVERSATION_LIST_UNAVAILABLE", { status: conversationError?.status || 0, code: conversationError?.code || conversationError?.payload?.code || "network", payload: conversationError?.payload || null });
           }
         }
       } else if (!cancelled) {
@@ -2049,10 +2052,14 @@ export default function Home() {
         const result = await socialityRequest(`/api/conversations/${encodeURIComponent(activeChat)}/messages`, { method: "GET" });
         if (cancelled) return;
         const messages = Array.isArray(result.messages) ? result.messages.map((row) => mapServerMessage(row, serverUserId)) : [];
+        setMessagesLoadError("");
         setChatMessages((current) => ({ ...current, [activeChat]: messages }));
         setUnread((current) => ({ ...current, [activeChat]: 0 }));
       } catch (error) {
-        if (!cancelled && announceFailure) notify(error?.message || "Impossible de charger cette conversation.");
+        if (!cancelled) {
+          setMessagesLoadError(error?.message || "Impossible de charger cette conversation.");
+          if (announceFailure) notify(error?.message || "Impossible de charger cette conversation.");
+        }
       } finally {
         inFlight = false;
       }
@@ -2243,7 +2250,7 @@ export default function Home() {
           ...current.filter((post) => !post.serverBacked),
           ...nextPosts,
         ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
-        writeServerFeedCache(serverUserId, nextPosts);
+        // The server feed remains canonical; no browser-only feed cache is written here.
       } catch (error) {
         console.debug("SOCIALITY_VIDEO_OPTIMIZATION_POLL_FAILED", { code: error?.code || error?.payload?.code || null });
       } finally { inFlight = false; }
@@ -2279,6 +2286,7 @@ export default function Home() {
     }
     setFollowingAccounts(nextFollowingAccounts);
     setFollowersAccounts(nextFollowersAccounts);
+    setFollowsLoadError("");
     setFollowing(lookup);
     setPendingFollowing(pendingLookup);
     return { following: nextFollowingAccounts, followers: nextFollowersAccounts, pendingRequests: nextPending };
@@ -2288,6 +2296,7 @@ export default function Home() {
     const query = search.trim();
     if (query.length < 2 || page === "Réels") {
       setSearchUsers([]);
+      setSearchError("");
       setSearchLoading(false);
       return undefined;
     }
@@ -2297,6 +2306,7 @@ export default function Home() {
       try {
         const result = await socialityRequest(`/api/users/search?q=${encodeURIComponent(query)}`, { method: "GET" });
         if (cancelled) return;
+        setSearchError("");
         setSearchUsers((Array.isArray(result.users) ? result.users : []).map((row) => ({
           id: String(row.id), username: row.username || "",
           name: row.display_name || row.displayName || row.username || "Membre",
@@ -2306,7 +2316,8 @@ export default function Home() {
       } catch (error) {
         if (!cancelled) {
           setSearchUsers([]);
-          if (error?.status !== 401) console.warn("SOCIALITY_SEARCH_UNAVAILABLE", error?.status || "network");
+          setSearchError(error?.message || "La recherche est temporairement indisponible.");
+          if (error?.status !== 401) console.warn("SOCIALITY_SEARCH_UNAVAILABLE", { status: error?.status || 0, code: error?.code || error?.payload?.code || "network", payload: error?.payload || null });
         }
       } finally {
         if (!cancelled) setSearchLoading(false);
@@ -3974,17 +3985,27 @@ export default function Home() {
           visibility: groupDraft.visibility === "Sur invitation" ? "invite" : "private",
         },
       });
-      const refreshed = await socialityRequest("/api/conversations", { method: "GET" });
-      const conversations = (Array.isArray(refreshed.conversations) ? refreshed.conversations : []).map(mapServerConversation);
-      setChatContacts(conversations);
       const conversationId = String(created.conversationId || "");
       if (!conversationId) throw new Error("Le serveur n'a pas retourné l'identifiant du groupe.");
+      const fallbackGroup = {
+        id: conversationId, conversationId, userId: "", username: "", name,
+        description: groupDraft.description.trim(), visibility: groupDraft.visibility,
+        handle: `${participantUserIds.length + 1} membres`, avatar: "", group: true,
+        members: participantUserIds.length + 1, memberIds: participantUserIds,
+        memberProfiles: [], lastMessage: "", lastMessageAt: null, serverBacked: true,
+      };
+      setChatContacts((current) => [fallbackGroup, ...current.filter((item) => String(item.id) !== conversationId)]);
       setActiveChat(conversationId);
+      setMessagesLoadError("");
       setChatMessages((current) => ({ ...current, [conversationId]: [] }));
       setMobileChatOpen(true);
       setPage("Messages");
       setModal("");
       setGroupDraft({ name: "", description: "", participantIds: [], visibility: "Privé" });
+      void socialityRequest("/api/conversations", { method: "GET" }).then((refreshed) => {
+        const conversations = (Array.isArray(refreshed.conversations) ? refreshed.conversations : []).map(mapServerConversation);
+        setChatContacts((current) => [current.find((item) => String(item.id) === conversationId) || fallbackGroup, ...conversations.filter((item) => String(item.id) !== conversationId)]);
+      }).catch((refreshError) => console.warn("SOCIALITY_GROUP_LIST_REFRESH_DEFERRED", refreshError?.code || refreshError?.status || "network"));
       notify("Groupe créé et enregistré sur le serveur SOCIALITY.");
     } catch (error) {
       notify(error?.message || "Le groupe n'a pas pu être créé. Réessaie.");
@@ -4300,7 +4321,15 @@ export default function Home() {
         for (const key of keys) { if (nextPending) next[key] = true; else delete next[key]; }
         return next;
       });
-      await refreshServerRelationships();
+      // Reflect the confirmed mutation immediately. A later GET refresh is best-effort:
+      // it must not turn a successful server-side follow into a false failure toast.
+      setFollowingAccounts((current) => {
+        const targetId = String(person?.id || "");
+        const filtered = current.filter((item) => String(item.id) !== targetId && item.username !== username);
+        return nextFollowing ? [...filtered, { ...person, id: targetId || person?.id, username, name: person?.name || username, serverBacked: true }] : filtered;
+      });
+      try { await refreshServerRelationships(); }
+      catch (refreshError) { setFollowsLoadError(refreshError?.message || "Les listes seront actualisées dès que le serveur répondra."); console.warn("SOCIALITY_FOLLOW_REFRESH_DEFERRED", refreshError?.code || refreshError?.status || "network"); }
       notify(nextPending ? `Demande envoyée à ${person?.name || `@${username}`}.` : nextFollowing ? `Tu suis maintenant ${person?.name || `@${username}`}.` : requestPending ? "Demande d'abonnement annulée." : `Tu ne suis plus ${person?.name || `@${username}`}.`);
     } catch (error) {
       notify(error?.message || "L'abonnement n'a pas été enregistré.");
@@ -4600,11 +4629,27 @@ export default function Home() {
       const result = await socialityRequest("/api/conversations", { method: "POST", body: { username } });
       const conversationId = String(result.conversationId || "");
       if (!conversationId) throw new Error("Le serveur n'a pas retourné d'identifiant de conversation.");
-      const refreshed = await socialityRequest("/api/conversations", { method: "GET" });
-      const conversations = (Array.isArray(refreshed.conversations) ? refreshed.conversations : []).map(mapServerConversation);
-      setChatContacts(conversations);
+      const fallbackConversation = {
+        id: conversationId, conversationId, userId: String(person?.id || ""), username,
+        name: person?.name || person?.displayName || username,
+        handle: person?.handle || `@${username}`, avatar: person?.avatar || person?.avatarUrl || "",
+        description: "", visibility: "Privé", group: false, members: 2, memberIds: [String(person?.id || "")],
+        memberProfiles: person?.id ? [{ id: String(person.id), userId: String(person.id), username, name: person?.name || username, handle: `@${username}`, avatar: person?.avatar || "", serverBacked: true }] : [],
+        lastMessage: "", lastMessageAt: null, serverBacked: true, requiresRequest: result.requiresRequest === true,
+      };
+      setChatContacts((current) => [fallbackConversation, ...current.filter((item) => String(item.id) !== conversationId)]);
       setActiveChat(conversationId);
+      setMessagesLoadError("");
       setMobileChatOpen(true); setModal(""); setPage("Messages");
+      // Opening the chat is not dependent on listing all conversations. In particular,
+      // first-contact requests are intentionally hidden from the recipient's inbox.
+      void socialityRequest("/api/conversations", { method: "GET" }).then((refreshed) => {
+        const conversations = (Array.isArray(refreshed.conversations) ? refreshed.conversations : []).map(mapServerConversation);
+        setChatContacts((current) => {
+          const fallback = current.find((item) => String(item.id) === conversationId) || fallbackConversation;
+          return [fallback, ...conversations.filter((item) => String(item.id) !== conversationId)];
+        });
+      }).catch((refreshError) => console.warn("SOCIALITY_CONVERSATION_LIST_REFRESH_DEFERRED", refreshError?.code || refreshError?.status || "network"));
       if (result.requiresRequest) notify("Demande envoyée. Tu peux envoyer jusqu'à trois messages en attendant une réponse.");
     } catch (error) {
       notify(error?.message || "Impossible d'ouvrir cette conversation.");
@@ -4875,6 +4920,35 @@ export default function Home() {
     return post.own === true || Boolean(authorId && activeIds.some((activeId) => authorId === activeId));
   };
 
+  const removeDeletedPostEverywhere = (rawId) => {
+    const removedId = String(rawId || "").replace(/^post-/, "");
+    if (!removedId) return;
+    const keepOtherPosts = (current) => (Array.isArray(current) ? current : []).filter((item) => String(item?.id || "").replace(/^post-/, "") !== removedId);
+    setPosts(keepOtherPosts);
+    setReelServerPosts(keepOtherPosts);
+    setProfileViewPosts(keepOtherPosts);
+    setDiscoverData((current) => ({ ...current, posts: keepOtherPosts(current.posts) }));
+    setProfilePostDetail((current) => current && String(current.id).replace(/^post-/, "") === removedId ? null : current);
+    setComments((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setCommentsLoaded((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setCommentsOpen((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setLiked((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setSaved((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setPostReactions((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setReposts((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setReelLikes((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setReelComments((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
+    setPhotoEditorTarget((current) => current && String(current.post?.id).replace(/^post-/, "") === removedId ? null : current);
+    setReelsRetryToken((value) => value + 1);
+    if (typeof window !== "undefined") {
+      try {
+        for (const key of Object.keys(window.localStorage)) {
+          if (key.startsWith("sociality:post-detail:") && key.endsWith(`:${removedId}`)) window.localStorage.removeItem(key);
+        }
+      } catch {}
+    }
+  };
+
   const deletePost = async (post) => {
     setOpenPostMenu(null);
     if (!post?.serverBacked || !post?.id) return notify("Cette publication n'est pas reliée au serveur. Recharge le fil avant de la supprimer.");
@@ -4906,26 +4980,22 @@ export default function Home() {
         } catch { /* The post remains safely hidden; server-side cleanup can be retried. */ }
       }
 
-      const removeById = (current) => current.filter((item) => String(item.id).replace(/^post-/, "") !== removedId);
-      setPosts(removeById);
-      setReelServerPosts(removeById);
-      setProfileViewPosts(removeById);
-      setDiscoverData((current) => ({ ...current, posts: removeById(current.posts || []) }));
-      setProfilePostDetail((current) => current && String(current.id).replace(/^post-/, "") === removedId ? null : current);
-      setComments((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
-      setCommentsLoaded((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
-      setCommentsOpen((current) => { const next = { ...current }; delete next[removedId]; delete next[`post-${removedId}`]; return next; });
-      setPhotoEditorTarget((current) => current && String(current.post?.id).replace(/^post-/, "") === removedId ? null : current);
-      setReelsRetryToken((value) => value + 1);
+      removeDeletedPostEverywhere(removedId);
       if (modal === "profile-post" && String(profilePostDetail?.id || "").replace(/^post-/, "") === removedId) setModal("");
       await refreshServerFeed({ silent: true }).catch(() => false);
       notify(result?.cleanupPending
         ? "Publication retirée de SOCIALITY. Le nettoyage du stockage est incomplet ; relance la suppression lorsque le service sera rétabli."
         : "Publication, images, vidéos et Réel supprimés de SOCIALITY.");
     } catch (error) {
+      if (error?.code === "POST_NOT_FOUND" || (error?.status === 404 && /publication|post/i.test(String(error?.message || "")))) {
+        removeDeletedPostEverywhere(removedId);
+        await refreshServerFeed({ silent: true }).catch(() => false);
+        notify("Cette publication avait déjà disparu du serveur. Son ancienne carte a été retirée de ton fil.");
+        return;
+      }
       const messages = {
         POST_DELETE_FORBIDDEN: "Le serveur confirme que ce compte n'est pas propriétaire de cette publication. Recharge ton compte et vérifie la session utilisée.",
-        POST_NOT_FOUND: "Cette publication est déjà absente du serveur. Actualise le fil pour retirer son ancienne carte.",
+        POST_NOT_FOUND: "Cette publication est introuvable. Actualise le fil pour retrouver son état serveur.",
         SESSION_REQUIRED: "Ta session n'est plus valide. Reconnecte-toi puis réessaie la suppression.",
         POST_ID_INVALID: "L'identifiant de cette publication est invalide. Actualise le fil.",
       };
@@ -6642,7 +6712,7 @@ export default function Home() {
           <div className="max-h-[min(55dvh,420px)] overflow-y-auto p-2">
             {searchLoading && <p className="px-3 py-4 text-center text-xs text-[var(--adaptive-muted)]">Recherche des comptes…</p>}
             {!searchLoading && searchUsers.map((person) => <button key={person.id} onMouseDown={(event) => event.preventDefault()} onClick={() => openAccount(person)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-[var(--adaptive-raised)]"><Avatar person={person} size="h-10 w-10"/><span className="min-w-0 flex-1"><b className="block truncate text-xs">{person.name}</b><small className="mt-0.5 block truncate text-[10px] text-[var(--adaptive-muted)]">{person.handle}</small></span><Icon name="arrow" size={16} className="text-[var(--adaptive-muted)]"/></button>)}
-            {!searchLoading && searchUsers.length === 0 && <p className="px-3 py-5 text-center text-xs text-[var(--adaptive-muted)]">Aucun membre trouvé pour « {search.trim()} ».</p>}
+            {!searchLoading && searchUsers.length === 0 && <p className="px-3 py-5 text-center text-xs text-[var(--adaptive-muted)]" role={searchError ? "alert" : undefined}>{searchError ? `Recherche indisponible : ${searchError}` : `Aucun membre trouvé pour « ${search.trim()} ».`}</p>}
           </div>
           <div className="border-t border-[var(--adaptive-border)] px-4 py-2"><button onClick={() => { setSearchFocused(false); setPage("Accueil"); }} className="text-[10px] font-bold text-[var(--adaptive-muted)]">Voir les publications correspondant au texte dans le fil</button></div>
         </section>
@@ -6856,7 +6926,7 @@ export default function Home() {
             <section className={`sociality-messaging-shell grid min-h-[min(70svh,760px)] overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] shadow-[0_4px_24px_rgba(32,26,50,.04)] md:min-h-[590px] md:grid-cols-[310px_minmax(0,1fr)] ${mobileChatOpen ? "is-chat-open" : ""}`}>
               <aside className={`${mobileChatOpen ? "hidden md:flex" : "flex"} min-h-0 flex-col border-r border-[#303743]`}>
                 <div className="border-b border-[#303743] p-4"><div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-extrabold">Boîte de réception</h2><p className="mt-0.5 text-[10px] text-[#9daabc]">{chatContacts.length} conversations</p></div><button onClick={() => setModal("new-message")} className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#302744] text-[#a78bfa] hover:bg-[#342b50]" aria-label="Nouvelle conversation"><Icon name="edit" size={17}/></button></div><div className="flex h-10 items-center gap-2 rounded-xl bg-[#202631] px-3"><Icon name="search" size={16} className="text-[#9ba8ba]"/><input value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Rechercher une discussion" className="w-full bg-transparent text-xs outline-none"/></div><div className="mt-3 flex gap-1 overflow-x-auto">{["Tout", "Non lus", "Groupes", "Épinglés", "Archivés"].map((tab) => <button key={tab} onClick={() => setMessagesTab(tab)} className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${messagesTab === tab ? "bg-[#eee9fb] text-[#604da1]" : "text-[#858b99] hover:bg-[#f3f1f8]"}`}>{tab}</button>)}<button onClick={() => setModal("new-message")} className="shrink-0 rounded-full bg-[#9475e8] px-3 py-1.5 text-[10px] font-bold text-white">Personnes</button></div></div>
-                <div className="min-h-0 flex-1 overflow-y-auto">{filteredConversations.map((person) => { const last = lastMessage(person.id); return <button key={person.id} onClick={() => { setActiveChat(person.id); setMobileChatOpen(true); setUnread((current) => ({ ...current, [person.id]: 0 })); }} className={`flex w-full items-center gap-3 border-b border-[#252c37] px-4 py-3.5 text-left transition ${activeChat === person.id ? "bg-[#29233f]" : "hover:bg-[#191e28]"}`}><Avatar person={person} size="h-11 w-11" online={person.online}/><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><b className="truncate text-xs text-[#e7eaf2]">{contactNicknames[person.id] || person.name}</b><small className="shrink-0 text-[9px] text-[#9ba8ba]">{last?.time || ""}</small></span><span className="mt-1 flex items-center justify-between gap-2"><span className={`truncate text-[10px] ${unread[person.id] ? "font-bold text-[#c3c9d5]" : "text-[#9daabc]"}`}>{last?.from === "me" ? "Vous : " : last?.sender ? `${last.sender} : ` : ""}{last?.text || "Démarrer une conversation"}</span>{unread[person.id] > 0 && <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-extrabold text-white">{unread[person.id]}</span>}</span></span></button>; })}{filteredConversations.length === 0 && <p className="p-6 text-center text-xs text-[#9daabc]">Aucune conversation trouvée.</p>}</div>
+                <div className="min-h-0 flex-1 overflow-y-auto">{filteredConversations.map((person) => { const last = lastMessage(person.id); return <button key={person.id} onClick={() => { setActiveChat(person.id); setMobileChatOpen(true); setUnread((current) => ({ ...current, [person.id]: 0 })); }} className={`flex w-full items-center gap-3 border-b border-[#252c37] px-4 py-3.5 text-left transition ${activeChat === person.id ? "bg-[#29233f]" : "hover:bg-[#191e28]"}`}><Avatar person={person} size="h-11 w-11" online={person.online}/><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><b className="truncate text-xs text-[#e7eaf2]">{contactNicknames[person.id] || person.name}</b><small className="shrink-0 text-[9px] text-[#9ba8ba]">{last?.time || ""}</small></span><span className="mt-1 flex items-center justify-between gap-2"><span className={`truncate text-[10px] ${unread[person.id] ? "font-bold text-[#c3c9d5]" : "text-[#9daabc]"}`}>{last?.from === "me" ? "Vous : " : last?.sender ? `${last.sender} : ` : ""}{last?.text || "Démarrer une conversation"}</span>{unread[person.id] > 0 && <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-extrabold text-white">{unread[person.id]}</span>}</span></span></button>; })}{filteredConversations.length === 0 && <p className="p-6 text-center text-xs text-[#9daabc]" role={messagesLoadError ? "alert" : undefined}>{messagesLoadError ? `Messagerie indisponible : ${messagesLoadError}` : "Aucune conversation trouvée."}</p>}</div>
               </aside>
 
               <div className={`sociality-chat-pane ${mobileChatOpen ? "flex" : "hidden md:flex"} min-h-[min(70svh,760px)] min-w-0 flex-col bg-[#141923] md:min-h-[590px]`}>
@@ -7496,7 +7566,7 @@ export default function Home() {
 
       {modal === "account-view" && profileViewUser && <div className="sociality-account-view-overlay fixed inset-0 z-[86] flex items-center justify-center bg-black/75 p-2 backdrop-blur-md sm:p-4" onClick={()=>{profileViewRequestRef.current += 1; setProfileViewLoading(false); setModal("");}}><section onClick={(event)=>event.stopPropagation()} data-profile-layout={profileViewUser.profileCustomization?.layout || "classic"} data-profile-surface={profileViewUser.profileCustomization?.surface || "soft"} style={{"--profile-accent": profileViewUser.profileCustomization?.accent || "#8f8f8f", background: profileViewUser.profileCustomization?.surface === "graphite" ? "#1c2128" : profileViewUser.profileCustomization?.surface === "glass" ? "rgba(17,23,32,.88)" : "#111720"}} className="sociality-account-view-panel flex max-h-[94dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border border-white/10 text-white shadow-2xl"><header className="sociality-account-view-header flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#a78bfa]">SOCIALITY · COMPTE</p><h2 className="sociality-account-view-title text-base font-black">Profil de {contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h2></div><button onClick={()=>setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={18}/></button></header><div className="min-h-0 flex-1 overflow-y-auto"><div className="sociality-account-view-banner relative h-28 overflow-hidden bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.55),transparent_38%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]">{(profileViewUser.bannerUrl || (profileViewUser.id==="me" && profileBanner)) && <img src={profileViewUser.bannerUrl || profileBanner} alt="Bannière" className="h-full w-full object-cover" style={{objectPosition:`${profileViewUser.profileCustomization?.bannerCrop?.x ?? 50}% ${profileViewUser.profileCustomization?.bannerCrop?.y ?? 50}%`,transform:`scale(${(profileViewUser.profileCustomization?.bannerCrop?.scale ?? 100)/100})`}}/>}<div className="absolute inset-0 bg-gradient-to-t from-[#111720] to-transparent"/></div><div className="sociality-account-view-body relative px-4 pb-4 sm:px-6"><div className="sociality-account-view-identity -mt-10 flex flex-wrap items-end gap-3"><span className="sociality-account-view-avatar rounded-full border-[4px] border-[#111720]"><Avatar person={profileViewUser} size="h-20 w-20" imageStyle={{objectPosition:`${profileViewUser.profileCustomization?.avatarCrop?.x ?? 50}% ${profileViewUser.profileCustomization?.avatarCrop?.y ?? 50}%`,transform:`scale(${(profileViewUser.profileCustomization?.avatarCrop?.scale ?? 100)/100})`}}/></span><div className="sociality-account-view-details min-w-0 flex-1 pb-1"><div className="flex flex-wrap items-center gap-2"><h3 className="sociality-account-view-name text-lg font-black">{contactNicknames[profileViewUser.id] || profileViewUser.nickname || profileViewUser.name}</h3><IdentityBadgeList identity={profileViewUser} compact/></div><div className="mt-1 flex flex-wrap items-center gap-2"><p className="text-[11px] text-[#9daabc]">{profileViewUser.handle || "Compte SOCIALITY"}</p><IdentityTypePill accountType={profileViewUser.accountType}/></div>{(contactNicknames[profileViewUser.id] || profileViewUser.nickname) && profileViewUser.id!=="me" && <p className="mt-0.5 text-[9px] text-[#7f8b9e]">Surnom personnel / nom affiché</p>}</div>{profileViewUser.id==="me" ? <button onClick={()=>{setModal("");goTo("Profil");}} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Mon profil</button> : <div className="sociality-account-view-actions flex gap-2"><button onClick={()=>toggleAccountFollow(profileViewUser)} className={`rounded-full px-4 py-2 text-[10px] font-extrabold ${isFollowingAccount(profileViewUser)||isFollowRequestPending(profileViewUser)?"border border-white/15 bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowRequestPending(profileViewUser)?"Demandée":isFollowingAccount(profileViewUser)?"Abonné":"Suivre"}</button><button onClick={()=>startConversation(profileViewUser)} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[10px] font-bold">Message</button></div>}</div>{profileViewUser.id!=="me" && profileViewUser.serverBacked && <div className="mt-3 flex justify-end"><button type="button" onClick={()=>void reportAccount(profileViewUser)} className="rounded-full border border-rose-300/20 px-3 py-2 text-[9px] font-bold text-rose-200/80">Signaler ce compte</button></div>}{profileViewUser.profileCustomization?.showBio !== false && <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#c1cad8]">{profileViewUser.bio || "Aucune biographie renseignée."}</p>}{Array.isArray(profileViewUser.profileLinks) && profileViewUser.profileLinks.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{profileViewUser.profileLinks.slice(0,5).map((item,index)=><a key={`${profileViewUser.id}-profile-link-${index}`} href={item.url} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/15 bg-white/[.06] px-3 py-2 text-[9px] font-bold text-white/85 hover:bg-white/[.12]">{item.label || "Lien"} ↗</a>)}</div>}{profileViewUser.id!=="me" && <label className="sociality-account-view-nickname mt-3 block text-[9px] font-bold text-[#8190a5]">Surnom privé (visible uniquement sur cet appareil)<input value={contactNicknames[profileViewUser.id] || ""} onChange={(event)=>setContactNicknames((current)=>({...current,[profileViewUser.id]:event.target.value.slice(0,32)}))} placeholder={`Ajouter un surnom pour ${profileViewUser.name}`} className="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[.05] px-3 py-2.5 text-xs text-white outline-none focus:border-[#a78bfa]"/></label>}{profileViewUser.profileCustomization?.showStats !== false && !profileViewUser.privateAccessRequired && <div className="sociality-account-view-stats mt-4 grid grid-cols-4 gap-1 rounded-2xl border border-white/10 bg-white/[.035] p-3"><div className="text-center"><b className="text-base font-black">{(profileViewUser.postsCount ?? getAccountPosts(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Posts</p></div><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"followers"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followersCount ?? getAccountFollowers(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnés</p></button><button onClick={()=>{setProfileListTarget({person:profileViewUser,type:"following"});setModal("profile-list");}} className="text-center"><b className="text-base font-black">{(profileViewUser.followingCount ?? getAccountFollowing(profileViewUser).length)}</b><p className="text-[9px] text-[#8b98ab]">Abonnements</p></button><div className="text-center"><b className="text-base font-black">{getAccountLikes(profileViewUser)}</b><p className="text-[9px] text-[#8b98ab]">J'aime</p></div></div>}{profileViewHighlights.length>0&&<div className="mt-4"><h4 className="mb-2 text-xs font-black">Stories à la une</h4><div className="flex gap-3 overflow-x-auto pb-2">{profileViewHighlights.map((item)=><button key={item.id} onClick={()=>void openStory(item.story)} className="w-[68px] shrink-0 text-center">{item.story?.media?<img src={item.story.media} alt="" className="mx-auto h-14 w-14 rounded-full border-2 border-[#a78bfa] object-cover"/>:<span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#a78bfa] bg-[#2b2442] text-[#c9b7ff]">✦</span>}<span className="mt-1 block truncate text-[9px]">{item.title}</span></button>)}</div></div>}<div className="mt-5">{profileViewUser.privateAccessRequired ? <div className="rounded-2xl border border-[#a78bfa]/25 bg-[#a78bfa]/[.07] px-5 py-8 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#a78bfa]/15 text-[#d7c9ff]"><Icon name="lock" size={22}/></span><h4 className="mt-3 text-sm font-black">Ce compte est privé</h4><p className="mx-auto mt-2 max-w-sm text-[10px] leading-5 text-[#aeb8c8]">Envoie une demande d'abonnement. Les publications, les Réels et les médias de ce profil seront accessibles après acceptation.</p><button type="button" onClick={()=>toggleAccountFollow(profileViewUser)} className="mt-4 rounded-full bg-[#a78bfa] px-5 py-2.5 text-[10px] font-extrabold text-white">{isFollowRequestPending(profileViewUser)?"Annuler la demande":"Demander à suivre"}</button></div> : <><div className="mb-3 flex items-center justify-between"><h4 className="flex items-center gap-2 text-xs font-black"><Icon name="grid" size={15} className="text-[#cbbaff]"/> Publications</h4><span className="text-[9px] text-[#78869a]">{getAccountPosts(profileViewUser).length} contenu(s)</span></div>{getAccountPosts(profileViewUser).length ? <div className="grid grid-cols-3 gap-1.5">{getAccountPosts(profileViewUser).map((post)=><button key={post.id} onClick={()=>{setProfilePostDetail(post);setModal("profile-post");}} className="group relative aspect-square overflow-hidden rounded-xl bg-[#222934]">{post.image && post.mediaType!=="video" ? <img src={post.image} alt="Publication" className="h-full w-full object-cover transition group-hover:scale-105"/> : post.mediaType==="video" && post.image ? <video src={post.image} className="h-full w-full object-cover" muted playsInline/> : <div className="flex h-full items-center justify-center p-2 text-center text-[10px] text-[#d4d9e3]">{post.text || "Publication"}</div>}{post.mediaType==="video" && <span className="absolute right-2 top-2 text-white"><Icon name="play" size={14}/></span>}<span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/50 py-1.5 text-[9px] font-bold text-white"><Icon name="heart" size={12}/>{formatCount(post.likes||0)}</span></button>)}</div> : <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-xs text-[#8b98ab]">Aucune publication visible pour le moment.</div>}</>}</div><p className="mt-4 text-center text-[8px] leading-4 text-[#66758b]">{profileViewUser.serverBacked ? "Informations chargées depuis SOCIALITY." : "Aperçu local : les informations de ce profil ne sont pas encore reliées à un compte serveur."}</p></div></div></section></div>}
 
-      {modal === "profile-list" && profileListTarget && <div className="sociality-profile-list-overlay fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="sociality-profile-list-panel w-full max-w-[420px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">{profileListTarget.type==="followers"?"RÉSEAU":"ABONNEMENTS"}</p><h3 className="mt-1 text-base font-black">{profileListTarget.type==="followers"?"Abonnés":"Abonnements"} · {profileListTarget.person.nickname || profileListTarget.person.name}</h3></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-3">{(profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).length ? (profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).map((person)=><div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-white/[.04]"><button onClick={()=>openAccount(person)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={person} size="h-10 w-10"/><span className="min-w-0"><b className="block truncate text-xs">{contactNicknames[person.id] || person.nickname || person.name}</b><small className="text-[9px] text-[#8f9bad]">{person.handle}</small></span></button>{person.id!=="me" && <button onClick={()=>toggleAccountFollow(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${isFollowingAccount(person)?"bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(person)?"Abonné":"Suivre"}</button>}</div>) : <p className="py-10 text-center text-xs text-[#8c99ac]">Aucun compte à afficher pour le moment.</p>}</div></section></div>}
+      {modal === "profile-list" && profileListTarget && <div className="sociality-profile-list-overlay fixed inset-0 z-[88] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="sociality-profile-list-panel w-full max-w-[420px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><p className="text-[9px] font-black uppercase tracking-[.18em] text-[#a78bfa]">{profileListTarget.type==="followers"?"RÉSEAU":"ABONNEMENTS"}</p><h3 className="mt-1 text-base font-black">{profileListTarget.type==="followers"?"Abonnés":"Abonnements"} · {profileListTarget.person.nickname || profileListTarget.person.name}</h3></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header><div className="max-h-[65dvh] overflow-y-auto p-3">{(profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).length ? (profileListTarget.type==="followers"?getAccountFollowers(profileListTarget.person):getAccountFollowing(profileListTarget.person)).map((person)=><div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-white/[.04]"><button onClick={()=>openAccount(person)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar person={person} size="h-10 w-10"/><span className="min-w-0"><b className="block truncate text-xs">{contactNicknames[person.id] || person.nickname || person.name}</b><small className="text-[9px] text-[#8f9bad]">{person.handle}</small></span></button>{person.id!=="me" && <button onClick={()=>toggleAccountFollow(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${isFollowingAccount(person)?"bg-white/10 text-white":"bg-[#a78bfa] text-white"}`}>{isFollowingAccount(person)?"Abonné":"Suivre"}</button>}</div>) : <p className="py-10 text-center text-xs text-[#8c99ac]" role={followsLoadError ? "alert" : undefined}>{followsLoadError ? `Listes indisponibles : ${followsLoadError}` : "Aucun compte à afficher pour le moment."}</p>}</div></section></div>}
 
       {modal === "profile-post" && profilePostDetail && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/80 p-3 backdrop-blur-md" onClick={()=>setModal(profileViewUser?"account-view":"")}><section onClick={(event)=>event.stopPropagation()} className="w-full max-w-[520px] overflow-hidden rounded-[24px] border border-white/10 bg-[#171c26] text-white shadow-2xl"><header className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div className="flex items-center gap-2"><Avatar person={profilePostDetail.author} size="h-8 w-8"/><span><b className="block text-xs">{profilePostDetail.author?.name || "Membre"}</b><small className="text-[9px] text-[#8f9bad]">{profilePostDetail.time || "Publication"}</small></span></div><button onClick={()=>setModal(profileViewUser?"account-view":"")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10"><Icon name="close" size={17}/></button></header>{profilePostDetail.image && (profilePostDetail.mediaType==="video"?<video src={profilePostDetail.image} controls playsInline className="max-h-[55dvh] w-full bg-black object-contain"/>:<img src={profilePostDetail.image} alt="Publication" className="max-h-[55dvh] w-full object-contain bg-black"/>)}<div className="p-4"><p className="whitespace-pre-wrap text-xs leading-5 text-[#d6dbe5]">{profilePostDetail.text}</p><div className="mt-3 flex flex-wrap items-center gap-4 border-t border-white/10 pt-3"><button onClick={()=>toggleLike(profilePostDetail)} className={`flex items-center gap-2 text-xs font-bold ${liked[profilePostDetail.id]?"text-[#f05b68]":"text-[#c3cad6]"}`}><Icon name="heart" size={18}/>{formatCount((profilePostDetail.likes||0))} J'aime</button><span className="text-[10px] text-[#8996a9]">{profilePostDetail.comments||0} commentaire(s)</span><span className="text-[10px] text-[#8996a9]">{profilePostDetail.category||"Social"}</span></div>{isOwnedServerPost(profilePostDetail) && <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-3">{(profilePostDetail.mediaItems || []).filter((media) => String(media.kind || "").toLowerCase() === "image" || String(media.mimeType || media.type || "").toLowerCase().startsWith("image/")).map((media,index)=><button key={`profile-edit-${media.id}`} type="button" onClick={()=>openPhotoEditor(profilePostDetail,media)} className="rounded-full border border-[#a78bfa]/30 bg-[#a78bfa]/10 px-3 py-2 text-[10px] font-bold text-[#d8cbff]">✦ Retoucher photo {index+1}</button>)}<button type="button" onClick={()=>void deletePost(profilePostDetail)} disabled={!!deletingPostIds[String(profilePostDetail.id).replace(/^post-/, "")]} className="rounded-full border border-rose-300/25 bg-rose-300/[.07] px-3 py-2 text-[10px] font-bold text-rose-200 disabled:opacity-40">{deletingPostIds[String(profilePostDetail.id).replace(/^post-/, "")]?"Suppression…":"Supprimer cette publication"}</button></div>}</div></section></div>}
 

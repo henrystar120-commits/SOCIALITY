@@ -93,11 +93,11 @@ export async function GET(request, context) {
                     FROM sociality_user_identity_badges b WHERE b.user_id=u.id
                       AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                   (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id = u.id AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
-                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
-                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
+                    WHERE p.author_id::text = u.id::text AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
+                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id::text = u.id::text) AS followers_count,
+                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id::text = u.id::text) AS following_count,
                   CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
-                    SELECT 1 FROM sociality_follows f WHERE f.follower_id = $2 AND f.following_id = u.id
+                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = u.id::text
                   ) END AS following_by_me
              FROM sociality_users u
             WHERE LOWER(u.username) = $1 AND u.status = 'active'
@@ -113,11 +113,11 @@ export async function GET(request, context) {
                   '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
                   u.account_type,u.subscription_tier,u.verification_status,FALSE AS is_private,
                   (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id = u.id AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
-                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
-                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id = u.id) AS following_count,
+                    WHERE p.author_id::text = u.id::text AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
+                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id::text = u.id::text) AS followers_count,
+                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id::text = u.id::text) AS following_count,
                   CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
-                    SELECT 1 FROM sociality_follows f WHERE f.follower_id = $2 AND f.following_id = u.id
+                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = u.id::text
                   ) END AS following_by_me
              FROM sociality_users u
             WHERE LOWER(u.username) = $1 AND u.status = 'active'
@@ -140,14 +140,14 @@ export async function GET(request, context) {
                   (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id = p.id) AS reactions_count,
                   (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id = p.id) AS comments_count,
                   (SELECT r.reaction FROM sociality_reactions r
-                    WHERE r.post_id = p.id AND r.user_id = $2
+                    WHERE r.post_id::text = p.id::text AND r.user_id::text = $2::text
                     ORDER BY r.created_at DESC NULLS LAST LIMIT 1) AS my_reaction,
                   COALESCE((SELECT json_agg(json_build_object('id',m.id,'url','/api/posts/media/' || m.id,
                     'type',m.media_type,'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes)
                     ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
              FROM sociality_posts p
-             JOIN sociality_users u ON u.id = p.author_id
-            WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL
+             JOIN sociality_users u ON u.id::text = p.author_id::text
+            WHERE p.author_id::text = $1::text AND p.status = 'published' AND p.deleted_at IS NULL
               AND (p.visibility = 'public'
                 OR p.author_id::text = COALESCE($2::text, '')
                 OR (p.visibility = 'followers' AND $2 IS NOT NULL AND EXISTS (
@@ -161,15 +161,15 @@ export async function GET(request, context) {
         ),
         privacy.canView("followers_list") && !privateAccessRequired ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
-             FROM sociality_follows f JOIN sociality_users u ON u.id = f.follower_id
-            WHERE f.following_id = $1 AND u.status = 'active'
+             FROM sociality_follows f JOIN sociality_users u ON u.id::text = f.follower_id::text
+            WHERE f.following_id::text = $1::text AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [row.id],
         ) : Promise.resolve({ rows: [] }),
         privacy.canView("following_list") && !privateAccessRequired ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
-             FROM sociality_follows f JOIN sociality_users u ON u.id = f.following_id
-            WHERE f.follower_id = $1 AND u.status = 'active'
+             FROM sociality_follows f JOIN sociality_users u ON u.id::text = f.following_id::text
+            WHERE f.follower_id::text = $1::text AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [row.id],
         ) : Promise.resolve({ rows: [] }),

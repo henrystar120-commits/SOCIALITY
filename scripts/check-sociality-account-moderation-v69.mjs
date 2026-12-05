@@ -18,7 +18,7 @@ const checks = [
   ["First-run completion is persisted server-side", profile.includes("onboarding_completed_at=$10") && profile.includes("body.onboardingCompleted === true") && user.includes("onboardingCompletedAt")],
   ["Profile privacy is editable and mapped to the client", profile.includes("body.isPrivate") && page.includes("isPrivate")],
   ["Private accounts create cancellable follow requests", follow.includes("sociality_follow_requests") && follow.includes("status='pending'") && follow.includes("status='cancelled'")],
-  ["Incoming follow requests can be accepted or rejected by their recipient", followRequests.includes("recipient_id=$1") && followRequests.includes('"accept", "reject"') && followRequests.includes("INSERT INTO public.sociality_follows")],
+  ["Incoming follow requests can be accepted or rejected by their recipient", followRequests.includes("recipient_id::text=$1::text") && followRequests.includes('"accept", "reject"') && followRequests.includes("INSERT INTO public.sociality_follows")],
   ["User reports support accounts, posts, video, Reels and comments", reports.includes('"account", "post", "video", "reel", "comment"') && reports.includes("sociality_reports")],
   ["Moderation API enforces server roles and same-origin writes", moderation.includes("currentUser(request, client)") && moderation.includes("sameOriginRequest(request)") && moderation.includes("VIEW_ROLES")],
   ["Moderation can remove video/post content, suspend, ban and restore accounts", moderation.includes("deleted_at=COALESCE(deleted_at,NOW())") && moderation.includes('"suspend_user", "ban_user", "restore_user"') && moderation.includes("action === \"remove_post\"") && moderation.includes("DELETE FROM public.sociality_sessions")],

@@ -23,7 +23,7 @@ export async function GET(request) {
                 JOIN sociality_posts p ON p.id = c.post_id
                WHERE p.author_id = $1 AND p.status = 'published' AND p.deleted_at IS NULL) AS comments,
              (SELECT COUNT(DISTINCT f.follower_id)::int
-                FROM sociality_follows f WHERE f.following_id = $1) AS followers`,
+                FROM sociality_follows f WHERE f.following_id::text = $1::text) AS followers`,
           [user.id],
         ),
         client.query(

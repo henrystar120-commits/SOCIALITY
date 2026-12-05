@@ -1,10 +1,26 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
+import { inspectSocialitySchema, schemaUnavailable } from "../../../lib/server/sociality-core-schema.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 24;
+const DISCOVER_SCHEMA = {
+  relations: ["sociality_users", "sociality_posts", "sociality_post_media", "sociality_reactions", "sociality_comments", "sociality_follows", "sociality_profile_field_privacy", "sociality_close_friends", "sociality_discover_hidden_posts", "sociality_user_identity_badges"],
+  columns: {
+    sociality_users: ["id", "username", "display_name", "avatar_url", "bio", "role", "account_type", "subscription_tier", "verification_status", "status", "is_private"],
+    sociality_posts: ["id", "author_id", "content", "post_type", "visibility", "status", "created_at", "deleted_at"],
+    sociality_post_media: ["id", "post_id", "media_type", "mime_type", "file_name", "size_bytes", "position", "storage_key", "created_at"],
+    sociality_reactions: ["post_id", "user_id", "created_at"],
+    sociality_comments: ["id", "post_id", "author_id", "content", "created_at"],
+    sociality_follows: ["follower_id", "following_id"],
+    sociality_profile_field_privacy: ["user_id", "field_key", "visibility"],
+    sociality_close_friends: ["owner_id", "friend_id"],
+    sociality_discover_hidden_posts: ["user_id", "post_id", "created_at"],
+    sociality_user_identity_badges: ["user_id", "badge_key", "granted_at", "expires_at"],
+  },
+};
 
 function decodeCursor(value) {
   if (!value) return null;
@@ -35,28 +51,20 @@ export async function GET(request) {
 
   try {
     return await db(async (client) => {
-      let user = null;
-      let authContextUnavailable = false;
-      try {
-        user = await currentUser(request, client);
-      } catch (authError) {
-        // Discover's public catalogue does not need a session. If only the
-        // session schema is incomplete, keep public exploration available,
-        // but never infer or expose a signed-in viewer identity.
-        if (authError?.code === "42P01" || authError?.code === "42703") {
-          authContextUnavailable = true;
-          console.warn("SOCIALITY_DISCOVER_ANONYMOUS_FALLBACK", { code: authError.code });
-        } else {
-          throw authError;
-        }
-      }
+      const schema = await inspectSocialitySchema(client, DISCOVER_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "Discover");
+      const user = await currentUser(request, client);
       const viewerId = user ? String(user.id) : "";
       const postsResult = await client.query(
         `WITH candidates AS (
           SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
                  u.username, u.display_name, u.avatar_url,u.role,u.account_type,u.subscription_tier,u.verification_status,
+                 COALESCE((SELECT json_agg(json_build_object(
+                   'id',m.id,'url','/api/posts/media/' || m.id::text,'type',m.media_type,
+                   'mime_type',m.mime_type,'name',m.file_name,'size_bytes',m.size_bytes
+                 ) ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id::text=p.id::text), '[]'::json) AS media_items,
                  COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                   FROM sociality_user_identity_badges b WHERE b.user_id=u.id
+                   FROM sociality_user_identity_badges b WHERE b.user_id::text=u.id::text
                      AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                  (SELECT COUNT(*)::int FROM sociality_reactions r WHERE r.post_id=p.id) AS reactions_count,
                  (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id=p.id) AS comments_count,
@@ -71,12 +79,12 @@ export async function GET(request) {
                  CASE WHEN $1<>'' AND EXISTS (
                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=p.author_id::text
                  ) THEN 1 ELSE 0 END AS discover_followed_rank
-            FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
+            FROM sociality_posts p JOIN sociality_users u ON u.id::text=p.author_id::text
            WHERE p.status='published' AND p.deleted_at IS NULL AND p.visibility='public' AND u.status='active'
              AND COALESCE(u.is_private,FALSE)=FALSE
              AND ($2::text IS NULL OR p.content ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
              AND ($1='' OR NOT EXISTS (
-               SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id=$1 AND h.post_id=p.id::text
+               SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id::text=$1::text AND h.post_id::text=p.id::text
              ))
         )
         SELECT * FROM candidates
@@ -100,24 +108,24 @@ export async function GET(request) {
         `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
                 u.role,u.account_type,u.subscription_tier,u.verification_status,u.is_private,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                  FROM sociality_user_identity_badges b WHERE b.user_id=u.id AND b.badge_key IS NOT NULL
+                  FROM sociality_user_identity_badges b WHERE b.user_id::text=u.id::text AND b.badge_key IS NOT NULL
                     AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
                 COUNT(f.follower_id)::int AS followers_count,
                 CASE WHEN $1<>'' THEN EXISTS (SELECT 1 FROM sociality_follows mine WHERE mine.follower_id::text=$1 AND mine.following_id::text=u.id::text) ELSE FALSE END AS is_following
            FROM sociality_users u
-           LEFT JOIN sociality_follows f ON f.following_id=u.id
+           LEFT JOIN sociality_follows f ON f.following_id::text=u.id::text
           WHERE u.status='active' AND ($1='' OR u.id::text<>$1)
             AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2)
           GROUP BY u.id, u.username, u.display_name, u.avatar_url, u.bio, u.role, u.created_at
           ORDER BY followers_count DESC, u.created_at DESC LIMIT 12`, [viewerId, pattern]);
 
       const contentRows = await client.query(
-        `SELECT p.content FROM sociality_posts p JOIN sociality_users u ON u.id=p.author_id
+        `SELECT p.content FROM sociality_posts p JOIN sociality_users u ON u.id::text=p.author_id::text
           WHERE p.status='published' AND p.deleted_at IS NULL AND p.visibility='public' AND u.status='active'
             AND COALESCE(u.is_private,FALSE)=FALSE
             AND p.created_at > NOW() - INTERVAL '30 days'
             AND ($1::text IS NULL OR p.content ILIKE $1 OR u.username ILIKE $1 OR u.display_name ILIKE $1)
-            AND ($2='' OR NOT EXISTS (SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id=$2 AND h.post_id=p.id::text))
+            AND ($2='' OR NOT EXISTS (SELECT 1 FROM sociality_discover_hidden_posts h WHERE h.user_id::text=$2::text AND h.post_id::text=p.id::text))
           ORDER BY p.created_at DESC LIMIT 500`, [pattern, viewerId]);
       const tagCounts = new Map();
       for (const row of contentRows.rows) {
@@ -150,27 +158,12 @@ export async function GET(request) {
         return [{ ...safe, account_type: privacy.canView("account_type") ? row.account_type : "personal" }];
       });
       return json({ ok: true, query, mode, posts: safePosts, creators: safeCreators,
-        topics, nextCursor, hasMore, pageSize: PAGE_SIZE, authContextUnavailable,
-        generatedAt: new Date().toISOString() });
+        topics, nextCursor, hasMore, pageSize: PAGE_SIZE, generatedAt: new Date().toISOString() });
     });
   } catch (error) {
-    const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
-    const message = String(error?.message || "");
-    const missingRelation = error?.table || message.match(/relation ["']([^"']+)["'] does not exist/i)?.[1] || null;
-    const missingColumn = error?.column || message.match(/column ["']([^"']+)["'] does not exist/i)?.[1] || null;
-    console.error("SOCIALITY_DISCOVER_GET_FAILED", { code, missingRelation, missingColumn });
-    const schemaFailure = code === "42P01" || code === "42703";
-    const detail = missingRelation
-      ? `Table manquante : ${String(missingRelation).replace(/^public\./, "")}.`
-      : missingColumn
-        ? `Colonne manquante : ${String(missingColumn)}.`
-        : "Une table ou une colonne requise n'est pas présente.";
-    return json({
-      ok: false,
-      error: schemaFailure
-        ? `Le schéma de Discover est incomplet. ${detail} V35 répare les tables de stockage/Stories, mais ne crée pas les tables métier Posts, Réactions, Commentaires et Abonnements. Vérifie aussi les migrations V41/V62. Consultable via /api/health/schema.`
-        : "Discover est momentanément indisponible.",
-      diagnostic: { code, missingRelation, missingColumn },
-    }, 503);
+    console.error("SOCIALITY_DISCOVER_GET_FAILED", { code: error?.code || "UNKNOWN" });
+    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703"
+      ? "Le schéma de Discover est incomplet. Exécute la migration consolidée V35 dans Neon, puis vérifie les tables de base Posts/Réactions/Commentaires/Abonnements."
+      : "Discover est momentanément indisponible." }, 503);
   }
 }

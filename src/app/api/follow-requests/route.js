@@ -1,6 +1,7 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
+import { inspectSocialitySchema, schemaUnavailable, SOCIALITY_FOLLOW_SCHEMA } from "../../../lib/server/sociality-core-schema.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,14 +9,16 @@ export const dynamic = "force-dynamic";
 export async function GET(request) {
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_FOLLOW_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "les demandes d'abonnement");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const result = await client.query(
         `SELECT r.id,r.requester_id,r.created_at,
                 u.username,u.display_name,u.avatar_url,u.bio,u.account_type
            FROM public.sociality_follow_requests r
-           JOIN public.sociality_users u ON u.id::text=r.requester_id
-          WHERE r.recipient_id=$1 AND r.status='pending' AND u.status='active'
+           JOIN public.sociality_users u ON u.id::text=r.requester_id::text
+          WHERE r.recipient_id::text=$1::text AND r.status='pending' AND u.status='active'
           ORDER BY r.created_at DESC LIMIT 100`,
         [String(user.id)],
       );
@@ -46,13 +49,15 @@ export async function POST(request) {
 
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_FOLLOW_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "le traitement des demandes d'abonnement");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       await client.query("BEGIN");
       try {
         const result = await client.query(
           `SELECT id,requester_id,recipient_id,status FROM public.sociality_follow_requests
-            WHERE id=$1::uuid AND recipient_id=$2 AND status='pending' FOR UPDATE`,
+            WHERE id=$1::uuid AND recipient_id::text=$2::text AND status='pending' FOR UPDATE`,
           [requestId, String(user.id)],
         );
         const followRequest = result.rows[0];

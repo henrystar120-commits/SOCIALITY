@@ -1,6 +1,6 @@
 const PUBLIC_DEFAULTS = Object.freeze({
   display_name: 'public', username: 'public', avatar: 'public', banner: 'public',
-  bio: 'public', pronouns: 'private', birthday: 'private', account_type: 'public', links: 'public', stats: 'public',
+  bio: 'public', account_type: 'public', links: 'public', stats: 'public',
   followers_list: 'public', following_list: 'public', posts: 'public',
   education: 'private', profession: 'private', location: 'private', contacts: 'private', activity: 'private',
 });
@@ -38,7 +38,7 @@ export async function getProfilePrivacyContexts(client, viewerId, ownerIds) {
   const result = await client.query(
     `SELECT u.id::text AS owner_id,
        COALESCE((SELECT json_object_agg(p.field_key,p.visibility)
-                   FROM public.sociality_profile_field_privacy p WHERE p.user_id=u.id AND p.field_key IS NOT NULL AND p.visibility IS NOT NULL), '{}'::json) AS settings,
+                   FROM public.sociality_profile_field_privacy p WHERE p.user_id::text=u.id::text AND p.field_key IS NOT NULL AND p.visibility IS NOT NULL), '{}'::json) AS settings,
        CASE WHEN $1='' THEN FALSE ELSE EXISTS (
          SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=u.id::text
        ) END AS viewer_follows,
@@ -72,8 +72,6 @@ export function redactProfilePerson(row, privacy) {
     avatar_url: privacy.canView('avatar') ? (row.avatar_url || '') : '',
     avatarUrl: privacy.canView('avatar') ? (row.avatarUrl || row.avatar_url || '') : '',
     bio: privacy.canView('bio') ? (row.bio || '') : '',
-    pronouns: privacy.canView('pronouns') ? (row.pronouns || '') : '',
-    birthday: privacy.canView('birthday') ? (row.birthday ? String(row.birthday).slice(0, 10) : '') : '',
     profile_banner_media_id: privacy.canView('banner') ? row.profile_banner_media_id : null,
     profile_links: privacy.canView('links') ? (row.profile_links || []) : [],
     account_type: privacy.canView('account_type') ? (row.account_type || 'personal') : 'personal',

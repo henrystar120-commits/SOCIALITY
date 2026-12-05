@@ -1,6 +1,7 @@
 import { db, json, currentUser } from '../../../../lib/server/sociality.js';
 import { sameOriginRequest } from '../../../../lib/server/sociality-storage.js';
 import { randomUUID } from 'node:crypto';
+import { inspectSocialitySchema, schemaUnavailable, SOCIALITY_MESSAGE_SCHEMA } from '../../../../lib/server/sociality-core-schema.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,8 @@ export async function PATCH(request, context) {
   if (!/^[0-9a-f-]{36}$/i.test(String(requestId))) return json({ ok: false, error: 'Identifiant de demande invalide.' }, 400);
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "le traitement des demandes de message");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
       await client.query('BEGIN');

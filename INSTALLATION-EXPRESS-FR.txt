@@ -1,0 +1,19 @@
+SOCIALITY V70 — CORE SOCIAL GRAPH REPAIR
+
+Ce patch s'applique sur le projet SOCIALITY V70 existant.
+Il n'inclut pas node_modules, .git, .env, ni de sauvegarde de la base.
+
+1. Sauvegarder le dossier du projet et la base Neon.
+2. Extraire cette archive à la racine du projet V70, en conservant les chemins.
+3. Si les dépendances ne sont pas installées : npm.cmd ci
+4. Vérifier : npm.cmd run check:core-repair:v70
+5. Vérifier le reste : npm.cmd run check:sociality
+6. Configurer DATABASE_URL dans .env.local avec la même base/branche Neon que Vercel Production.
+7. Exécuter : npm.cmd run db:repair:social:v70
+8. Lire attentivement la base qui est affichée et ne saisir APPLIQUER-SOCIALITY-CORE-V70 que si elle correspond à la production voulue.
+9. Redéployer le même code V70.
+10. Ouvrir /api/health/social-core : le résultat doit contenir ready:true et les fonctions authentication, follows, messaging et discover prêtes.
+11. Tester entre deux comptes existants : recherche, suivi, ouverture de conversation et message.
+
+Si les migrations historiques V1–V26 manquent, le script s'arrête et ne crée pas de tables sociales vides.
+Ne transmettez jamais DATABASE_URL dans un chat ou dans GitHub.

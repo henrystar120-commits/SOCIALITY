@@ -35,7 +35,7 @@ export async function GET(request, context) {
                      p.visibility = 'public'
                      OR (p.visibility = 'followers' AND EXISTS (
                        SELECT 1 FROM sociality_follows f
-                        WHERE f.follower_id = $2 AND f.following_id = p.author_id
+                        WHERE f.follower_id::text = $2::text AND f.following_id::text = p.author_id::text
                      ))
                    )
               )
@@ -49,14 +49,14 @@ export async function GET(request, context) {
                      OR s.audience = 'public'
                      OR (s.audience = 'followers' AND EXISTS (
                        SELECT 1 FROM sociality_follows f
-                        WHERE f.follower_id = $2 AND f.following_id = s.author_id
+                        WHERE f.follower_id::text = $2::text AND f.following_id::text = s.author_id::text
                      ))
                    )
               )
               OR EXISTS (
                 SELECT 1 FROM sociality_messages msg
-                JOIN sociality_conversation_members cm ON cm.conversation_id = msg.conversation_id
-                 WHERE msg.media_id = m.id AND cm.user_id = $2
+                JOIN sociality_conversation_members cm ON cm.conversation_id::text = msg.conversation_id::text
+                 WHERE msg.media_id::text = m.id::text AND cm.user_id::text = $2::text
               )
             )
           LIMIT 1`,

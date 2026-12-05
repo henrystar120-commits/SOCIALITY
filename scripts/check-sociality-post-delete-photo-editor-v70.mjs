@@ -19,7 +19,8 @@ assert("Client deletion calls the authenticated server DELETE route", /sociality
 assert("Deletion does not depend exclusively on the stale client own flag", page.includes("const isOwnedServerPost") && page.includes("authorId === activeId"));
 assert("Owner matching is case-insensitive in the server-post mapper", mapper.includes("authorId.trim().toLowerCase() === String(currentUserId).trim().toLowerCase()"));
 assert("Deleting state prevents repeated clicks", page.includes("deletingPostIds[removedId]") && page.includes("setDeletingPostIds"));
-assert("Successful deletion removes feed, Reels, profile and Discover copies", ["setPosts(removeById)", "setReelServerPosts(removeById)", "setProfileViewPosts(removeById)", "setDiscoverData((current)"].every((part) => page.includes(part)));
+assert("Successful deletion removes feed, Reels, profile and Discover copies", page.includes("const removeDeletedPostEverywhere") && ["setPosts(keepOtherPosts)", "setReelServerPosts(keepOtherPosts)", "setProfileViewPosts(keepOtherPosts)", "setDiscoverData((current)"].every((part) => page.includes(part)));
+assert("Already-absent posts are treated as idempotent success and stale cards are removed", deleteRoute.includes("alreadyAbsent: true") && page.includes("Son ancienne carte a été retirée"));
 assert("Delete action is present in the publication menu", page.includes("Supprimer publication et médias"));
 assert("Delete action is also present in the profile-post detail", page.includes("Supprimer cette publication"));
 assert("Owned Reels expose a delete action wired to the post deletion handler", page.includes("aria-label=\"Supprimer ce Réel\"") && page.includes("void deletePost(sourcePost)"));

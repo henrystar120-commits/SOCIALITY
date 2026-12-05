@@ -1,6 +1,7 @@
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
 import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
+import { SOCIALITY_FOLLOW_SCHEMA, inspectSocialitySchema, schemaUnavailable } from "../../../lib/server/sociality-core-schema.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,22 +9,24 @@ export const dynamic = "force-dynamic";
 export async function GET(request) {
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_FOLLOW_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "les abonnements");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const [following, followers, pendingRequests] = await Promise.all([
         client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f
-             JOIN sociality_users u ON u.id = f.following_id
-            WHERE f.follower_id = $1 AND u.status = 'active'
+             JOIN sociality_users u ON u.id::text = f.following_id::text
+            WHERE f.follower_id::text = $1::text AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [user.id],
         ),
         client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f
-             JOIN sociality_users u ON u.id = f.follower_id
-            WHERE f.following_id = $1 AND u.status = 'active'
+             JOIN sociality_users u ON u.id::text = f.follower_id::text
+            WHERE f.following_id::text = $1::text AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [user.id],
         ),
@@ -51,8 +54,8 @@ export async function GET(request) {
       return json({ ok: true, following: following.rows.map(sanitize), followers: followers.rows.map(sanitize), pendingRequests: pendingRequests.rows.map(sanitizePending) });
     });
   } catch (error) {
-    console.error("SOCIALITY_FOLLOWS_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: "Relations indisponibles." }, 503);
+    console.error("SOCIALITY_FOLLOWS_GET_FAILED", { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null });
+    return json({ ok: false, error: "Relations indisponibles.", code: "SOCIALITY_FOLLOW_READ_FAILED", diagnostic: { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null } }, 503);
   }
 }
 
@@ -66,13 +69,16 @@ export async function POST(request) {
   }
 
   const username = String(body?.username || "").trim().toLowerCase().replace(/^@/, "");
-  const action = body?.action === "unfollow" ? "unfollow" : "follow";
+  const action = body?.action === "unfollow" ? "unfollow" : body?.action === "follow" || !body?.action ? "follow" : "invalid";
+  if (action === "invalid") return json({ ok: false, error: "Action d'abonnement invalide." }, 400);
   if (!/^[a-z0-9_.]{3,24}$/.test(username)) {
     return json({ ok: false, error: "Pseudo invalide." }, 400);
   }
 
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_FOLLOW_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "les abonnements");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const targetResult = await client.query(
@@ -101,14 +107,14 @@ export async function POST(request) {
         );
         const existing = await client.query(
           `SELECT 1 FROM sociality_follows
-            WHERE follower_id = $1 AND following_id = $2
+            WHERE follower_id::text = $1::text AND following_id::text = $2::text
             LIMIT 1`,
           [user.id, targetId],
         );
 
         if (action === "unfollow") {
           await client.query(
-            "DELETE FROM sociality_follows WHERE follower_id::text = $1 AND following_id::text = $2",
+            "DELETE FROM sociality_follows WHERE follower_id::text = $1::text AND following_id::text = $2::text",
             [String(user.id), String(targetId)],
           );
           await client.query(
@@ -137,7 +143,8 @@ export async function POST(request) {
         if (!existing.rows.length) {
           await client.query(
             `INSERT INTO sociality_follows (follower_id, following_id)
-             VALUES ($1, $2)`,
+             VALUES ($1, $2)
+             ON CONFLICT DO NOTHING`,
             [user.id, targetId],
           );
         }
@@ -149,7 +156,7 @@ export async function POST(request) {
       }
     });
   } catch (error) {
-    console.error("SOCIALITY_FOLLOW_MUTATION_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: "Abonnement impossible." }, 503);
+    console.error("SOCIALITY_FOLLOW_MUTATION_FAILED", { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null });
+    return json({ ok: false, error: "Abonnement impossible.", code: "SOCIALITY_FOLLOW_WRITE_FAILED", diagnostic: { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null } }, 503);
   }
 }

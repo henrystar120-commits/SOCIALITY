@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../lib/server/sociality-storage.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../lib/server/profile-privacy.js";
+import { SOCIALITY_MESSAGE_SCHEMA, inspectSocialitySchema, schemaUnavailable } from "../../../lib/server/sociality-core-schema.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ const cleanIds = (value, currentUserId) => {
 export async function GET(request) {
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "la messagerie");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const result = await client.query(
@@ -29,9 +32,9 @@ export async function GET(request) {
                   'avatarUrl', other_user.avatar_url
                 ) ORDER BY LOWER(other_user.username)), '[]'::json)
                  FROM sociality_conversation_members member
-                 JOIN sociality_users other_user ON other_user.id = member.user_id
-                WHERE member.conversation_id = co.id
-                  AND member.user_id <> $1) AS participants,
+                 JOIN sociality_users other_user ON other_user.id::text = member.user_id::text
+                WHERE member.conversation_id::text = co.id::text
+                  AND member.user_id::text <> $1::text) AS participants,
                 (SELECT COALESCE(json_agg(json_build_object(
                   'id', member_user.id,
                   'username', member_user.username,
@@ -39,8 +42,8 @@ export async function GET(request) {
                   'avatarUrl', member_user.avatar_url
                 ) ORDER BY LOWER(member_user.username)), '[]'::json)
                  FROM sociality_conversation_members member
-                 JOIN sociality_users member_user ON member_user.id = member.user_id
-                WHERE member.conversation_id = co.id) AS members,
+                 JOIN sociality_users member_user ON member_user.id::text = member.user_id::text
+                WHERE member.conversation_id::text = co.id::text) AS members,
                 (SELECT json_build_object(
                   'id', message.id,
                   'content', message.content,
@@ -48,17 +51,17 @@ export async function GET(request) {
                   'createdAt', message.created_at
                 )
                  FROM sociality_messages message
-                WHERE message.conversation_id = co.id
+                WHERE message.conversation_id::text = co.id::text
                 ORDER BY message.created_at DESC, message.id DESC
                 LIMIT 1) AS last_message
            FROM sociality_conversations co
            JOIN sociality_conversation_members mine
-             ON mine.conversation_id = co.id
-          WHERE mine.user_id = $1
+             ON mine.conversation_id::text = co.id::text
+          WHERE mine.user_id::text = $1::text
             AND NOT EXISTS (
               SELECT 1 FROM public.sociality_message_requests pending_request
-               WHERE pending_request.conversation_id=co.id
-                 AND pending_request.recipient_id=$1
+               WHERE pending_request.conversation_id::text=co.id::text
+                 AND pending_request.recipient_id::text=$1::text
                  AND pending_request.status='pending'
             )
           ORDER BY co.created_at DESC
@@ -86,8 +89,9 @@ export async function GET(request) {
   } catch (error) {
     console.error("SOCIALITY_CONVERSATIONS_GET_FAILED", {
       code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      relation: error?.table || null, column: error?.column || null,
     });
-    return json({ ok: false, error: "Conversations indisponibles." }, 503);
+    return json({ ok: false, error: "Conversations indisponibles.", code: "SOCIALITY_CONVERSATIONS_READ_FAILED", diagnostic: { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null } }, 503);
   }
 }
 
@@ -102,6 +106,8 @@ export async function POST(request) {
 
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "la messagerie");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
@@ -188,9 +194,9 @@ export async function POST(request) {
           client.query(
             `SELECT a.conversation_id AS id
                FROM sociality_conversation_members a
-               JOIN sociality_conversation_members b ON b.conversation_id=a.conversation_id
-               JOIN sociality_conversations co ON co.id=a.conversation_id
-              WHERE a.user_id=$1 AND b.user_id=$2 AND co.conversation_type='direct'
+               JOIN sociality_conversation_members b ON b.conversation_id::text=a.conversation_id::text
+               JOIN sociality_conversations co ON co.id::text=a.conversation_id::text
+              WHERE a.user_id::text=$1::text AND b.user_id::text=$2::text AND co.conversation_type='direct'
               LIMIT 1`, [user.id, otherUserId]),
           client.query(
             `SELECT
@@ -252,7 +258,8 @@ export async function POST(request) {
   } catch (error) {
     console.error("SOCIALITY_CONVERSATION_CREATE_FAILED", {
       code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      relation: error?.table || null, column: error?.column || null,
     });
-    return json({ ok: false, error: "Création de conversation impossible." }, 503);
+    return json({ ok: false, error: "Création de conversation impossible.", code: "SOCIALITY_CONVERSATION_CREATE_FAILED", diagnostic: { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null } }, 503);
   }
 }

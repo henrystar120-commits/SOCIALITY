@@ -1,5 +1,6 @@
 import { db, json, currentUser } from '../../../lib/server/sociality.js';
 import { getProfilePrivacyContexts, redactProfilePerson } from '../../../lib/server/profile-privacy.js';
+import { inspectSocialitySchema, schemaUnavailable, SOCIALITY_MESSAGE_SCHEMA } from '../../../lib/server/sociality-core-schema.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -7,19 +8,21 @@ export const dynamic = 'force-dynamic';
 export async function GET(request) {
   try {
     return await db(async (client) => {
+      const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
+      if (!schema.ready) return schemaUnavailable(json, schema, "les demandes de messages");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
       const result = await client.query(
         `SELECT r.id,r.conversation_id,r.requester_id,r.recipient_id,r.status,r.created_at,r.responded_at,
                 requester.username AS requester_username,requester.display_name AS requester_name,requester.avatar_url AS requester_avatar,
                 recipient.username AS recipient_username,recipient.display_name AS recipient_name,recipient.avatar_url AS recipient_avatar,
-                (SELECT COUNT(*)::int FROM sociality_messages m WHERE m.conversation_id=r.conversation_id) AS message_count,
-                (SELECT m.content FROM sociality_messages m WHERE m.conversation_id=r.conversation_id
+                (SELECT COUNT(*)::int FROM sociality_messages m WHERE m.conversation_id::text=r.conversation_id::text) AS message_count,
+                (SELECT m.content FROM sociality_messages m WHERE m.conversation_id::text=r.conversation_id::text
                   ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message
            FROM public.sociality_message_requests r
-           JOIN public.sociality_users requester ON requester.id=r.requester_id
-           JOIN public.sociality_users recipient ON recipient.id=r.recipient_id
-          WHERE r.requester_id=$1 OR r.recipient_id=$1
+           JOIN public.sociality_users requester ON requester.id::text=r.requester_id::text
+           JOIN public.sociality_users recipient ON recipient.id::text=r.recipient_id::text
+          WHERE r.requester_id::text=$1::text OR r.recipient_id::text=$1::text
           ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.updated_at DESC
           LIMIT 100`, [user.id]);
       const participantIds = result.rows.map((row) => String(row.recipient_id) === String(user.id) ? row.requester_id : row.recipient_id);
@@ -42,7 +45,7 @@ export async function GET(request) {
       }) });
     });
   } catch (error) {
-    console.error('SOCIALITY_MESSAGE_REQUESTS_GET_FAILED', { code: error?.code || 'UNKNOWN' });
-    return json({ ok: false, error: 'Demandes de message indisponibles.' }, 503);
+    console.error('SOCIALITY_MESSAGE_REQUESTS_GET_FAILED', { code: error?.code || 'UNKNOWN', relation: error?.table || null, column: error?.column || null });
+    return json({ ok: false, error: 'Demandes de message indisponibles.', code: 'SOCIALITY_MESSAGE_REQUESTS_READ_FAILED', diagnostic: { code: error?.code || 'UNKNOWN', relation: error?.table || null, column: error?.column || null } }, 503);
   }
 }

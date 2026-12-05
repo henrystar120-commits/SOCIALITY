@@ -158,8 +158,10 @@ export async function DELETE(request, context) {
         );
         const post = existing.rows[0];
         if (!post) {
+          // Idempotent delete: a duplicate click or an already-cleaned stale card
+          // is a successful no-op after the caller has authenticated.
           await client.query("ROLLBACK");
-          return { response: json({ ok: false, error: "Cette publication n'existe plus.", code: "POST_NOT_FOUND" }, 404) };
+          return { response: json({ ok: true, deleted: true, alreadyAbsent: true, cleanupPending: false, id: postId, message: "La publication était déjà absente du serveur." }, 200) };
         }
         if (post.is_owner !== true) {
           await client.query("ROLLBACK");
