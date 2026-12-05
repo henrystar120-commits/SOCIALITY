@@ -1,0 +1,45 @@
+SOCIALITY — PATCH CUMULATIF V70
+Le patch comprend les fichiers V69 + les remplacements et ajouts V70.
+
+V69 :
+- migrations/20261205_sociality_account_privacy_moderation_v69.sql
+- scripts/check-sociality-account-moderation-v69.mjs
+- scripts/check-sociality-first-run-fullscreen-v68.mjs
+- src/app/api/admin/moderation/route.js
+- src/app/api/auth/login/route.js
+- src/app/api/discover/route.js
+- src/app/api/follow-requests/route.js
+- src/app/api/follows/route.js
+- src/app/api/posts/[id]/comments/route.js
+- src/app/api/posts/media/[mediaId]/route.js
+- src/app/api/posts/route.js
+- src/app/api/profile/route.js
+- src/app/api/reels/route.js
+- src/app/api/reports/route.js
+- src/app/api/stories/audio/[audioId]/route.js
+- src/app/api/stories/media/[mediaId]/route.js
+- src/app/api/stories/route.js
+- src/app/api/story-highlights/route.js
+- src/app/api/users/[username]/route.js
+- src/app/page.js
+- src/app/sociality-mobile-refinement-v66.css
+- src/lib/client/sociality-api.js
+- src/lib/server/sociality-video.js
+- src/lib/server/sociality.js
+- package.json
+
+V70 (fichiers ajoutés ou remplacés dans cette archive) :
+- src/lib/algo/qwen-provider.js
+- src/app/api/algo/chat/route.js
+- src/app/api/algo/status/route.js
+- src/app/api/algo/preferences/route.js
+- src/app/api/premium/route.js
+- src/app/page.js
+- package.json
+- scripts/check-sociality-qwen-premium-v70.mjs
+- README-SOCIALITY-QWEN-PREMIUM-V70-FR.md
+- SOCIALITY_V70_INSTALLATION_FR.md
+- AUDIT-SOCIALITY-V70-FR.md
+
+Les fichiers communs (page.js et package.json notamment) contiennent la version cumulée finale.
+Aucun .env, secret, node_modules ou dossier .git n'est inclus.

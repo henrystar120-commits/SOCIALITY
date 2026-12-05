@@ -1,4 +1,5 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { getAlgoQwenStatus } from "../../../../lib/algo/qwen-provider.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,13 +23,46 @@ export async function GET(request) {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
+
+      const qwen = getAlgoQwenStatus();
+      if (qwen.selected) {
+        const preferenceResult = await client.query(
+          `SELECT preferences FROM sociality_algo_preferences WHERE user_id = $1`, [user.id],
+        );
+        const userConsented = preferenceResult.rows[0]?.preferences?.qwenProviderEnabled === true;
+        const messages = {
+          configured_not_probed: userConsented
+            ? "Qwen est configuré. La première réponse vérifiera réellement le service ; aucun appel payant n'est lancé par cet écran."
+            : "Qwen est prêt. Active-le dans les réglages ALGO pour autoriser l'envoi de tes messages au fournisseur externe.",
+          missing_api_key: "Ajoute QWEN_API_KEY dans les variables serveur pour activer ALGO + Qwen.",
+          invalid_base_url: "QWEN_BASE_URL doit être une URL HTTPS Model Studio compatible et autorisée.",
+          invalid_model: "Le nom du modèle Qwen configuré n'est pas valide.",
+          invalid_provider: "ALGO_PROVIDER doit être auto, qwen, native ou local.",
+        };
+        return json({
+          ok: true,
+          configured: qwen.configured,
+          modelReady: qwen.configured,
+          provider: "qwen",
+          engine: qwen.configured ? (userConsented ? "ALGO + QWEN3" : "Qwen prêt · accord requis") : "ALGO · Qwen à configurer",
+          state: qwen.state,
+          modelVersion: qwen.model,
+          connectionVerified: false,
+          userConsentRequired: true,
+          userConsented,
+          activeForUser: qwen.configured && userConsented,
+          memoriesSharedWithProvider: qwen.memoriesSharedWithProvider,
+          notice: messages[qwen.state] || "Configuration Qwen non valide.",
+        });
+      }
+
       const baseUrl = String(process.env.ALGO_INFERENCE_URL || "").trim().replace(/\/$/, "");
       const token = String(process.env.ALGO_INFERENCE_TOKEN || "").trim();
       if (!baseUrl && !token) {
-        return json({ ok: true, configured: false, modelReady: false, engine: "ALGO CORE FALLBACK", state: "not_configured", modelVersion: null });
+        return json({ ok: true, configured: false, modelReady: false, provider: "local", engine: "ALGO CORE", state: "local_core", modelVersion: null });
       }
       if (!baseUrl || !token || !isPrivateInferenceUrl(baseUrl)) {
-        return json({ ok: true, configured: true, modelReady: false, engine: "ALGO CORE FALLBACK", state: "misconfigured", modelVersion: null });
+        return json({ ok: true, configured: true, modelReady: false, provider: "native", engine: "ALGO CORE", state: "misconfigured", modelVersion: null });
       }
       try {
         const response = await fetch(`${baseUrl}/health`, {
@@ -38,13 +72,14 @@ export async function GET(request) {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data?.ok !== true) {
-          return json({ ok: true, configured: true, modelReady: false, engine: "ALGO CORE FALLBACK", state: "unavailable", modelVersion: null });
+          return json({ ok: true, configured: true, modelReady: false, provider: "native", engine: "ALGO CORE", state: "unavailable", modelVersion: null });
         }
         return json({
           ok: true,
           configured: true,
           modelReady: data.model_ready === true,
-          engine: data.model_ready === true ? "ALGO NATIVE TRANSFORMER" : "ALGO CORE FALLBACK",
+          provider: "native",
+          engine: data.model_ready === true ? "ALGO NATIVE TRANSFORMER" : "ALGO CORE",
           state: data.model_ready === true ? "ready" : "architecture_only",
           modelVersion: data.model_ready === true ? String(data.model_version || "unknown").slice(0, 80) : null,
           device: String(data.device || "unknown").slice(0, 20),
@@ -52,7 +87,7 @@ export async function GET(request) {
           checkpointStep: Number.isSafeInteger(data.checkpoint_step) ? data.checkpoint_step : 0,
         });
       } catch {
-        return json({ ok: true, configured: true, modelReady: false, engine: "ALGO CORE FALLBACK", state: "unreachable", modelVersion: null });
+        return json({ ok: true, configured: true, modelReady: false, provider: "native", engine: "ALGO CORE", state: "unreachable", modelVersion: null });
       }
     });
   } catch (error) {

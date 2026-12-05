@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 import { createAlgoReply, classifyAlgoIntent, BUILTIN_ALGO_KNOWLEDGE, ALGO_CORE_VERSION } from "../../../../lib/algo/core.js";
+import { generateWithQwen, getAlgoQwenStatus } from "../../../../lib/algo/qwen-provider.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -257,16 +258,40 @@ export async function POST(request) {
           // V44 chat remains usable during a rolling deployment before V51.
           if (memoryError?.code !== "42P01") throw memoryError;
         }
-        const native = await generateWithNativeModel({
-          message, history, knowledge, memories: approvedMemories, personality, responseLength,
-        });
-        if (native.configured) {
-          generated = native.generated;
-          engineMode = 'native_neural';
-          modelVersion = native.generated.modelVersion;
-        } else {
+        const qwenStatus = getAlgoQwenStatus();
+        const preferenceResult = await client.query(
+          `SELECT preferences FROM sociality_algo_preferences WHERE user_id = $1`, [user.id],
+        );
+        const qwenConsent = preferenceResult.rows[0]?.preferences?.qwenProviderEnabled === true;
+        if (qwenStatus.selected && qwenConsent) {
+          const qwen = await generateWithQwen({
+            message, history, knowledge, memories: approvedMemories, personality, responseLength,
+          });
+          if (!qwen.configured) {
+            const error = new Error("Qwen est sélectionné mais sa configuration n'est pas complète.");
+            error.code = "ALGO_QWEN_CONFIGURATION_INVALID";
+            throw error;
+          }
+          generated = qwen.generated;
+          engineMode = 'qwen_cloud';
+          modelVersion = qwen.generated.modelVersion;
+        } else if (qwenStatus.selected) {
+          // Consent not granted: keep the whole request on ALGO Core. Do not call
+          // Qwen or another remote inference endpoint on the user's behalf.
           generated = createAlgoReply({ message, history, knowledge, profile: user, personality, responseLength });
           engineMode = 'legacy_fallback';
+        } else {
+          const native = await generateWithNativeModel({
+            message, history, knowledge, memories: approvedMemories, personality, responseLength,
+          });
+          if (native.configured) {
+            generated = native.generated;
+            engineMode = 'native_neural';
+            modelVersion = native.generated.modelVersion;
+          } else {
+            generated = createAlgoReply({ message, history, knowledge, profile: user, personality, responseLength });
+            engineMode = 'legacy_fallback';
+          }
         }
       }
       generated.engineMode = generated.engineMode || engineMode;
@@ -309,22 +334,30 @@ export async function POST(request) {
         userMessage: { id: userMessageId, role: "user", text: message },
         assistantMessage: { id: assistantMessageId, role: "assistant", text: reply, intent: generated.intent || classification.intent, topic: generated.topic || classification.topic, confidence: generated.confidence ?? classification.confidence, sources: generated.sources || [], results, dialogueMode: generated.dialogueMode || null, contextUsed: generated.contextUsed === true },
         reply,
-        engine: engineMode === 'native_neural' ? 'ALGO NATIVE TRANSFORMER' : engineMode === 'sociality_action' ? 'ALGO SOCIALITY TOOLS' : 'ALGO CORE FALLBACK',
+        engine: engineMode === 'qwen_cloud' ? 'ALGO + QWEN3' : engineMode === 'native_neural' ? 'ALGO NATIVE TRANSFORMER' : engineMode === 'sociality_action' ? 'ALGO SOCIALITY TOOLS' : 'ALGO CORE FALLBACK',
         engineMode,
         modelVersion,
         engineVersion: ALGO_CORE_VERSION,
         persisted: true,
+        connectionVerified: engineMode === 'qwen_cloud',
       });
     });
   } catch (error) {
     console.error("SOCIALITY_ALGO_CHAT_FAILED", { code: error?.code || "UNKNOWN" });
     const missingMigration = error?.code === "42P01" || error?.code === "42703";
-    const nativeUnavailable = String(error?.code || '').startsWith('ALGO_NATIVE_') || error?.name === 'TimeoutError';
+    const code = String(error?.code || "ALGO_CHAT_ERROR");
+    const qwenUnavailable = code.startsWith("ALGO_QWEN_");
+    const nativeUnavailable = code.startsWith("ALGO_NATIVE_") || error?.name === 'TimeoutError';
+    const providerError = qwenUnavailable || nativeUnavailable;
     return json({
       ok: false,
-      error: missingMigration ? "Le schéma ALGO ou V51 n'est pas installé sur Neon. Applique les migrations V44 et V51." : nativeUnavailable ? "Le moteur neuronal ALGO n'est pas prêt ou ne répond pas. Le mode de secours n'a pas été utilisé pour masquer cette panne." : "ALGO n'a pas pu enregistrer cette conversation. Réessaie dans un instant.",
-      code: error?.code || (nativeUnavailable ? 'ALGO_NATIVE_TIMEOUT' : "ALGO_CHAT_ERROR"),
-    }, 503);
+      error: missingMigration
+        ? "Le schéma ALGO ou V51 n'est pas installé sur Neon. Applique les migrations V44 et V51."
+        : qwenUnavailable ? error.message || "Le service Qwen est indisponible ou mal configuré."
+          : nativeUnavailable ? "Le moteur neuronal ALGO n'est pas prêt ou ne répond pas. Vérifie son service privé."
+            : "ALGO n'a pas pu enregistrer cette conversation. Réessaie dans un instant.",
+      code,
+    }, providerError ? (Number(error?.status) >= 400 && Number(error?.status) < 600 ? Number(error.status) : 503) : 503);
   }
 }
 

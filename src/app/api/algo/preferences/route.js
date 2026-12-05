@@ -33,6 +33,8 @@ function sanitizePreferences(value = {}) {
     chronological: source.chronological === true,
     personality: ["friendly", "professional", "playful", "calm"].includes(source.personality) ? source.personality : "friendly",
     responseLength: ["concise", "balanced", "detailed"].includes(source.responseLength) ? source.responseLength : "balanced",
+    // External provider use is an explicit per-account opt-in, not the default.
+    qwenProviderEnabled: source.qwenProviderEnabled === true,
     updatedByMember: true,
   };
 }

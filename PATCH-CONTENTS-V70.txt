@@ -1,0 +1,7 @@
+SOCIALITY V70 — QWEN + PREMIUM + AUDIT CUMULATIF
+
+Archive cumulative destinée à être extraite à la racine du dépôt SOCIALITY original.
+Inclut la correction V69 (onboarding, confidentialité, modération, purge avec confirmation, ajustements mobiles) et la couche V70 Qwen/Premium.
+
+Installation : voir SOCIALITY_V70_INSTALLATION_FR.md.
+Audit : voir AUDIT-SOCIALITY-V70-FR.md.
