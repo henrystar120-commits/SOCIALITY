@@ -21,7 +21,9 @@ const REQUIRED_TABLES = [
   "sociality_story_highlights",
   "sociality_story_audio",
   "sociality_discover_hidden_posts",
-  "sociality_schema_migrations",
+  "sociality_neon_migration_ledger",
+  "sociality_user_identity_badges",
+  "sociality_profile_field_privacy",
 ];
 
 const REQUIRED_COLUMNS = [
@@ -29,6 +31,10 @@ const REQUIRED_COLUMNS = [
   ["sociality_users", "username"],
   ["sociality_users", "avatar_url"],
   ["sociality_users", "status"],
+  ["sociality_users", "is_private"],
+  ["sociality_users", "account_type"],
+  ["sociality_users", "subscription_tier"],
+  ["sociality_users", "verification_status"],
   ["sociality_posts", "id"],
   ["sociality_posts", "author_id"],
   ["sociality_posts", "content"],
@@ -39,6 +45,27 @@ const REQUIRED_COLUMNS = [
   ["sociality_posts", "mentions"],
   ["sociality_posts", "category"],
   ["sociality_posts", "location"],
+  ["sociality_posts", "post_type"],
+  ["sociality_posts", "deleted_at"],
+  ["sociality_reactions", "post_id"],
+  ["sociality_reactions", "user_id"],
+  ["sociality_reactions", "reaction"],
+  ["sociality_reactions", "created_at"],
+  ["sociality_comments", "id"],
+  ["sociality_comments", "post_id"],
+  ["sociality_comments", "author_id"],
+  ["sociality_comments", "content"],
+  ["sociality_comments", "created_at"],
+  ["sociality_comments", "parent_comment_id"],
+  ["sociality_follows", "follower_id"],
+  ["sociality_follows", "following_id"],
+  ["sociality_profile_field_privacy", "user_id"],
+  ["sociality_profile_field_privacy", "field_key"],
+  ["sociality_profile_field_privacy", "visibility"],
+  ["sociality_user_identity_badges", "user_id"],
+  ["sociality_user_identity_badges", "badge_key"],
+  ["sociality_user_identity_badges", "granted_at"],
+  ["sociality_user_identity_badges", "expires_at"],
   ["sociality_user_media", "id"],
   ["sociality_user_media", "owner_id"],
   ["sociality_user_media", "mime_type"],
@@ -121,6 +148,7 @@ const REQUIRED_COLUMNS = [
   ["sociality_discover_hidden_posts", "created_at"],
 ];
 
+const V35_MIGRATION = "V35_CONSOLIDATED";
 const V38_MIGRATION = "V38_NEON_OBJECT_STORAGE";
 
 export async function GET(request) {
@@ -165,19 +193,28 @@ export async function GET(request) {
         .filter((key) => !columns.has(key));
 
       let appliedMigrations = [];
-      if (tables.has("sociality_schema_migrations")) {
+      if (tables.has("sociality_neon_migration_ledger")) {
         const applied = await client.query(
-          `SELECT version, description, applied_at
-             FROM public.sociality_schema_migrations
-            WHERE version = $1
-            LIMIT 1`,
-          [V38_MIGRATION],
+          `SELECT migration_key, description, applied_at
+             FROM public.sociality_neon_migration_ledger
+            WHERE migration_key = ANY($1::text[])
+            ORDER BY applied_at ASC`,
+          [[V35_MIGRATION, V38_MIGRATION]],
         );
         appliedMigrations = applied.rows;
       }
 
-      const migrationV38 = appliedMigrations.length === 1;
-      const schemaReady = missingTables.length === 0 && missingColumns.length === 0 && migrationV38;
+      const migrationKeys = new Set(appliedMigrations.map((row) => row.migration_key));
+      const migrationV35 = migrationKeys.has(V35_MIGRATION);
+      const migrationV38 = migrationKeys.has(V38_MIGRATION);
+      const discoverTables = ["sociality_posts", "sociality_reactions", "sociality_comments", "sociality_follows", "sociality_discover_hidden_posts", "sociality_profile_field_privacy", "sociality_user_identity_badges"];
+      const discoverMissingTables = discoverTables.filter((name) => !tables.has(name));
+      const discoverRequiredKeys = REQUIRED_COLUMNS
+        .filter(([table]) => discoverTables.includes(table))
+        .map(([table, column]) => `${table}.${column}`);
+      const discoverMissingColumns = discoverRequiredKeys.filter((key) => !columns.has(key));
+      const discoverReady = discoverMissingTables.length === 0 && discoverMissingColumns.length === 0;
+      const schemaReady = missingTables.length === 0 && missingColumns.length === 0 && migrationV35 && migrationV38;
       const objectStorage = await probeMediaBucket();
       const database = databaseResult.rows[0] || null;
       const ready = schemaReady && objectStorage.ready === true;
@@ -185,9 +222,13 @@ export async function GET(request) {
 
       const nextStep = ready
         ? "Neon PostgreSQL et Neon Object Storage répondent au test réel d'écriture, de lecture et de suppression. Les tests de médias SOCIALITY peuvent commencer."
-        : !schemaReady
-          ? `Schéma V38 incomplet. Migration V38 présente : ${migrationV38}. Tables manquantes : ${missingTables.join(", ") || "aucune"}. Colonnes manquantes : ${missingColumns.join(", ") || "aucune"}.`
-          : `Le schéma V38 est prêt, mais le test Neon Object Storage a échoué. Vérifie AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, NEON_STORAGE_BUCKET et les droits du bucket ${bucket}.`;
+        : !migrationV35
+          ? "La migration consolidée V35 n'est pas enregistrée dans le registre Neon."
+          : !discoverReady
+            ? `Discover est incomplet. Tables manquantes : ${discoverMissingTables.join(", ") || "aucune"}. Colonnes manquantes : ${discoverMissingColumns.join(", ") || "aucune"}.`
+            : !schemaReady
+              ? `Schéma V38 incomplet. Migration V38 présente : ${migrationV38}. Tables manquantes : ${missingTables.join(", ") || "aucune"}. Colonnes manquantes : ${missingColumns.join(", ") || "aucune"}.`
+              : `Le schéma est prêt, mais le test Neon Object Storage a échoué. Vérifie AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, NEON_STORAGE_BUCKET et les droits du bucket ${bucket}.`;
 
       return json({
         ok: ready,
@@ -199,7 +240,8 @@ export async function GET(request) {
           missingTables,
           missingColumns,
         },
-        migrations: { V38: migrationV38, applied: appliedMigrations },
+        migrations: { V35: migrationV35, V38: migrationV38, applied: appliedMigrations },
+        discover: { schemaReady: discoverReady, missingTables: discoverMissingTables, missingColumns: discoverMissingColumns },
         objectStorage: { provider: "Neon Object Storage", bucket, ...objectStorage },
         profileMedia: {
           schemaReady: tables.has("sociality_profile_media") && missingColumns.every((v) => !v.startsWith("sociality_profile_media.")),

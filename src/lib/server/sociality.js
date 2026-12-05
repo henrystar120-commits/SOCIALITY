@@ -26,6 +26,7 @@ function getDatabaseConnectionString() {
     process.env.DATABASE_URL,
     process.env.NEON_DATABASE_URL,
     process.env.POSTGRES_URL,
+    process.env.DATABASE_URL_UNPOOLED,
   ];
   const value = candidates.find(
     (candidate) => typeof candidate === "string" && candidate.trim().length > 0,
@@ -123,37 +124,71 @@ export async function createSession(client, userId) {
   return token;
 }
 
+export async function identityBadgesForUser(client, userId) {
+  const exists = await client.query(
+    "SELECT to_regclass('public.sociality_user_identity_badges') IS NOT NULL AS present",
+  );
+  if (exists.rows[0]?.present !== true) return [];
+
+  try {
+    const result = await client.query(
+      `SELECT badge_key
+         FROM public.sociality_user_identity_badges
+        WHERE user_id::text = $1
+          AND badge_key IS NOT NULL
+          AND (expires_at IS NULL OR expires_at > NOW())
+        ORDER BY granted_at ASC`,
+      [String(userId)],
+    );
+    return result.rows.map((row) => String(row.badge_key)).filter(Boolean);
+  } catch (error) {
+    // A missing/partially migrated public-badge table must not invalidate a
+    // perfectly valid login session. Authorization always uses user.role,
+    // never these public identity markers.
+    if (error?.code === "42P01" || error?.code === "42703") return [];
+    throw error;
+  }
+}
+
 export async function currentUser(request, client) {
   const token = readToken(request);
   if (!token || token.length > 200) return null;
   const tokenHash = await hashSessionToken(token);
-  // Reactivate only the account associated with this valid session when a
-  // temporary suspension has expired. Permanent bans are never auto-lifted.
-  await client.query(
-    `UPDATE public.sociality_users u
-        SET status='active', suspended_until=NULL, updated_at=NOW()
-       FROM public.sociality_sessions s
-      WHERE s.user_id=u.id AND s.token_hash=$1 AND s.expires_at>NOW()
-        AND u.status='suspended' AND u.suspended_until IS NOT NULL AND u.suspended_until<=NOW()`,
-    [tokenHash],
-  );
+
+  // Read the full user row as JSON so newly added optional profile/identity
+  // columns cannot make every existing session fail with PostgreSQL 42703.
+  // The session table's four core fields remain mandatory and are checked by
+  // /api/auth/status and /api/health/schema.
   const result = await client.query(
-    `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
-            u.bio, u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
-            u.account_type, u.subscription_tier, u.verification_status,
-            u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
-            COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-              FROM public.sociality_user_identity_badges b
-              WHERE b.user_id = u.id AND b.badge_key IS NOT NULL AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
+    `SELECT to_jsonb(u) AS user_data
        FROM public.sociality_sessions s
        JOIN public.sociality_users u ON u.id = s.user_id
       WHERE s.token_hash = $1
         AND s.expires_at > NOW()
-        AND u.status = 'active'
       LIMIT 1`,
     [tokenHash],
   );
-  return result.rows[0] || null;
+  const user = result.rows[0]?.user_data;
+  if (!user || typeof user !== "object" || Array.isArray(user)) return null;
+
+  // Restore an expired temporary suspension without depending on the optional
+  // updated_at column. Permanent bans and non-expired suspensions stay locked.
+  if (user.status === "suspended" && user.suspended_until) {
+    const suspendedUntil = Date.parse(String(user.suspended_until));
+    if (Number.isFinite(suspendedUntil) && suspendedUntil <= Date.now()) {
+      const restored = await client.query(
+        `UPDATE public.sociality_users
+            SET status = 'active'
+          WHERE id = $1 AND status = 'suspended'`,
+        [user.id],
+      );
+      if (restored.rowCount > 0) user.status = "active";
+    }
+  }
+
+  if (user.status !== "active") return null;
+  user.identity_badges = await identityBadgesForUser(client, user.id);
+  return user;
 }
 
 export function safeUser(user) {

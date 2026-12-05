@@ -35,7 +35,21 @@ export async function GET(request) {
 
   try {
     return await db(async (client) => {
-      const user = await currentUser(request, client);
+      let user = null;
+      let authContextUnavailable = false;
+      try {
+        user = await currentUser(request, client);
+      } catch (authError) {
+        // Discover's public catalogue does not need a session. If only the
+        // session schema is incomplete, keep public exploration available,
+        // but never infer or expose a signed-in viewer identity.
+        if (authError?.code === "42P01" || authError?.code === "42703") {
+          authContextUnavailable = true;
+          console.warn("SOCIALITY_DISCOVER_ANONYMOUS_FALLBACK", { code: authError.code });
+        } else {
+          throw authError;
+        }
+      }
       const viewerId = user ? String(user.id) : "";
       const postsResult = await client.query(
         `WITH candidates AS (
@@ -136,12 +150,27 @@ export async function GET(request) {
         return [{ ...safe, account_type: privacy.canView("account_type") ? row.account_type : "personal" }];
       });
       return json({ ok: true, query, mode, posts: safePosts, creators: safeCreators,
-        topics, nextCursor, hasMore, pageSize: PAGE_SIZE, generatedAt: new Date().toISOString() });
+        topics, nextCursor, hasMore, pageSize: PAGE_SIZE, authContextUnavailable,
+        generatedAt: new Date().toISOString() });
     });
   } catch (error) {
-    console.error("SOCIALITY_DISCOVER_GET_FAILED", { code: error?.code || "UNKNOWN" });
-    return json({ ok: false, error: error?.code === "42P01" || error?.code === "42703"
-      ? "Le schéma de Discover est incomplet. Exécute la migration consolidée V35 dans Neon, puis vérifie les tables de base Posts/Réactions/Commentaires/Abonnements."
-      : "Discover est momentanément indisponible." }, 503);
+    const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+    const message = String(error?.message || "");
+    const missingRelation = error?.table || message.match(/relation ["']([^"']+)["'] does not exist/i)?.[1] || null;
+    const missingColumn = error?.column || message.match(/column ["']([^"']+)["'] does not exist/i)?.[1] || null;
+    console.error("SOCIALITY_DISCOVER_GET_FAILED", { code, missingRelation, missingColumn });
+    const schemaFailure = code === "42P01" || code === "42703";
+    const detail = missingRelation
+      ? `Table manquante : ${String(missingRelation).replace(/^public\./, "")}.`
+      : missingColumn
+        ? `Colonne manquante : ${String(missingColumn)}.`
+        : "Une table ou une colonne requise n'est pas présente.";
+    return json({
+      ok: false,
+      error: schemaFailure
+        ? `Le schéma de Discover est incomplet. ${detail} V35 répare les tables de stockage/Stories, mais ne crée pas les tables métier Posts, Réactions, Commentaires et Abonnements. Vérifie aussi les migrations V41/V62. Consultable via /api/health/schema.`
+        : "Discover est momentanément indisponible.",
+      diagnostic: { code, missingRelation, missingColumn },
+    }, 503);
   }
 }

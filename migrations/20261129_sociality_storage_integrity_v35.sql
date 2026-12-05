@@ -403,14 +403,16 @@ BEGIN
   END IF;
 END $$;
 
--- Tiny migration ledger for this consolidated storage repair only.
-CREATE TABLE IF NOT EXISTS sociality_schema_migrations (
-  version TEXT PRIMARY KEY,
+-- Dedicated TEXT-keyed ledger. Do not reuse sociality_schema_migrations:
+-- older SOCIALITY databases may define its version column as INTEGER.
+CREATE TABLE IF NOT EXISTS public.sociality_neon_migration_ledger (
+  migration_key TEXT PRIMARY KEY,
   description TEXT NOT NULL,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-INSERT INTO sociality_schema_migrations (version, description)
-VALUES ('V35', 'Consolidated SOCIALITY storage repair: metadata in Neon, private R2 objects, profile, posts, Stories and Discover')
-ON CONFLICT (version) DO UPDATE SET description = EXCLUDED.description, applied_at = NOW();
+INSERT INTO public.sociality_neon_migration_ledger (migration_key, description)
+VALUES ('V35_CONSOLIDATED', 'Consolidated SOCIALITY V35 repair: storage metadata, profile, posts, Stories and Discover')
+ON CONFLICT (migration_key) DO UPDATE
+  SET description = EXCLUDED.description, applied_at = NOW();
 
 COMMIT;
