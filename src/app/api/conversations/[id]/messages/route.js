@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { isUuid, sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
+import { createSocialityNotification } from "../../../../../lib/server/notifications.js";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -112,12 +113,24 @@ export async function POST(request, context) {
           if (!asset.rows.length) { await client.query('ROLLBACK'); return json({ ok: false, error: "La pièce jointe n'est pas disponible." }, 403); }
         }
 
+        const messageId = randomUUID();
         const result = await client.query(
           `INSERT INTO sociality_messages(id,conversation_id,sender_id,content,media_id)
            VALUES($1,$2,$3,$4,$5::text)
            RETURNING id,conversation_id,sender_id,content,media_id,created_at`,
-          [randomUUID(), id, user.id, content, mediaId],
+          [messageId, id, user.id, content, mediaId],
         );
+        const recipients = await client.query(
+          `SELECT user_id FROM sociality_conversation_members
+            WHERE conversation_id=$1 AND user_id::text<>$2`, [id, String(user.id)],
+        );
+        for (const recipient of recipients.rows) {
+          await createSocialityNotification(client, {
+            recipientId: String(recipient.user_id), actorId: String(user.id), type: "message",
+            targetType: "conversation", targetId: String(id), payload: { conversationId: String(id) },
+            dedupeKey: `message:${messageId}:${String(recipient.user_id)}`,
+          });
+        }
         await client.query('COMMIT');
         return json({ ok: true, message: { ...result.rows[0], media_url: mediaId ? `/api/media/${mediaId}` : "" },
           requestAccepted: messageRequest?.status === 'pending' && String(user.id) === String(messageRequest.recipient_id) }, 201);

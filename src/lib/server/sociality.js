@@ -113,12 +113,21 @@ function readToken(request) {
   return null;
 }
 
-export async function createSession(client, userId) {
+function detectDeviceLabel(userAgent) {
+  const value = String(userAgent || "").slice(0, 320);
+  const browser = /Edg\//i.test(value) ? "Edge" : /Firefox\//i.test(value) ? "Firefox" : /CriOS|Chrome\//i.test(value) ? "Chrome" : /Safari\//i.test(value) ? "Safari" : "Navigateur";
+  const device = /iPhone|iPad|Android/i.test(value) ? "Mobile" : /Windows|Macintosh|Linux/i.test(value) ? "Ordinateur" : "Appareil";
+  return `${device} · ${browser}`;
+}
+
+export async function createSession(client, userId, request = null) {
   const token = createSessionToken();
+  const userAgent = String(request?.headers?.get?.("user-agent") || "").replace(/[\r\n\0]/g, " ").slice(0, 320);
   await client.query(
-    `INSERT INTO sociality_sessions (id, user_id, token_hash, expires_at)
-     VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')`,
-    [createRecordId(), userId, await hashSessionToken(token)],
+    `INSERT INTO public.sociality_sessions
+       (id, user_id, token_hash, expires_at, created_at, last_seen_at, device_label, user_agent)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '30 days', NOW(), NOW(), $4, $5)`,
+    [createRecordId(), userId, await hashSessionToken(token), detectDeviceLabel(userAgent), userAgent],
   );
   return token;
 }
@@ -127,6 +136,14 @@ export async function currentUser(request, client) {
   const token = readToken(request);
   if (!token || token.length > 200) return null;
   const tokenHash = await hashSessionToken(token);
+  // Device activity is sampled at most once every five minutes to avoid a write
+  // for every API request while keeping the account session list useful.
+  await client.query(
+    `UPDATE public.sociality_sessions SET last_seen_at=NOW()
+      WHERE token_hash=$1 AND expires_at>NOW()
+        AND (last_seen_at IS NULL OR last_seen_at<NOW()-INTERVAL '5 minutes')`,
+    [tokenHash],
+  );
   // Reactivate only the account associated with this valid session when a
   // temporary suspension has expired. Permanent bans are never auto-lifted.
   await client.query(
@@ -139,7 +156,8 @@ export async function currentUser(request, client) {
   );
   const result = await client.query(
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
-            u.bio, u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
+            u.bio, u.pronouns, u.birthday, s.id::text AS session_id,
+            u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
             u.account_type, u.subscription_tier, u.verification_status,
             u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
@@ -164,6 +182,8 @@ export function safeUser(user) {
     displayName: user.display_name,
     avatarUrl: user.avatar_url,
     bio: user.bio,
+    pronouns: user.pronouns || "",
+    birthday: user.birthday ? String(user.birthday).slice(0, 10) : "",
     role: user.role,
     status: user.status,
     createdAt: user.created_at,

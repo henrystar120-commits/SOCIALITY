@@ -15,7 +15,7 @@ const pkg = JSON.parse(read("package.json"));
 const checks = [
   ["V69 migration is additive, transactional and replay-safe", migration.includes("BEGIN;") && migration.includes("COMMIT;") && migration.includes("ADD COLUMN IF NOT EXISTS") && migration.includes("CREATE TABLE IF NOT EXISTS") && !/\bDROP\s+(TABLE|COLUMN)|\bTRUNCATE\b|\bDELETE\s+FROM\s+sociality_/i.test(migration)],
   ["First-run account type and privacy steps remain independent", page.includes('title: "Quel type de compte te correspond ?"') && page.includes('title: "Ton profil : public ou privé ?"') && page.includes("accountType, isPrivate: privateAccount")],
-  ["First-run completion is persisted server-side", profile.includes("onboarding_completed_at=$10") && profile.includes("body.onboardingCompleted === true") && user.includes("onboardingCompletedAt")],
+  ["First-run completion is persisted server-side", profile.includes("onboarding_completed_at=$12") && profile.includes("body.onboardingCompleted === true") && user.includes("onboardingCompletedAt")],
   ["Profile privacy is editable and mapped to the client", profile.includes("body.isPrivate") && page.includes("isPrivate")],
   ["Private accounts create cancellable follow requests", follow.includes("sociality_follow_requests") && follow.includes("status='pending'") && follow.includes("status='cancelled'")],
   ["Incoming follow requests can be accepted or rejected by their recipient", followRequests.includes("recipient_id=$1") && followRequests.includes('"accept", "reject"') && followRequests.includes("INSERT INTO public.sociality_follows")],

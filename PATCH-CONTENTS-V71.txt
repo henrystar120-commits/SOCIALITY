@@ -1,0 +1,11 @@
+SOCIALITY — CUMULATIVE PATCH V71
+
+This patch combines the previously delivered V69/V70 changes with V71.
+The V70 files are preserved; files changed again in V71 are overlaid from the V71 working tree.
+
+V69: onboarding/account privacy, reporting, moderation and sanctions.
+V70: ALGO Qwen connector (not configured/activated here), Premium catalogue status and related fixes.
+V71: persistent notifications, notification preferences, profile pronouns/birthday privacy, device sessions, UI integration and integrity checks.
+
+Install at the root of the existing SOCIALITY repository. Read SOCIALITY_V71_INSTALLATION_FR.md first.
+No .env, API keys, node_modules, .git history or user database contents are included.

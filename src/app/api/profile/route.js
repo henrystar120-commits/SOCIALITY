@@ -64,6 +64,8 @@ export async function PATCH(request) {
 
       const name = body.displayName === undefined ? user.display_name : String(body.displayName).trim();
       const bio = body.bio === undefined ? user.bio : String(body.bio).trim();
+      const pronouns = body.pronouns === undefined ? (user.pronouns || "") : String(body.pronouns).trim();
+      const birthday = body.birthday === undefined ? (user.birthday ? String(user.birthday).slice(0, 10) : "") : String(body.birthday).trim();
       const username = body.username === undefined ? user.username : String(body.username).trim().toLowerCase();
       const accountType = body.accountType === undefined ? (user.account_type || "personal") : String(body.accountType).trim();
       const profileLinks = body.profileLinks === undefined ? (user.profile_links || []) : cleanPublicLinks(body.profileLinks);
@@ -73,8 +75,9 @@ export async function PATCH(request) {
       const normalizedRole = String(user.role || "").toLowerCase().replace(/[\s-]+/g, "_");
       const isSuperAdmin = normalizedRole === "super_admin" || normalizedRole === "superadmin";
 
-      if (!name || name.length > 60 || String(bio || "").length > 500 || !/^[a-z0-9_.]{3,24}$/.test(username || "") || !ACCOUNT_TYPE_KEYS.has(accountType)) {
-        return json({ ok: false, error: "Profil invalide." }, 400);
+      const birthdayValid = !birthday || ( /^\d{4}-\d{2}-\d{2}$/.test(birthday) && !Number.isNaN(Date.parse(`${birthday}T00:00:00Z`)) && new Date(`${birthday}T00:00:00Z`).toISOString().slice(0, 10) === birthday && birthday <= new Date().toISOString().slice(0, 10) );
+      if (!name || name.length > 60 || String(bio || "").length > 500 || pronouns.length > 40 || !birthdayValid || !/^[a-z0-9_.]{3,24}$/.test(username || "") || !ACCOUNT_TYPE_KEYS.has(accountType)) {
+        return json({ ok: false, error: "Profil invalide. Vérifie notamment les pronoms et la date facultative." }, 400);
       }
       if (!isSuperAdmin && ((user.account_type || "personal") === "official") !== (accountType === "official")) {
         return json({ ok: false, error: "Le type de compte officiel doit être attribué ou retiré par un Super-Admin." }, 403);
@@ -115,9 +118,10 @@ export async function PATCH(request) {
             SET display_name=$1, bio=$2, username=$3, account_type=$4,
                 profile_links=$5::jsonb, profile_customization=$6::jsonb,
                 avatar_url=$7, profile_banner_media_id=$8, is_private=$9,
-                onboarding_completed_at=$10, updated_at=NOW(), identity_updated_at=NOW()
-          WHERE id=$11`,
-        [name, bio, username, accountType, JSON.stringify(profileLinks), JSON.stringify(profileCustomization), avatarUrl, bannerMediaId, isPrivate, onboardingCompletedAt, user.id],
+                pronouns=$10, birthday=$11::date,
+                onboarding_completed_at=$12, updated_at=NOW(), identity_updated_at=NOW()
+          WHERE id=$13`,
+        [name, bio, username, accountType, JSON.stringify(profileLinks), JSON.stringify(profileCustomization), avatarUrl, bannerMediaId, isPrivate, pronouns || null, birthday || null, onboardingCompletedAt, user.id],
       );
       const updatedUser = await currentUser(request, client);
       return json({ ok: true, profileCustomizationConfigured: true, user: safeUser(updatedUser) });

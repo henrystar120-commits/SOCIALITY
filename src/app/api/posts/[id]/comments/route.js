@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../../../lib/server/profile-privacy.js";
+import { createSocialityNotification } from "../../../../../lib/server/notifications.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function visiblePost(client, postId, viewerId) {
   const result = await client.query(
-    `SELECT p.id FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
+    `SELECT p.id,p.author_id FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
       WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
         AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$2
           OR ($2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=p.author_id::text)))
@@ -58,17 +59,30 @@ export async function POST(request, context) {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      if (!await visiblePost(client, id, user.id)) return json({ ok: false, error: "Publication introuvable ou inaccessible." }, 404);
+      const post = await visiblePost(client, id, user.id);
+      if (!post) return json({ ok: false, error: "Publication introuvable ou inaccessible." }, 404);
       if (parentCommentId) {
         const parent = await client.query(
           `SELECT id FROM public.sociality_comments WHERE id::text=$1 AND post_id::text=$2 AND parent_comment_id IS NULL LIMIT 1`,
           [parentCommentId, String(id)]);
         if (!parent.rows.length) return json({ ok: false, error: "Commentaire parent introuvable ou réponse imbriquée non autorisée." }, 404);
       }
-      const result = await client.query(
-        `INSERT INTO public.sociality_comments(id,post_id,author_id,parent_comment_id,content)
-         VALUES($1,$2,$3,$4,$5) RETURNING *`, [randomUUID(), id, user.id, parentCommentId, content]);
-      return json({ ok: true, comment: result.rows[0] }, 201);
+      await client.query("BEGIN");
+      try {
+        const commentId = randomUUID();
+        const result = await client.query(
+          `INSERT INTO public.sociality_comments(id,post_id,author_id,parent_comment_id,content)
+           VALUES($1,$2,$3,$4,$5) RETURNING *`, [commentId, id, user.id, parentCommentId, content]);
+        await createSocialityNotification(client, {
+          recipientId: String(post.author_id), actorId: String(user.id), type: "comment",
+          targetType: "post", targetId: String(id), payload: { commentId }, dedupeKey: `comment:${commentId}`,
+        });
+        await client.query("COMMIT");
+        return json({ ok: true, comment: result.rows[0] }, 201);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
     });
   } catch (error) {
     console.error('SOCIALITY_COMMENT_CREATE_FAILED', { code: error?.code || 'UNKNOWN' });

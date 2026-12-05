@@ -1,5 +1,6 @@
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
+import { createSocialityNotification } from "../../../../../lib/server/notifications.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export async function POST(request, context) {
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
       const post = await client.query(
-        `SELECT p.id FROM public.sociality_posts p
+        `SELECT p.id,p.author_id FROM public.sociality_posts p
           WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
             AND (p.author_id::text=$2 OR p.visibility='public'
               OR (p.visibility='followers' AND EXISTS (SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
@@ -83,6 +84,12 @@ export async function POST(request, context) {
            VALUES ($1, $2, $3)`,
           [id, user.id, reaction],
         );
+        if (!existing.rows.length) {
+          await createSocialityNotification(client, {
+            recipientId: String(post.rows[0].author_id), actorId: String(user.id), type: "reaction",
+            targetType: "post", targetId: String(id), dedupeKey: `reaction:${String(user.id)}:${String(id)}:${Date.now()}`,
+          });
+        }
         await client.query("COMMIT");
         return json({
           ok: true,

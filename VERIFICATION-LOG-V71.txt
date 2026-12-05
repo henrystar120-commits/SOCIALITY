@@ -1,0 +1,289 @@
+
+> nouveau-reseau@0.1.0 check:sociality
+> node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs && node scripts/check-sociality-capabilities-v51.mjs && node scripts/check-sociality-media-upload-v53.mjs && node scripts/check-sociality-feed-sync-v62.mjs && node scripts/check-sociality-storage-confirm-v63.mjs && node scripts/check-sociality-build-repair-v64.mjs && node scripts/check-sociality-feed-sync-v65.mjs && node scripts/check-sociality-intro-mobile-v66.mjs && node scripts/check-sociality-media-performance-v58.mjs && node scripts/check-sociality-video-hd-v59.mjs && node scripts/check-sociality-media-cleanup-v67.mjs && node scripts/check-sociality-first-run-fullscreen-v68.mjs && node scripts/check-sociality-account-moderation-v69.mjs && node scripts/check-sociality-qwen-premium-v70.mjs && node scripts/check-sociality-ultimate-v71.mjs
+
+SOCIALITY_VERCEL_CHECK: OK — 81 points d’entrée serveur contrôlés, 79 routes API configurées en Node.js, 0 route(s) ajustée(s).
+SOCIALITY_INTEGRITY_CHECK: OK — flux sans faux contenus, API PostgreSQL, déconnexion, permissions de messagerie, concurrence et styles V24 contrôlés.
+OK — Migration tables
+OK — Additive schema
+OK — Account categories
+OK — Identity distinctions
+OK — Role-derived staff markers
+OK — Authenticated admin API
+OK — Reserved badge protection
+OK — Official account type protection
+OK — No role assignment from badge API
+OK — CSRF origin check
+OK — Bootstrap double confirmation
+OK — Bootstrap transaction lock
+OK — Badge UI
+OK — V40 video feed preserved
+OK — Identity admin panel
+OK — Visual classes
+OK — Author role propagation
+SOCIALITY_SIS_V41_CHECK: OK — 17 vérifications structurelles réussies.
+ALGO CORE V44 CHECK: OK — intentions, contexte, connaissances de secours, mémoire Neon, préférences, retours, lab super-admin, moteur de recommandations conservé et migration contrôlés.
+SOCIALITY_MEDIA_V45_CHECK: OK — dépendances Neon/S3, tickets signés, URL présignées et routes vidéo cohérents.
+OK — Version ALGO CORE V46 conversationnelle
+OK — Salutations familières reconnues
+OK — Question de bien-être reconnue
+OK — Réponse de bien-être nuancée reconnue
+OK — Conversation légère reconnue
+OK — Ouverture de discussion reconnue
+OK — Formules de départ reconnues
+OK — Rires et emojis reconnus
+OK — Remerciement et compliment reconnus
+OK — Réponse de salutation naturelle composée
+OK — Profil utilisé sans exposer de données sensibles
+OK — Relance de conversation réciproque
+OK — Réponse de small talk développée
+OK — Invitation à poursuivre l'échange
+OK — Réponse courte oui rattachée à la question précédente
+OK — Réponse courte non rattachée à la question précédente
+OK — Mémoire de dialogue utilisée dans la réponse courte
+OK — Sujet conservé sur un suivi bref
+OK — Recherche de connaissance fiable conservée
+OK — Calcul simple conservé
+OK — Aucun fournisseur IA externe requis par le moteur conversationnel
+ALGO_CONVERSATION_V46_CHECK: OK — conversation courante, contexte, connaissances et calculs contrôlés.
+SOCIALITY_REELS_V47_CHECK: OK — route vidéo, visibilité, récupération et prévention de la régression d'affichage contrôlées.
+SOCIALITY_BETA_V1_CHECK: OK — publication vidéo raccordée, médias Neon, notes sombres, manifest PWA, icônes et service worker contrôlés.
+SOCIALITY_VIDEO_V48_CHECK: OK — migration, file durable, FFmpeg/HLS, accès Premium, Reels, suivi créateur, commandes admin et audit vérifiés.
+SOCIALITY_BETA_LAUNCH_V49_CHECK: OK — API, pagination Réels, lecture progressive, worker H.264/AAC, installation PWA et centre de retours contrôlés.
+OK  single primary feed navigation
+OK  composer available on every main feed
+OK  discovery remains a separate destination
+OK  profile links and customization persisted
+OK  mutual-follow feed filter
+OK  Reels desktop/mobile back navigation
+OK  server-validated account type
+OK  same-origin profile write
+OK  official account type protected
+OK  student account classification
+OK  compact recognition display
+OK  device-aware PWA installation guide
+OK  private API responses are not cached
+OK  V48 video queue worker retained
+OK  V49 beta feedback system retained
+OK  V50 migration present
+OK  health endpoint reports feature readiness
+SOCIALITY UNIFIED BETA V50: 17/17 static checks passed.
+OK  V51 migration exists and is additive
+OK  V51 migration is wrapped in transaction and checks prerequisites
+OK  Message requests have a persisted three-message cap
+OK  Recipient request actions are server-authorized and transactional
+OK  Incoming pending requests are separated from normal inbox
+OK  Profile privacy endpoints support per-field choices
+OK  Profile privacy is enforced in main profile, search, feed, Reels and relation surfaces
+OK  Follow mutations enforce same-origin and respect account blocks
+OK  Story question responses do not leak private responder profile fields
+OK  Reel likes, comments, saves and shares call server APIs
+OK  Comment replies validate the parent belongs to same post
+OK  Watermark export uses an asynchronous job and FFmpeg drawtext
+OK  Watermarked export is stored as an attachment without editing source
+OK  Creator owns the download permission switch
+OK  Premium checkout fails closed without an actual payment provider
+OK  Ad campaigns are drafts/review only with delivery disabled
+OK  ALGO native model is an internal Transformer with no trained checkpoint claim
+OK  ALGO inference requires internal model checkpoint and secret
+OK  ALGO memory requires explicit consent
+OK  Both video workers are exposed through package scripts
+SOCIALITY_CAPABILITIES_V51: OK (20/20 static assertions).
+OK direct post-media upload endpoint exists
+OK signed upload URLs are created server-side
+OK images and videos are both accepted
+OK per-file and total-size limits are enforced
+OK uploaded objects are checked by delayed HEAD, exact size, and binary signature
+OK post row and media rows are committed in one transaction
+OK abort preserves already-published media
+OK upload tickets bind owner, post, object key, MIME and size
+OK normal composer uses prepare / direct PUT / complete
+OK normal composer aborts orphaned uploads on failure
+OK media posts use the direct-upload endpoint before the legacy text-only form path
+SOCIALITY_MEDIA_UPLOAD_V53: 11/11 checks passed.
+SOCIALITY V62 source checks: 31/31 passed
+OK shared delayed verifier is exported
+OK verifier performs HEAD
+OK verifier reads binary prefix
+OK verifier validates actual media signature
+OK verifier uses bounded retry/backoff
+OK photo/video composer imports delayed verifier
+OK photo/video completion awaits delayed verifier
+OK video upload imports delayed verifier
+OK video completion awaits delayed verifier
+OK inconclusive Neon visibility preserves uploaded objects for retry
+SOCIALITY V63 STORAGE CONFIRM: 10/10 passed
+OK Video Studio awaits the actual publication callback
+OK Video Studio validates the server-confirmed post before reporting success
+OK Video Studio exposes a publish callback prop
+OK Main application connects Video Studio to publishStudioVideo
+OK Feed health endpoint exists and is dynamic Node.js
+OK Feed health endpoint checks missing relations and columns
+OK Feed health endpoint is admin-protected
+OK Existing V1 build gate still verifies awaited publication
+SOCIALITY_BUILD_REPAIR_V64_CHECK: OK — 8/8 checks passed.
+OK V1 publication gate remains in prebuild
+OK V49 launch gate remains in prebuild
+OK V62 feed synchronization gate remains in prebuild
+OK V63 upload-confirmation gate remains in prebuild
+OK V64 Studio/build gate remains in prebuild
+OK V65 media direct-stream gate is included in prebuild
+OK Presigned GET helper exists
+OK Video read route authorizes viewer before building redirect
+OK Progressive MP4 is checked in object storage before redirect
+OK Progressive MP4 redirects to the signed object URL
+OK Range requests remain validated before redirect
+OK Fallback streaming remains available when signing fails
+OK Original media route uses a signed redirect
+OK V1 gate still tests awaited Studio publication
+OK V49 gate tests direct MP4 redirect
+OK V62 source checks retained
+OK V63 storage retry checks retained
+OK V64 build gate retained
+OK Studio still awaits real server publication
+OK Admin feed health endpoint remains present
+SOCIALITY_FEED_SYNC_V65: 20/20 checks passed
+OK — Welcome screen is mounted for authenticated first runs
+OK — Intro has a real user-controlled continue action
+OK — Intro completion is account-scoped and persisted
+OK — ALGO guide requires explicit step-by-step confirmation
+OK — ALGO guide explains real platform functions
+OK — Interest choices match the eight supported onboarding categories
+OK — Usage style choices match server validation
+OK — Interests and onboarding status are included in appearance sync
+OK — ALGO recommendation interests are persisted through the existing API
+OK — Existing appearance preferences route accepts onboarding properties
+OK — Loading screen is an accessible busy state
+OK — Loading and intro use custom animated crowns
+OK — ALGO face is animated in the guided tour
+OK — New refinement stylesheet is imported
+OK — Responsive mobile rules exist
+OK — Mobile bottom navigation respects safe areas and touch targets
+OK — Mobile backdrop workload is reduced
+OK — Reduced-motion preference is respected
+OK — ALGO tour offers optional French browser voice without an external provider
+OK — New check is included in prebuild
+OK — New check is included in the manual SOCIALITY check command
+SOCIALITY_INTRO_MOBILE_V66_CHECK: 21/21
+OK New photo uploads are resized to a 1600px maximum and encoded as WebP
+OK Image optimization keeps the original when browser conversion fails or is larger
+OK Image processing is sequential to avoid concurrent bitmap memory spikes
+OK Feed video sources are attached lazily and use preload none
+OK Only one feed video is allowed to autoplay at once
+OK Failed compatible MP4 playback falls back to the original uploaded video
+OK Feed resumes visible video after the browser tab becomes visible
+OK Feed polls server only while a new video is queued or processing
+OK Direct publication route queues standard video jobs in the same DB transaction
+OK Direct publication response includes current processing status and compatible URL
+OK Legacy multipart publication route also queues standard video jobs
+OK Main feed uses the completed lightweight MP4 derivative when available
+OK Reels keep their previous completed derivative while a new job is pending
+OK Video stream authorization also selects the last completed derivative during re-encoding
+OK Unprocessed older videos can be queued in safe batches of ten
+OK Completed videos can be re-encoded in standard lightweight mode
+OK Admin UI exposes a batch action for older videos
+OK Admin UI exposes per-video lightweight re-optimization
+OK Standard HLS reaches Full HD 1080p; Premium can reach 1440p
+OK Standard video encoding skips costly denoise/sharpen filters
+OK Progressive MP4 preserves up to 1920px Full HD when source permits
+OK Stream route serves progressive MP4 using byte ranges and long-lived private cache
+OK Client mapper prefers compatible MP4 URLs for ordinary feed playback
+OK Presigned original media downloads use short private browser caching with cookie variance
+OK V58 quality check is wired into prebuild and project checks
+SOCIALITY_MEDIA_PERFORMANCE_V58: 25/25 checks passed.
+OK V59 worker version is deployed in source
+OK Standard HLS can reach 1080p without upscaling; Premium can reach 1440p
+OK Progressive MP4 keeps up to 1920px on its longest edge
+OK Cancellation removes only the deterministic processed-job prefix
+OK Original uploaded video is never overwritten by the transcode
+OK Admin can enqueue up to ten unprocessed videos
+OK Admin can re-encode completed videos
+OK Direct media publishing queues video jobs in the same transaction
+OK Post soft-delete requests cancellation without deleting original objects
+OK Presigned GET supports private cache policy
+SOCIALITY_VIDEO_HD_V59: 10/10 checks passed.
+OK deleteProcessedVideoObjects is exported
+OK S3 list/delete commands are imported
+OK processed cleanup validates a single five-part job prefix
+OK processed cleanup deletes only objects under the validated prefix
+OK processed cleanup paginates object listing
+OK original media namespace is not used by processed cleanup
+OK existing global purge route uses the exported helper
+OK V67 check is wired into prebuild
+OK V67 check is wired into project-wide checks
+OK all named imports from sociality-media.js resolve
+SOCIALITY_MEDIA_CLEANUP_V67_CHECK: 10/10 checks passed; 0 unresolved media imports.
+OK — React DOM portal is imported
+OK — Fullscreen portal mounts into document.body
+OK — Fullscreen portal locks and restores page scrolling
+OK — Brand intro is rendered through the fullscreen portal
+OK — ALGO first-run guide is rendered through the fullscreen portal
+OK — Intro overlay covers the viewport and escapes width constraints
+OK — ALGO panel fills the viewport instead of a 700px card
+OK — Intro heading contrast is explicitly dark on pearl background
+OK — Mobile guide layout remains responsive with safe-area handling
+OK — Feed video stage preserves the natural portrait/landscape video proportions
+OK — Previous first-run experience and ALGO onboarding remain intact
+OK — All earlier feed/storage/build checks remain in prebuild
+OK — V68 check is included in prebuild and manual project checks
+SOCIALITY_FIRST_RUN_FULLSCREEN_V68_CHECK: 13/13
+OK — V69 migration is additive, transactional and replay-safe
+OK — First-run account type and privacy steps remain independent
+OK — First-run completion is persisted server-side
+OK — Profile privacy is editable and mapped to the client
+OK — Private accounts create cancellable follow requests
+OK — Incoming follow requests can be accepted or rejected by their recipient
+OK — User reports support accounts, posts, video, Reels and comments
+OK — Moderation API enforces server roles and same-origin writes
+OK — Moderation can remove video/post content, suspend, ban and restore accounts
+OK — Sanctions are audited and have a server-side expiry
+OK — Admin UI exposes the dedicated moderation centre
+OK — Account reporting and comment reporting are wired to the client UI
+OK — Kawaii ALGO face and the lock icon exist
+OK — Mobile first-run, account view and moderation receive dedicated layouts
+OK — V69 integrity check is wired into prebuild and project checks
+SOCIALITY_ACCOUNT_MODERATION_V69_CHECK: 15/15
+✅ Qwen 3.8 Flash est le modèle par défaut configurable
+✅ La clé API reste côté serveur et ne sort pas du statut public
+✅ Le statut ne lance aucun appel réseau payant
+✅ L’appel OpenAI-compatible utilise /chat/completions
+✅ La clé est transmise uniquement dans Authorization Bearer
+✅ Les souvenirs personnels sont exclus par défaut
+✅ L’historique envoyé est limité aux 8 messages les plus récents
+✅ La réponse Qwen est bien normalisée pour ALGO
+✅ Les URL non HTTPS / hôtes hors liste sont refusés
+✅ Le mode automatique conserve ALGO local si aucune clé n’est configurée
+✅ L’API ALGO exige le consentement par compte avant tout appel Qwen
+✅ La route de statut expose l’accord utilisateur sans révéler la clé
+✅ Les préférences Neon conservent le choix Qwen opt-in
+✅ Le centre ALGO propose un accord explicite et révocable
+✅ Le panneau Premium affiche V51 et le statut de paiement
+✅ Le backend Premium ne simule aucune configuration de paiement
+✅ V51 crée les durées d’abonnement sans inventer de prix
+
+SOCIALITY V70 : 17/17 contrôles réussis.
+✅ V71 est additive et protège les tables centrales requises
+✅ Les champs facultatifs pronoms et anniversaire sont créés côté serveur
+✅ Les champs personnels sont privés par défaut
+✅ Les champs personnels sont soumis aux règles de confidentialité lors de la lecture publique
+✅ La modification du profil valide les champs et les enregistre dans Neon
+✅ Le client normalise les champs pronoms et anniversaire
+✅ Le centre de notifications est persistant et indexé
+✅ Les préférences de notifications sont conservées par compte
+✅ Les écritures de notifications utilisent un savepoint et ne cassent pas l’action sociale principale
+✅ Les routes de notifications protègent le compte connecté et autorisent lecture, préférences et nettoyage
+✅ Les identités des auteurs de notifications sont filtrées selon leur confidentialité
+✅ Les événements de suivi créent les notifications correspondantes
+✅ Les réactions, commentaires et messages génèrent des notifications sans copier le contenu privé du message
+✅ Les notifications n’affichent pas le contenu des messages privés
+✅ Les sessions enregistrent un libellé et une dernière activité côté serveur
+✅ Les sessions du compte sont listables et révocables uniquement par leur propriétaire
+✅ Le profil expose pronoms et anniversaire avec contrôle de visibilité dans Modifier le profil
+✅ Le menu notifications est connecté au backend et propose un compteur non lus
+✅ Une page complète de notifications est accessible depuis le menu
+✅ Les réglages de notification se synchronisent sur le serveur
+✅ Le centre Sécurité présente les sessions connectées et la fermeture à distance
+✅ L’intégration Qwen reste présente mais non activée par cette migration V71
+✅ Les messages Premium V51 et le statut de paiement non vérifié sont conservés
+
+SOCIALITY V71 : 23/23 contrôles réussis.

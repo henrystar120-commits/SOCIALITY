@@ -47,6 +47,8 @@ export function mapServerUser(user) {
     profileSections: Array.isArray(user.profileSections) ? user.profileSections : [],
     profileCustomization: user.profileCustomization || user.profile_customization || null,
     bio: user.bio || "",
+    pronouns: user.pronouns || "",
+    birthday: user.birthday ? String(user.birthday).slice(0, 10) : "",
     role: user.role || "user",
     status: user.status || "active",
     createdAt: user.createdAt || user.created_at || null,

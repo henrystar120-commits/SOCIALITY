@@ -1,6 +1,6 @@
 const PUBLIC_DEFAULTS = Object.freeze({
   display_name: 'public', username: 'public', avatar: 'public', banner: 'public',
-  bio: 'public', account_type: 'public', links: 'public', stats: 'public',
+  bio: 'public', pronouns: 'private', birthday: 'private', account_type: 'public', links: 'public', stats: 'public',
   followers_list: 'public', following_list: 'public', posts: 'public',
   education: 'private', profession: 'private', location: 'private', contacts: 'private', activity: 'private',
 });
@@ -72,6 +72,8 @@ export function redactProfilePerson(row, privacy) {
     avatar_url: privacy.canView('avatar') ? (row.avatar_url || '') : '',
     avatarUrl: privacy.canView('avatar') ? (row.avatarUrl || row.avatar_url || '') : '',
     bio: privacy.canView('bio') ? (row.bio || '') : '',
+    pronouns: privacy.canView('pronouns') ? (row.pronouns || '') : '',
+    birthday: privacy.canView('birthday') ? (row.birthday ? String(row.birthday).slice(0, 10) : '') : '',
     profile_banner_media_id: privacy.canView('banner') ? row.profile_banner_media_id : null,
     profile_links: privacy.canView('links') ? (row.profile_links || []) : [],
     account_type: privacy.canView('account_type') ? (row.account_type || 'personal') : 'personal',
