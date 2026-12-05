@@ -1,0 +1,10 @@
+SOCIALITY V70 MOBILE NATIVE EXPERIENCE V1
+Base: V70 + TOP BAR REDESIGN V70
+No V71 files. No database/backend/data changes.
+- src/app/page.js
+- src/app/layout.js
+- src/app/sociality-mobile-native-v1.css
+- scripts/check-sociality-mobile-native-v1.mjs
+- package.json
+- README-SOCIALITY-MOBILE-NATIVE-V1-FR.md
+- AUDIT-SOCIALITY-MOBILE-NATIVE-V1-FR.md
