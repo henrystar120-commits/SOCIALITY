@@ -679,29 +679,164 @@ function SocialityFullscreenPortal({ children }) {
   return createPortal(children, document.body);
 }
 
-function SocialityWelcomeIntro({ onContinue }) {
+function SocialityWelcomeIntro({ onContinue, onSkip }) {
+  const [scene, setScene] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundSupported, setSoundSupported] = useState(false);
+  const timersRef = useRef([]);
+  const finishedRef = useRef(false);
+  const onContinueRef = useRef(onContinue);
+  const onSkipRef = useRef(onSkip);
+  const reducedMotionRef = useRef(false);
+  const soundEnabledRef = useRef(false);
+  const audioContextRef = useRef(null);
+
+  useEffect(() => { onContinueRef.current = onContinue; }, [onContinue]);
+  useEffect(() => { onSkipRef.current = onSkip; }, [onSkip]);
+
+  const playSignature = () => {
+    if (typeof window === "undefined") return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      const context = audioContextRef.current || new AudioContextClass();
+      audioContextRef.current = context;
+      if (context.state === "suspended") void context.resume();
+      const startAt = context.currentTime + 0.035;
+      [
+        { frequency: 523.25, delay: 0, duration: 0.42, gain: 0.045 },
+        { frequency: 659.25, delay: 0.14, duration: 0.46, gain: 0.034 },
+        { frequency: 783.99, delay: 0.29, duration: 0.62, gain: 0.026 },
+      ].forEach((note) => {
+        const oscillator = context.createOscillator();
+        const envelope = context.createGain();
+        const noteStart = startAt + note.delay;
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(note.frequency, noteStart);
+        envelope.gain.setValueAtTime(0.0001, noteStart);
+        envelope.gain.exponentialRampToValueAtTime(note.gain, noteStart + 0.035);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, noteStart + note.duration);
+        oscillator.connect(envelope);
+        envelope.connect(context.destination);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + note.duration + 0.025);
+      });
+    } catch (error) {
+      console.warn("SOCIALITY_INTRO_AUDIO_UNAVAILABLE", error?.name || "audio");
+    }
+  };
+
+  const playAccent = (frequency = 880) => {
+    const context = audioContextRef.current;
+    if (!soundEnabledRef.current || !context || context.state !== "running") return;
+    try {
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      const starts = context.currentTime + 0.02;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, starts);
+      envelope.gain.setValueAtTime(0.0001, starts);
+      envelope.gain.exponentialRampToValueAtTime(0.018, starts + 0.025);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, starts + 0.26);
+      oscillator.connect(envelope);
+      envelope.connect(context.destination);
+      oscillator.start(starts);
+      oscillator.stop(starts + 0.28);
+    } catch {}
+  };
+
+  const finishIntro = (skip = false) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setLeaving(true);
+    const delay = reducedMotionRef.current ? 120 : 660;
+    const timer = window.setTimeout(() => {
+      if (skip) onSkipRef.current?.();
+      else onContinueRef.current?.();
+    }, delay);
+    timersRef.current.push(timer);
+  };
+
+  useEffect(() => {
+    let reduced = false;
+    try {
+      const audioAvailable = Boolean(window.AudioContext || window.webkitAudioContext);
+      setSoundSupported(audioAvailable);
+      reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+      const savedSound = audioAvailable && window.localStorage.getItem("sociality:welcome:sound:v1") === "1";
+      setSoundEnabled(savedSound);
+      soundEnabledRef.current = savedSound;
+    } catch {}
+    reducedMotionRef.current = reduced;
+    const schedule = (callback, delay) => {
+      const timer = window.setTimeout(callback, delay);
+      timersRef.current.push(timer);
+    };
+    if (reduced) {
+      schedule(() => setScene(2), 220);
+      schedule(() => finishIntro(false), 1050);
+    } else {
+      schedule(() => { setScene(1); playAccent(784); }, 1450);
+      schedule(() => { setScene(2); playAccent(988); }, 3550);
+      schedule(() => { playAccent(1174); finishIntro(false); }, 5650);
+    }
+    return () => {
+      timersRef.current.forEach((timer) => window.clearTimeout(timer));
+      timersRef.current = [];
+      try { audioContextRef.current?.close?.(); } catch {}
+      audioContextRef.current = null;
+    };
+    // The introduction is a one-shot sequence; callback refs keep the latest parent handlers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const toggleSound = () => {
+    if (!soundSupported) return;
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundEnabledRef.current = next;
+    try { window.localStorage.setItem("sociality:welcome:sound:v1", next ? "1" : "0"); } catch {}
+    if (next) playSignature();
+  };
+
+  const sceneCopy = scene === 0
+    ? "F&T INDUSTRY PRÉSENTE"
+    : scene === 1
+      ? "DÉCOUVRIR · CRÉER · SE CONNECTER"
+      : "VOTRE MONDE. VOS CONNEXIONS. VOTRE UNIVERS.";
+
   return (
-    <section className="sociality-intro-screen" role="dialog" aria-modal="true" aria-labelledby="sociality-intro-title">
-      <div className="sociality-intro-atmosphere" aria-hidden="true"><i/><i/><i/></div>
-      <div className="sociality-intro-grain" aria-hidden="true"/>
-      <div className="sociality-intro-content">
-        <div className="sociality-intro-crown" aria-hidden="true">
-          <svg viewBox="0 0 72 58" fill="none"><path d="M7 15 21 27 35 7 50 27 65 15 59 47H13L7 15Z" fill="currentColor"/><path d="M14 53H58" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg>
-        </div>
-        <p className="sociality-intro-eyebrow">YOUR UNIVERSE STARTS HERE</p>
-        <h1 id="sociality-intro-title"><span>WELCOME</span><span>TO SOCIALITY</span></h1>
-        <p className="sociality-intro-tagline">MORE THAN SOCIAL.<br/><strong>IT'S YOUR WORLD.</strong></p>
-        <div className="sociality-intro-rule" aria-hidden="true"><span/><span/><span/></div>
-        <p className="sociality-intro-copy">Un espace pour découvrir, créer et partager à ta manière.</p>
-        <button type="button" className="sociality-intro-continue" onClick={onContinue}>DÉCOUVRIR SOCIALITY <span aria-hidden="true">↗</span></button>
-        <p className="sociality-intro-footnote">UNE NOUVELLE FAÇON DE RESTER CONNECTÉ</p>
+    <section className="sociality-intro-screen sociality-cinematic-intro" role="dialog" aria-modal="true" aria-labelledby="sociality-intro-title" data-scene={scene} data-exiting={leaving ? "true" : "false"}>
+      <div className="sociality-cinema-ambient" aria-hidden="true"><i/><i/><i/></div>
+      <div className="sociality-cinema-grain" aria-hidden="true"/>
+      <div className="sociality-cinema-stage">
+        <div className="sociality-cinema-orbit sociality-cinema-orbit-a" aria-hidden="true"/><div className="sociality-cinema-orbit sociality-cinema-orbit-b" aria-hidden="true"/>
+        <svg className="sociality-cinema-network" viewBox="0 0 900 520" fill="none" aria-hidden="true">
+          <path d="M92 270 220 170 355 236 482 104 620 188 798 92M102 375 250 326 355 236 500 392 660 300 798 92" stroke="url(#sociality-network-stroke)" strokeWidth="1.25"/>
+          <path d="M220 170 250 326M482 104 500 392M620 188 660 300" stroke="url(#sociality-network-stroke)" strokeWidth="1" strokeDasharray="3 10"/>
+          {[ [92,270],[220,170],[355,236],[482,104],[620,188],[798,92],[102,375],[250,326],[500,392],[660,300] ].map(([cx,cy], index) => <circle key={index} cx={cx} cy={cy} r={index===2?5:3} fill="#d9d0ff"/>)}
+          <defs><linearGradient id="sociality-network-stroke" x1="92" y1="92" x2="798" y2="392" gradientUnits="userSpaceOnUse"><stop stopColor="#8c78df" stopOpacity="0"/><stop offset=".5" stopColor="#c4b5fd" stopOpacity=".8"/><stop offset="1" stopColor="#8ddcf1" stopOpacity="0"/></linearGradient></defs>
+        </svg>
+        <div className="sociality-cinema-mark" aria-hidden="true"><svg viewBox="0 0 72 58" fill="none"><path d="M7 15 21 27 35 7 50 27 65 15 59 47H13L7 15Z" fill="currentColor"/><path d="M14 53H58" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg></div>
+        <p className="sociality-cinema-kicker">{sceneCopy}</p>
+        <h1 id="sociality-intro-title" className="sociality-cinema-wordmark">SOCIALITY</h1>
+        <p className="sociality-cinema-tagline"><span>MORE THAN SOCIAL.</span><strong>IT'S YOUR WORLD.</strong></p>
+        <div className="sociality-cinema-lightline" aria-hidden="true"/>
+      </div>
+      <div className="sociality-cinema-controls">
+        <button type="button" className="sociality-cinema-sound" onClick={toggleSound} disabled={!soundSupported} aria-pressed={soundEnabled} aria-label={soundSupported ? (soundEnabled ? "Désactiver le son de l'introduction" : "Activer le son de l'introduction") : "Son non disponible sur cet appareil"}>
+          <span aria-hidden="true">{soundEnabled ? "♫" : "◖"}</span>{!soundSupported ? "SON INDISPONIBLE" : soundEnabled ? "SON ACTIVÉ" : "ACTIVER LE SON"}
+        </button>
+        <div className="sociality-cinema-progress" aria-hidden="true"><span/></div>
+        <button type="button" className="sociality-cinema-skip" onClick={() => finishIntro(true)}>PASSER <span aria-hidden="true">↗</span></button>
       </div>
     </section>
   );
 }
 
-function SocialityAlgoFirstRun({ onComplete }) {
-  const [step, setStep] = useState(0);
+function SocialityAlgoFirstRun({ onComplete, onPresentationComplete, initialStep = 0, replayOnly = false }) {
+  const [step, setStep] = useState(initialStep);
   const [interests, setInterests] = useState([]);
   const [usageStyle, setUsageStyle] = useState("explorer");
   const [accountType, setAccountType] = useState("personal");
@@ -709,6 +844,7 @@ function SocialityAlgoFirstRun({ onComplete }) {
   const [saving, setSaving] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
+  const [visibleBody, setVisibleBody] = useState("");
   useEffect(() => {
     setSpeechSupported(typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
     return () => { try { window.speechSynthesis?.cancel(); } catch {} };
@@ -717,14 +853,58 @@ function SocialityAlgoFirstRun({ onComplete }) {
     setSpeaking(false);
     try { window.speechSynthesis?.cancel(); } catch {}
   }, [step]);
+  const presenterSteps = [
+    {
+      eyebrow: "BIENVENUE DANS TON UNIVERS",
+      title: "Bonjour. Je suis ALGO.",
+      body: "Je suis l'assistant de SOCIALITY. Je suis là pour t'accueillir, t'aider à prendre tes repères et te faire découvrir ton univers.",
+      speech: "Bonjour et bienvenue sur Sociality. Je suis ALGO, votre assistant. Je suis là pour vous accueillir, vous aider à prendre vos repères et découvrir votre univers.",
+      expression: "welcome",
+    },
+    {
+      eyebrow: "DÉCOUVRIR · PARTAGER · ÉCHANGER",
+      title: "Tout commence par une connexion.",
+      body: "Explore les profils, découvre les Réels et les recommandations, puis partage photos, vidéos et Stories. Suis les créateurs qui t'inspirent et échange avec ta communauté.",
+      speech: "Ici, vous pouvez explorer les profils, découvrir les Réels et les recommandations, puis partager des photos, des vidéos et des Stories. Suivez les créateurs qui vous inspirent et échangez avec votre communauté.",
+      expression: "curious",
+    },
+    {
+      eyebrow: "TON UNIVERS, TES RÈGLES",
+      title: "À toi de lui donner vie.",
+      body: "Personnalise ton profil, organise tes contenus et garde la main sur ta confidentialité et tes notifications. SOCIALITY s'adapte à ton univers ; je reste là pour t'aider.",
+      speech: "Personnalisez votre profil, organisez vos contenus et gardez le contrôle de votre confidentialité et de vos notifications. Sociality s'adapte à votre univers. Je reste là pour vous aider.",
+      expression: "excited",
+    },
+  ];
+  const isReplayEnd = replayOnly && step >= presenterSteps.length;
+  const isSetup = !replayOnly && step >= presenterSteps.length;
+  const current = presenterSteps[Math.min(step, presenterSteps.length - 1)];
+  useEffect(() => {
+    const message = isSetup || isReplayEnd ? "" : current.body;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduced || isSetup) { setVisibleBody(message); return undefined; }
+    setVisibleBody("");
+    let position = 0;
+    const timer = window.setInterval(() => {
+      position = Math.min(message.length, position + 2);
+      setVisibleBody(message.slice(0, position));
+      if (position >= message.length) window.clearInterval(timer);
+    }, 15);
+    return () => window.clearInterval(timer);
+  }, [step, current.body, isSetup, isReplayEnd]);
+  const toggleInterest = (interest) => setInterests((currentValues) => currentValues.includes(interest) ? currentValues.filter((value) => value !== interest) : [...currentValues, interest]);
+  const stopSpeaking = () => {
+    try { window.speechSynthesis?.cancel(); } catch {}
+    setSpeaking(false);
+  };
   const speakCurrentStep = () => {
-    if (!speechSupported || typeof window === "undefined") return;
+    if (!speechSupported || typeof window === "undefined" || isSetup) return;
     try {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(`${current.title}. ${current.body}`);
+      const utterance = new SpeechSynthesisUtterance(current.speech || `${current.title}. ${current.body}`);
       utterance.lang = "fr-FR";
-      utterance.rate = 0.96;
-      utterance.pitch = 1.04;
+      utterance.rate = 0.94;
+      utterance.pitch = 1.02;
       const frenchVoice = window.speechSynthesis.getVoices().find((voice) => /^fr(-|_)/i.test(voice.lang));
       if (frenchVoice) utterance.voice = frenchVoice;
       utterance.onstart = () => setSpeaking(true);
@@ -733,51 +913,55 @@ function SocialityAlgoFirstRun({ onComplete }) {
       window.speechSynthesis.speak(utterance);
     } catch { setSpeaking(false); }
   };
-  const stopSpeaking = () => {
-    try { window.speechSynthesis?.cancel(); } catch {}
-    setSpeaking(false);
-  };
-  const steps = [
-    { eyebrow: "RENCONTRE ALGO", title: "Je suis ALGO.", body: "Je suis le guide de ton univers SOCIALITY. Je t'aide à découvrir les fonctions, à organiser tes idées et à personnaliser les recommandations. Je fonctionne avec le moteur local de SOCIALITY : je ne prétends pas être une IA distante ni envoyer tes conversations à un fournisseur externe.", expression: "welcome" },
-    { eyebrow: "TON ACCUEIL", title: "Un fil qui te ressemble.", body: "Passe de Pour toi à Abonnements ou Amis. Actualise le fil pour retrouver les nouveautés. Les contenus déjà chargés restent présents pendant la synchronisation.", expression: "speaking" },
-    { eyebrow: "DÉCOUVRIR", title: "Explore au-delà de ton cercle.", body: "Recherche des membres et des créateurs, ouvre les profils, découvre leurs publications et suis les comptes qui t'intéressent.", expression: "curious" },
-    { eyebrow: "RÉELS", title: "Place aux vidéos.", body: "Fais défiler les vidéos, règle le son, mets en pause ou ouvre le plein écran. Une seule vidéo du fil est active à la fois pour préserver les ressources de ton appareil.", expression: "excited" },
-    { eyebrow: "CRÉER & CONSERVER", title: "Tes idées ont leur place.", body: "Le bouton + ouvre la création de publications, photos, vidéos et stories. Le Studio Réel sert à préparer une vidéo. Les favoris et collections t'aident à retrouver les contenus enregistrés.", expression: "writing" },
-    { eyebrow: "TON PROFIL", title: "Fais de ton profil ta signature.", body: "Personnalise ta photo, ta bannière, ta biographie, tes liens et les sections visibles. Les badges et le type de compte sont liés à ton identité SOCIALITY, pas à un simple décor.", expression: "proud" },
-    { eyebrow: "TES ESPACES & TES RÉGLAGES", title: "Garde la main sur ton univers.", body: "Configure la confidentialité, les amis proches, les notifications et les préférences d'affichage. Tu peux aussi retrouver tes contenus enregistrés, ton historique et tes brouillons.", expression: "thinking" },
-    { eyebrow: "TES CENTRES D'INTÉRÊT", title: "Qu'est-ce qui t'intéresse ?", body: "Choisis au moins un sujet. ALGO s'en servira pour ajuster l'ordre des suggestions. Tu pourras modifier tes choix dans les réglages et rien ne t'empêche d'explorer d'autres sujets.", expression: "curious" },
-    { eyebrow: "TON RYTHME", title: "Comment veux-tu utiliser SOCIALITY ?", body: "Choisis le mode qui décrit le mieux ton envie du moment : explorer, créer, échanger ou observer. Ce choix ne bloque aucune fonctionnalité et peut être modifié ensuite.", expression: "happy" },
-    { eyebrow: "TON IDENTITÉ", title: "Quel type de compte te correspond ?", body: "Le type de compte décrit ton activité. Tu pourras le modifier depuis ton profil. La confidentialité reste un réglage indépendant.", expression: "proud" },
-    { eyebrow: "TA CONFIDENTIALITÉ", title: "Ton profil : public ou privé ?", body: "En mode privé, seules les personnes dont tu acceptes la demande d'abonnement pourront voir tes publications et tes médias. Tu peux changer ce choix plus tard.", expression: "thinking" },
-  ];
-  const current = steps[step];
-  const toggleInterest = (interest) => setInterests((currentValues) => currentValues.includes(interest) ? currentValues.filter((value) => value !== interest) : [...currentValues, interest]);
   const finish = async () => {
-    if (!interests.length || saving) return;
+    if (saving) return;
     setSaving(true);
+    stopSpeaking();
     try { await onComplete({ interests, usageStyle, accountType, isPrivate: privateAccount }); }
     finally { setSaving(false); }
   };
+  const accountTypes = [
+    { id: "personal", title: "Personnel", detail: "Partager ton quotidien et tes passions.", symbol: "✦" },
+    { id: "professional", title: "Professionnel", detail: "Présenter ton activité ou ton entreprise.", symbol: "◈" },
+    { id: "creator", title: "Créateur", detail: "Développer ton audience et tes contenus.", symbol: "✧" },
+  ];
+
   return (
-    <section className="sociality-algo-first-run" role="dialog" aria-modal="true" aria-labelledby="sociality-guide-title" data-guide-step={step}>
+    <section className="sociality-algo-first-run sociality-algo-presenter" role="dialog" aria-modal="true" aria-labelledby="sociality-guide-title" data-guide-step={step} data-guide-mode={isSetup ? "setup" : "presenter"}>
       <div className="sociality-guide-orbit sociality-guide-orbit-a" aria-hidden="true"/><div className="sociality-guide-orbit sociality-guide-orbit-b" aria-hidden="true"/>
       <div className="sociality-guide-panel">
-        <header className="sociality-guide-header"><div className="sociality-guide-brand"><span className="sociality-guide-mini-crown">♛</span><span><b>SOCIALITY</b><small>GUIDE DE PREMIÈRE VISITE</small></span></div><span className="sociality-guide-counter">{step + 1} <i>/</i> {steps.length}</span></header>
-        <div className="sociality-guide-progress" aria-label={`Étape ${step + 1} sur ${steps.length}`}><span style={{ width: `${((step + 1) / steps.length) * 100}%` }}/></div>
-        <div className="sociality-guide-main">
-          <div className="sociality-guide-character"><div className="sociality-guide-aura"/><AlgoFace expression={current.expression} color="#b9a5ff" enabled motion="expressive" tone="dark" className="sociality-guide-face"/><span className="sociality-guide-character-label">ALGO <i>•</i> À TON ÉCOUTE</span></div>
-          <div className="sociality-guide-message"><p className="sociality-guide-eyebrow">{current.eyebrow}</p><h2 id="sociality-guide-title" key={`title-${step}`}>{current.title}</h2><p className="sociality-guide-body" key={`body-${step}`}>{current.body}</p><button type="button" className="sociality-guide-listen" disabled={!speechSupported} onClick={speaking ? stopSpeaking : speakCurrentStep} aria-label={speaking ? "Arrêter la lecture d’ALGO" : "Écouter ALGO lire cette étape"}>{speechSupported ? (speaking ? "Ⅱ  Arrêter ALGO" : "▶  Écouter ALGO") : "Lecture audio non disponible sur cet appareil"}</button></div>
-          {step === 7 && <div className="sociality-guide-choices sociality-guide-interest-choices">{SOCIALITY_FIRST_RUN_INTERESTS.map((interest) => <button type="button" key={interest} aria-pressed={interests.includes(interest)} className={interests.includes(interest) ? "is-selected" : ""} onClick={() => toggleInterest(interest)}><span>{interests.includes(interest) ? "✓" : "+"}</span>{interest}</button>)}</div>}
-          {step === 8 && <div className="sociality-guide-choices sociality-guide-style-choices">{SOCIALITY_FIRST_RUN_STYLES.map((style) => <button type="button" key={style.id} aria-pressed={usageStyle === style.id} className={usageStyle === style.id ? "is-selected" : ""} onClick={() => setUsageStyle(style.id)}><span className="sociality-guide-style-symbol">{style.symbol}</span><span><b>{style.title}</b><small>{style.detail}</small></span><i>{usageStyle === style.id ? "✓" : ""}</i></button>)}</div>}
-          {step === 9 && <div className="sociality-guide-choices sociality-guide-style-choices">{[
-            { id: "personal", title: "Compte personnel", detail: "Pour partager ton quotidien, tes passions et tes idées.", symbol: "✦" },
-            { id: "professional", title: "Compte professionnel", detail: "Pour présenter une activité, une marque ou une entreprise.", symbol: "◈" },
-            { id: "creator", title: "Compte créateur", detail: "Pour développer une audience et suivre tes performances.", symbol: "✧" },
-          ].map((item) => <button type="button" key={item.id} aria-pressed={accountType === item.id} className={accountType === item.id ? "is-selected" : ""} onClick={() => setAccountType(item.id)}><span className="sociality-guide-style-symbol">{item.symbol}</span><span><b>{item.title}</b><small>{item.detail}</small></span><i>{accountType === item.id ? "✓" : ""}</i></button>)}</div>}
-          {step === 10 && <div className="sociality-guide-choices sociality-guide-style-choices"><button type="button" aria-pressed={!privateAccount} className={!privateAccount ? "is-selected" : ""} onClick={() => setPrivateAccount(false)}><span className="sociality-guide-style-symbol">◎</span><span><b>Profil public</b><small>Les personnes peuvent découvrir ton profil et tes publications publiques.</small></span><i>{!privateAccount ? "✓" : ""}</i></button><button type="button" aria-pressed={privateAccount} className={privateAccount ? "is-selected" : ""} onClick={() => setPrivateAccount(true)}><span className="sociality-guide-style-symbol">▣</span><span><b>Profil privé</b><small>Tu acceptes ou refuses les demandes d'abonnement avant de donner accès à tes publications.</small></span><i>{privateAccount ? "✓" : ""}</i></button></div>}
-        </div>
-        <footer className="sociality-guide-footer"><button type="button" className="sociality-guide-back" disabled={step === 0 || saving} onClick={() => setStep((value) => Math.max(0, value - 1))}>Retour</button>{step < steps.length - 1 ? <button type="button" className="sociality-guide-next" disabled={step === 7 && interests.length === 0} onClick={() => setStep((value) => Math.min(steps.length - 1, value + 1))}>{step === 7 ? `OK, continuer · ${interests.length} choisi(s)` : "OK, continuer"}<span aria-hidden="true">→</span></button> : <button type="button" className="sociality-guide-next" disabled={!interests.length || saving} onClick={() => void finish()}>{saving ? "Enregistrement…" : "Entrer dans SOCIALITY"}<span aria-hidden="true">→</span></button>}</footer>
-        <p className="sociality-guide-privacy">Tes préférences peuvent être modifiées à tout moment. Tu gardes le contrôle de ton fil.</p>
+        <header className="sociality-guide-header"><div className="sociality-guide-brand"><span className="sociality-guide-mini-crown">♛</span><span><b>SOCIALITY</b><small>{isSetup ? "PERSONNALISE TON UNIVERS" : "PRÉSENTÉ PAR ALGO"}</small></span></div><span className="sociality-guide-counter">{isSetup ? "À TON IMAGE" : `${step + 1} / ${presenterSteps.length}`}</span></header>
+        <div className="sociality-guide-progress" aria-label={isSetup ? "Personnalisation" : `Présentation ${step + 1} sur ${presenterSteps.length}`}><span style={{ width: `${isSetup ? 100 : ((step + 1) / presenterSteps.length) * 100}%` }}/></div>
+        {!isSetup && !isReplayEnd ? (
+          <div className="sociality-presenter-stage" key={`presenter-${step}`}>
+            <div className={`sociality-guide-character sociality-presenter-character${speaking ? " is-speaking" : ""}`}><div className="sociality-guide-aura"/><div className="sociality-presenter-led-ring" aria-hidden="true"/><AlgoFace expression={speaking ? "speaking" : current.expression} color="#b9a5ff" enabled motion="expressive" tone="dark" className="sociality-guide-face sociality-presenter-face"/><span className="sociality-guide-character-label">ALGO <i>•</i> TON PRÉSENTATEUR</span></div>
+            <div className="sociality-guide-message sociality-presenter-message"><p className="sociality-guide-eyebrow">{current.eyebrow}</p><h2 id="sociality-guide-title">{current.title}</h2><p className="sociality-guide-body" aria-label={current.body}>{visibleBody}<span className="sociality-presenter-caret" aria-hidden="true">▍</span></p><button type="button" className="sociality-guide-listen sociality-presenter-listen" disabled={!speechSupported} onClick={speaking ? stopSpeaking : speakCurrentStep} aria-label={speaking ? "Arrêter ALGO" : "Écouter ALGO"}>{speechSupported ? (speaking ? "Ⅱ  Arrêter ALGO" : "▶  Écouter ALGO") : "Voix non disponible sur cet appareil"}</button></div>
+            <div className="sociality-presenter-caption" aria-hidden="true"><span/><span/><span/></div>
+          </div>
+        ) : isReplayEnd ? (
+          <div className="sociality-presenter-replay-end">
+            <div className="sociality-presenter-replay-character"><div className="sociality-guide-aura"/><div className="sociality-presenter-led-ring" aria-hidden="true"/><AlgoFace expression="happy" color="#b9a5ff" enabled motion="expressive" tone="dark" className="sociality-guide-face sociality-presenter-face"/></div>
+            <p className="sociality-guide-eyebrow">PRÉSENTATION TERMINÉE</p>
+            <h2 id="sociality-guide-title">Bienvenue dans ton univers.</h2>
+            <p className="sociality-guide-body">Tu peux maintenant retrouver ton fil, découvrir des profils, partager tes idées et échanger avec ta communauté. ALGO reste accessible depuis SOCIALITY.</p>
+          </div>
+        ) : (
+          <div className="sociality-guide-main sociality-presenter-setup-main">
+            <div className="sociality-presenter-setup-intro"><div className="sociality-guide-character sociality-presenter-setup-character"><div className="sociality-guide-aura"/><div className="sociality-presenter-led-ring" aria-hidden="true"/><AlgoFace expression="happy" color="#b9a5ff" enabled motion="normal" tone="dark" className="sociality-guide-face sociality-presenter-face"/></div><div><p className="sociality-guide-eyebrow">DERNIÈRE ÉTAPE</p><h2 id="sociality-guide-title">Faisons de cet univers le tien.</h2><p className="sociality-guide-body">Quelques préférences pour adapter ton expérience. Tu pourras tout modifier plus tard.</p></div></div>
+            <div className="sociality-presenter-preferences">
+              <section className="sociality-presenter-preference-card"><div className="sociality-presenter-section-heading"><b>Tes centres d'intérêt</b><small>Facultatif · plusieurs choix possibles</small></div><div className="sociality-guide-choices sociality-guide-interest-choices">{SOCIALITY_FIRST_RUN_INTERESTS.map((interest) => <button type="button" key={interest} aria-pressed={interests.includes(interest)} className={interests.includes(interest) ? "is-selected" : ""} onClick={() => toggleInterest(interest)}><span>{interests.includes(interest) ? "✓" : "+"}</span>{interest}</button>)}</div></section>
+              <section className="sociality-presenter-preference-card"><div className="sociality-presenter-section-heading"><b>Ton rythme sur SOCIALITY</b><small>Un point de départ, jamais une limite</small></div><div className="sociality-presenter-style-grid">{SOCIALITY_FIRST_RUN_STYLES.map((style) => <button type="button" key={style.id} aria-pressed={usageStyle === style.id} className={usageStyle === style.id ? "is-selected" : ""} onClick={() => setUsageStyle(style.id)}><span className="sociality-guide-style-symbol">{style.symbol}</span><span><b>{style.title}</b><small>{style.detail}</small></span><i>{usageStyle === style.id ? "✓" : ""}</i></button>)}</div></section>
+              <section className="sociality-presenter-preference-card"><div className="sociality-presenter-section-heading"><b>Ton type de compte</b><small>Indépendant de la confidentialité</small></div><div className="sociality-presenter-account-grid">{accountTypes.map((item) => <button type="button" key={item.id} aria-pressed={accountType === item.id} className={accountType === item.id ? "is-selected" : ""} onClick={() => setAccountType(item.id)}><span>{item.symbol}</span><b>{item.title}</b><small>{item.detail}</small></button>)}</div></section>
+              <section className="sociality-presenter-preference-card"><div className="sociality-presenter-section-heading"><b>Qui peut voir ton profil ?</b><small>Tu pourras changer ce choix à tout moment</small></div><div className="sociality-presenter-privacy-grid"><button type="button" aria-pressed={!privateAccount} className={!privateAccount ? "is-selected" : ""} onClick={() => setPrivateAccount(false)}><span>◎</span><b>Public</b><small>Ton profil et tes contenus publics peuvent être découverts.</small></button><button type="button" aria-pressed={privateAccount} className={privateAccount ? "is-selected" : ""} onClick={() => setPrivateAccount(true)}><span>▣</span><b>Privé</b><small>Tu acceptes les demandes avant de partager tes publications.</small></button></div></section>
+              <p className="sociality-presenter-setup-note">Tu peux ignorer les centres d'intérêt et commencer avec des recommandations générales.</p>
+            </div>
+          </div>
+        )}
+        <footer className="sociality-guide-footer sociality-presenter-footer">
+          {isReplayEnd ? <button type="button" className="sociality-guide-back" onClick={() => onPresentationComplete?.()}>Fermer</button> : isSetup ? <button type="button" className="sociality-guide-back" disabled={saving} onClick={() => setStep(presenterSteps.length - 1)}>Retour</button> : <button type="button" className="sociality-guide-back" onClick={() => { stopSpeaking(); setStep(presenterSteps.length); }}>Passer</button>}
+          {isReplayEnd ? <button type="button" className="sociality-guide-next" onClick={() => onPresentationComplete?.()}>Entrer dans SOCIALITY<span aria-hidden="true">→</span></button> : !isSetup ? <button type="button" className="sociality-guide-next" onClick={() => { stopSpeaking(); setStep((value) => Math.min(presenterSteps.length, value + 1)); }}>{step === presenterSteps.length - 1 ? (replayOnly ? "Terminer la présentation" : "Personnaliser mon espace") : "Continuer"}<span aria-hidden="true">→</span></button> : <button type="button" className="sociality-guide-next" disabled={saving} onClick={() => void finish()}>{saving ? "Enregistrement…" : "Entrer dans SOCIALITY"}<span aria-hidden="true">→</span></button>}
+        </footer>
+        <p className="sociality-guide-privacy sociality-presenter-privacy">Présentation facultative · Tu peux revoir cet accueil dans les paramètres.</p>
       </div>
     </section>
   );
@@ -1293,6 +1477,8 @@ export default function Home() {
   const [serverDataStatus, setServerDataStatus] = useState("loading");
   const [showBrandIntro, setShowBrandIntro] = useState(false);
   const [showAlgoFirstRun, setShowAlgoFirstRun] = useState(false);
+  const [algoFirstRunInitialStep, setAlgoFirstRunInitialStep] = useState(0);
+  const [algoFirstRunReplayOnly, setAlgoFirstRunReplayOnly] = useState(false);
   const [serverRefreshing, setServerRefreshing] = useState(false);
   const feedRefreshInFlightRef = useRef(false);
   const refreshServerFeedRef = useRef(null);
@@ -1596,6 +1782,7 @@ export default function Home() {
           setChatMessages({});
           setCommunities([]); setCommunityPosts([]); setEvents([]);
           setServerUserId(authenticatedUser.id);
+          setAlgoFirstRunReplayOnly(false);
           setAlgoOnboardingComplete(false);
           setAlgoInterests([]);
           setAlgoUsageStyle("explorer");
@@ -1607,7 +1794,7 @@ export default function Home() {
           let localIntroSeen = false;
           try {
             localFirstRunDone = window.localStorage.getItem(`${firstRunPrefix}:complete`) === "1";
-            localIntroSeen = window.localStorage.getItem(`${firstRunPrefix}:intro`) === "1" || window.localStorage.getItem("sociality:first-run:v1:device:intro") === "1";
+            localIntroSeen = window.localStorage.getItem(`${firstRunPrefix}:intro`) === "1";
           } catch {}
           setShowBrandIntro(false);
           setShowAlgoFirstRun(false);
@@ -2363,7 +2550,6 @@ export default function Home() {
 
   const finishAlgoFirstRun = async ({ interests, usageStyle, accountType, isPrivate }) => {
     const selectedInterests = [...new Set((Array.isArray(interests) ? interests : []).filter((item) => SOCIALITY_FIRST_RUN_INTERESTS.includes(item)))];
-    if (!selectedInterests.length) return;
     const nextScores = Object.fromEntries(SOCIALITY_FIRST_RUN_INTERESTS.map((item) => [item, selectedInterests.includes(item) ? 4 : 1]));
     const nextStyle = ["explorer", "creator", "community", "observer"].includes(usageStyle) ? usageStyle : "explorer";
     const nextAccountType = ["personal", "professional", "creator"].includes(accountType) ? accountType : "personal";
@@ -2380,8 +2566,9 @@ export default function Home() {
     setAlgoUsageStyle(nextStyle);
     setAlgoOnboardingComplete(true);
     setInterestScores(nextScores);
-    setAlgoPersonalization(true);
+    setAlgoPersonalization(selectedInterests.length > 0);
     setShowAlgoFirstRun(false);
+    setAlgoFirstRunReplayOnly(false);
     try {
       const prefix = serverUserId ? `sociality:first-run:v1:${serverUserId}` : "sociality:first-run:v1:device";
       window.localStorage.setItem(`${prefix}:intro`, "1");
@@ -2394,7 +2581,7 @@ export default function Home() {
       try {
         await socialityRequest("/api/algo/preferences", {
           method: "PATCH",
-          body: { preferences: { interestScores: nextScores, mutedCategories, personalizationEnabled: true, chronological: false } },
+          body: { preferences: { interestScores: nextScores, mutedCategories, personalizationEnabled: selectedInterests.length > 0, chronological: selectedInterests.length === 0 } },
         });
       } catch (error) {
         console.warn("SOCIALITY_FIRST_RUN_ALGO_PREFERENCES_SAVE_FAILED", { status: error?.status || "network" });
@@ -6871,6 +7058,11 @@ export default function Home() {
 
           {page === "Paramètres" && <>
             <SectionTitle eyebrow="PREFERENCES" title="Paramètres" subtitle="Préférences d'interface locales. Les notifications persistantes et leur distribution nécessitent encore leur service serveur."/>
+            <section className="sociality-welcome-replay-card mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-violet-300/15 bg-[linear-gradient(120deg,#171522,#211c31)] p-4 text-white">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-violet-200/20 bg-violet-300/10 text-xl text-violet-100">✦</span>
+              <span className="min-w-0 flex-1"><b className="block text-sm">Revoir l'accueil de SOCIALITY</b><small className="mt-1 block text-[10px] leading-4 text-white/55">Relancer l'introduction cinématique et la présentation d'ALGO. Tes contenus et préférences actuels restent conservés.</small></span>
+              <button type="button" onClick={() => { setAlgoFirstRunReplayOnly(true); setAlgoFirstRunInitialStep(0); setShowAlgoFirstRun(false); setShowBrandIntro(true); }} className="rounded-full bg-white px-4 py-2.5 text-[10px] font-black text-[#15131d]">Revoir</button>
+            </section>
             <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(120deg,#151a23,#242330)] p-4 text-white"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[.06] text-lg">＋</span><span className="min-w-0 flex-1"><b className="block text-sm">Installer SOCIALITY</b><small className="mt-1 block text-[10px] text-white/55">Accède à l’application depuis ton ordinateur ou ton écran d’accueil. Les instructions s’adaptent à ton navigateur.</small></span><button type="button" onClick={openSocialityInstall} className="rounded-full bg-white px-4 py-2.5 text-[10px] font-black text-[#101116]">Installer</button></section>
             <button type="button" onClick={()=>goTo('Bêta')} className="mb-3 flex w-full items-center justify-between rounded-[18px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-left text-[var(--adaptive-ink)]"><span><b className="block text-xs">SOCIALITY BETA · Centre de retours</b><small className="mt-1 block text-[10px] text-[var(--adaptive-muted)]">Signaler un problème et consulter les nouveautés.</small></span><Icon name="arrow" size={16}/></button>
             <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><span className="min-w-0 flex-1"><b className="block text-sm">Session du compte</b><small className="mt-1 block text-[11px] text-[var(--adaptive-muted)]">{serverAuthStatus === "authenticated" ? `Connecté en tant que ${profile.handle || profile.name}.` : "Aucune session active."}</small></span>{serverAuthStatus === "authenticated" ? <div className="flex flex-wrap gap-2"><button onClick={()=>{if(window.confirm("Fermer la session actuelle et revenir à la connexion pour utiliser un autre compte ?")) logoutSociality();}} className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Changer de compte</button><button onClick={logoutSociality} className="rounded-full border border-red-500/40 px-4 py-2.5 text-xs font-bold text-red-600">Se déconnecter</button></div> : <a href="/connexion" className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Se connecter</a>}</section>
@@ -7559,15 +7751,27 @@ export default function Home() {
         .sociality-shell:is([data-page-surface="mist"],[data-page-surface="surface"],[data-page-surface="contrast"]) .sociality-global-wallpaper { display:none !important; }
         .sociality-shell .sociality-wallpaper-theme-wash { pointer-events:none !important; }
       `}</style>
-      {(["authenticated", "guest"].includes(serverAuthStatus)) && showBrandIntro && <SocialityFullscreenPortal><SocialityWelcomeIntro onContinue={() => {
-        try {
-          window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
-          if (serverUserId) window.localStorage.setItem(`sociality:first-run:v1:${serverUserId}:intro`, "1");
-        } catch {}
-        setShowBrandIntro(false);
-        setShowAlgoFirstRun(true);
-      }}/></SocialityFullscreenPortal>}
-      {(["authenticated", "guest"].includes(serverAuthStatus)) && showAlgoFirstRun && <SocialityFullscreenPortal><SocialityAlgoFirstRun onComplete={finishAlgoFirstRun}/></SocialityFullscreenPortal>}
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showBrandIntro && <SocialityFullscreenPortal><SocialityWelcomeIntro
+        onContinue={() => {
+          try {
+            window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
+            if (serverUserId) window.localStorage.setItem(`sociality:first-run:v1:${serverUserId}:intro`, "1");
+          } catch {}
+          setAlgoFirstRunInitialStep(0);
+          setShowBrandIntro(false);
+          setShowAlgoFirstRun(true);
+        }}
+        onSkip={() => {
+          try {
+            window.localStorage.setItem("sociality:first-run:v1:device:intro", "1");
+            if (serverUserId) window.localStorage.setItem(`sociality:first-run:v1:${serverUserId}:intro`, "1");
+          } catch {}
+          setAlgoFirstRunInitialStep(3);
+          setShowBrandIntro(false);
+          setShowAlgoFirstRun(true);
+        }}
+      /></SocialityFullscreenPortal>}
+      {(["authenticated", "guest"].includes(serverAuthStatus)) && showAlgoFirstRun && <SocialityFullscreenPortal><SocialityAlgoFirstRun key={`algo-first-run-${algoFirstRunInitialStep}-${algoFirstRunReplayOnly ? "replay" : "first"}`} initialStep={algoFirstRunInitialStep} replayOnly={algoFirstRunReplayOnly} onPresentationComplete={() => { setShowAlgoFirstRun(false); setAlgoFirstRunReplayOnly(false); }} onComplete={finishAlgoFirstRun}/></SocialityFullscreenPortal>}
       {toast && <div role="status" className="fixed bottom-24 left-1/2 z-[70] max-w-[calc(100%-28px)] -translate-x-1/2 rounded-full bg-[#111620] px-5 py-3 text-center text-xs font-bold text-white shadow-xl">{toast}</div>}
     </div>
   );

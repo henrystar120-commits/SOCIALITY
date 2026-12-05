@@ -10,10 +10,10 @@ const preferences = read("src/app/api/preferences/route.js");
 const pkg = JSON.parse(read("package.json"));
 const checks = [
   ["Welcome screen is mounted for authenticated first runs", page.includes("SocialityWelcomeIntro") && page.includes("showBrandIntro")],
-  ["Intro has a real user-controlled continue action", page.includes("DÉCOUVRIR SOCIALITY") && page.includes("sociality:first-run:v1:")],
+  ["Cinematic intro has timed automatic transition plus accessible skip", page.includes("finishIntro(true)") && page.includes("onContinueRef.current?.()") && page.includes("sociality:first-run:v1:")],
   ["Intro completion is account-scoped and persisted", page.includes(":intro") && page.includes(":complete")],
-  ["ALGO guide requires explicit step-by-step confirmation", page.includes("OK, continuer") && page.includes("setStep((value) =>")],
-  ["ALGO guide explains real platform functions", ["TON ACCUEIL", "DÉCOUVRIR", "RÉELS", "CRÉER & CONSERVER"].every((value) => page.includes(value))],
+  ["ALGO presenter keeps explicit navigation and a skip-to-setup path", page.includes("Continuer") && page.includes("setStep((value) =>") && page.includes("setStep(presenterSteps.length)")],
+  ["ALGO presenter covers profiles, Reels, creation and account controls", ["Explore les profils", "découvre les Réels", "partage photos, vidéos et Stories", "créateurs qui t\u0027inspirent", "confidentialité et tes notifications"].every((value) => page.includes(value))],
   ["Interest choices match the eight supported onboarding categories", page.includes('const SOCIALITY_FIRST_RUN_INTERESTS = ["Lifestyle", "Créativité", "Technologie", "Culture", "Sport", "Musique", "Photographie", "Voyage"]')],
   ["Usage style choices match server validation", ["explorer", "creator", "community", "observer"].every((value) => page.includes(value))],
   ["Interests and onboarding status are included in appearance sync", page.includes("algoInterests,") && page.includes("algoUsageStyle,") && page.includes("algoOnboardingComplete,")],
