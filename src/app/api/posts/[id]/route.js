@@ -1,5 +1,5 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
-import { putMediaObject, safeFileName, deleteMediaObject } from "../../../../lib/server/sociality-media.js";
+import { putMediaObject, safeFileName, deleteMediaObject, deleteProcessedVideoObjects } from "../../../../lib/server/sociality-media.js";
 import { randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -133,64 +133,212 @@ export async function PATCH(request, context) {
 }
 
 export async function DELETE(request, context) {
-  if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
+  if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée.", code: "ORIGIN_FORBIDDEN" }, 403);
   const { id } = await context.params;
+  const postId = String(id || "").trim();
+  if (!postId || postId.length > 160) return json({ ok: false, error: "Identifiant de publication invalide.", code: "POST_ID_INVALID" }, 400);
+
   try {
-    return await db(async (client) => {
+    // Phase 1: atomically hide the post and snapshot every original/derived object
+    // key. We deliberately keep the media rows until storage cleanup succeeds so
+    // a retry can resume after an Object Storage outage.
+    const snapshot = await db(async (client) => {
       const user = await currentUser(request, client);
-      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
+      if (!user) return { response: json({ ok: false, error: "Ta session n'est plus valide. Reconnecte-toi puis réessaie.", code: "SESSION_REQUIRED" }, 401) };
+
       await client.query("BEGIN");
       try {
-        // Lock the parent first. Never remove media rows or object bytes here:
-        // media may be shared/referenced by derivatives and a failed SQL commit
-        // must not leave a published post pointing to deleted bytes.
         const existing = await client.query(
-          `SELECT id,author_id,deleted_at FROM public.sociality_posts WHERE id::text=$1 FOR UPDATE`,
-          [String(id)],
+          `SELECT p.id::text AS id,p.author_id::text AS author_id,p.deleted_at,
+                  (LOWER(p.author_id::text)=LOWER($2::text)) AS is_owner
+             FROM public.sociality_posts p
+            WHERE p.id::text=$1
+            FOR UPDATE`,
+          [postId, String(user.id)],
         );
         const post = existing.rows[0];
-        if (!post || String(post.author_id) !== String(user.id)) {
+        if (!post) {
           await client.query("ROLLBACK");
-          return json({ ok: false, error: "Publication introuvable ou suppression non autorisée.", code: "POST_NOT_FOUND_OR_FORBIDDEN" }, 404);
+          return { response: json({ ok: false, error: "Cette publication n'existe plus.", code: "POST_NOT_FOUND" }, 404) };
         }
-        if (post.deleted_at) {
-          await client.query("COMMIT");
-          return json({ ok: true, deleted: true, alreadyDeleted: true, id: String(post.id) });
+        if (post.is_owner !== true) {
+          await client.query("ROLLBACK");
+          return { response: json({ ok: false, error: "Tu ne peux supprimer que tes propres publications.", code: "POST_DELETE_FORBIDDEN" }, 403) };
         }
-        const result = await client.query(
+
+        const mediaResult = await client.query(
+          `SELECT id::text AS id,owner_id::text AS owner_id,media_type,
+                  storage_provider,storage_key
+             FROM public.sociality_post_media
+            WHERE post_id::text=$1
+            ORDER BY position,created_at,id
+            FOR UPDATE`,
+          [postId],
+        );
+        const media = mediaResult.rows;
+        const mediaIds = media.map((row) => String(row.id));
+        const hasVideoJobs = await client.query("SELECT to_regclass('public.sociality_video_jobs') IS NOT NULL AS present");
+        const hasVideoVariants = await client.query("SELECT to_regclass('public.sociality_video_variants') IS NOT NULL AS present");
+        const hasExportJobs = await client.query("SELECT to_regclass('public.sociality_media_export_jobs') IS NOT NULL AS present");
+        let jobs = [];
+        let variants = [];
+        let exports = [];
+
+        if (hasVideoJobs.rows[0]?.present) {
+          const result = await client.query(
+            `SELECT id::text AS id,media_id::text AS media_id,owner_id::text AS owner_id,manifest_key
+               FROM public.sociality_video_jobs
+              WHERE post_id::text=$1
+              FOR UPDATE`,
+            [postId],
+          );
+          jobs = result.rows;
+        }
+        if (hasVideoVariants.rows[0]?.present && mediaIds.length) {
+          const result = await client.query(
+            `SELECT object_key FROM public.sociality_video_variants
+              WHERE media_id::text=ANY($1::text[])
+              FOR UPDATE`,
+            [mediaIds],
+          );
+          variants = result.rows;
+        }
+        if (hasExportJobs.rows[0]?.present) {
+          const result = await client.query(
+            `SELECT object_key FROM public.sociality_media_export_jobs
+              WHERE post_id::text=$1
+              FOR UPDATE`,
+            [postId],
+          );
+          exports = result.rows;
+        }
+
+        const marked = await client.query(
           `UPDATE public.sociality_posts
-              SET deleted_at=COALESCE(deleted_at,NOW()), deleted_by=$2
-            WHERE id::text=$1 AND author_id::text=$2 AND deleted_at IS NULL
-            RETURNING id,deleted_at`,
-          [String(id), String(user.id)],
+              SET deleted_at=COALESCE(deleted_at,NOW())
+            WHERE id::text=$1 AND LOWER(author_id::text)=LOWER($2::text)
+            RETURNING id::text AS id,deleted_at`,
+          [postId, String(user.id)],
         );
-        if (!result.rows.length) {
+        if (!marked.rows.length) {
           await client.query("ROLLBACK");
-          return json({ ok: false, error: "La suppression n'a pas été confirmée par PostgreSQL.", code: "POST_DELETE_NOT_CONFIRMED" }, 409);
+          return { response: json({ ok: false, error: "Le serveur n'a pas confirmé la suppression de cette publication.", code: "POST_DELETE_NOT_CONFIRMED" }, 409) };
         }
-        // Stop queued/running derivatives after the soft-delete commits. The original upload is retained;
-        // V59 worker removes only the deterministic derivative directory for a cancelled active job.
-        await client.query(
-          `UPDATE public.sociality_video_jobs j
-              SET cancel_requested=TRUE,updated_at=NOW(),error_code='POST_SOFT_DELETED',
-                  error_message='La publication a été retirée ; le traitement vidéo est annulé.'
-            FROM public.sociality_post_media m
-           WHERE j.media_id=m.id AND m.post_id::text=$1 AND j.status IN ('queued','processing')`,
-          [String(id)],
-        );
+
+        if (hasVideoJobs.rows[0]?.present) {
+          await client.query(
+            `UPDATE public.sociality_video_jobs
+                SET cancel_requested=TRUE,updated_at=NOW(),error_code='POST_DELETED',
+                    error_message='La publication a été supprimée ; le traitement vidéo est annulé.'
+              WHERE post_id::text=$1 AND status IN ('queued','processing')`,
+            [postId],
+          );
+        }
         await client.query("COMMIT");
-        return json({ ok: true, deleted: true, id: String(result.rows[0].id), deletedAt: result.rows[0].deleted_at });
+        return { post: marked.rows[0], userId: String(user.id), media, jobs, variants, exports };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
       }
     });
+    if (snapshot?.response) return snapshot.response;
+
+    const allKeys = new Set();
+    for (const row of snapshot.media || []) {
+      const provider = String(row.storage_provider || "legacy_bytea").toLowerCase();
+      if (provider !== "legacy_bytea" && row.storage_key) allKeys.add(String(row.storage_key));
+    }
+    for (const row of snapshot.jobs || []) if (row.manifest_key) allKeys.add(String(row.manifest_key));
+    for (const row of snapshot.variants || []) if (row.object_key) allKeys.add(String(row.object_key));
+    for (const row of snapshot.exports || []) if (row.object_key) allKeys.add(String(row.object_key));
+
+    const cleanupFailures = [];
+    const storageResults = await Promise.allSettled([...allKeys].map((key) => deleteMediaObject(key)));
+    storageResults.forEach((result, index) => {
+      if (result.status === "rejected") cleanupFailures.push({ kind: "object", code: result.reason?.code || "STORAGE_DELETE_FAILED", keyCount: 1 });
+    });
+
+    // Sweep all derivatives for each exact processing-job prefix. This catches
+    // segmented HLS files even when a variant row was never committed.
+    const prefixes = new Set();
+    for (const job of snapshot.jobs || []) {
+      const parts = [job.owner_id, postId, job.media_id, job.id].map((part) => String(part || ""));
+      if (parts.every((part) => /^[a-zA-Z0-9_-]{1,160}$/.test(part))) {
+        prefixes.add(`processed/${parts[0]}/${parts[1]}/${parts[2]}/${parts[3]}/`);
+      }
+    }
+    const prefixResults = await Promise.allSettled([...prefixes].map((prefix) => deleteProcessedVideoObjects(prefix)));
+    prefixResults.forEach((result) => {
+      if (result.status === "rejected") cleanupFailures.push({ kind: "video_derivatives", code: result.reason?.code || "VIDEO_DERIVATIVE_DELETE_FAILED" });
+    });
+
+    if (cleanupFailures.length) {
+      console.warn("SOCIALITY_POST_DELETE_STORAGE_CLEANUP_PENDING", {
+        postId, failures: cleanupFailures.map(({ kind, code }) => ({ kind, code })),
+      });
+      return json({
+        ok: true,
+        deleted: true,
+        cleanupPending: true,
+        id: postId,
+        deletedAt: snapshot.post.deleted_at,
+        message: "La publication est retirée du réseau. Le stockage a signalé un nettoyage incomplet ; tu peux relancer la suppression après le rétablissement du service.",
+      }, 202);
+    }
+
+    // Phase 2: every storage object is now gone (or was already absent), so its
+    // database media rows and dependent jobs can safely be removed. The post row
+    // remains as a tombstone to prevent stale feed cursors from resurrecting it.
+    await db(async (client) => {
+      await client.query("BEGIN");
+      try {
+        const owned = await client.query(
+          `SELECT id FROM public.sociality_posts
+            WHERE id::text=$1 AND LOWER(author_id::text)=LOWER($2::text) AND deleted_at IS NOT NULL
+            FOR UPDATE`,
+          [postId, snapshot.userId],
+        );
+        if (!owned.rows.length) throw Object.assign(new Error("La publication a changé pendant le nettoyage."), { code: "POST_DELETE_STATE_CHANGED" });
+
+        const optionalDeletes = [
+          ["sociality_comments", `DELETE FROM public.sociality_comments WHERE post_id::text=$1`],
+          ["sociality_reactions", `DELETE FROM public.sociality_reactions WHERE post_id::text=$1`],
+          ["sociality_post_saves", `DELETE FROM public.sociality_post_saves WHERE post_id::text=$1`],
+          ["sociality_post_shares", `DELETE FROM public.sociality_post_shares WHERE post_id::text=$1`],
+          ["sociality_media_export_jobs", `DELETE FROM public.sociality_media_export_jobs WHERE post_id::text=$1`],
+          ["sociality_video_jobs", `DELETE FROM public.sociality_video_jobs WHERE post_id::text=$1`],
+        ];
+        for (const [relation, sql] of optionalDeletes) {
+          const present = await client.query("SELECT to_regclass($1) IS NOT NULL AS present", [`public.${relation}`]);
+          if (present.rows[0]?.present) await client.query(sql, [postId]);
+        }
+        await client.query(`DELETE FROM public.sociality_post_media WHERE post_id::text=$1`, [postId]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      }
+    });
+
+    return json({
+      ok: true,
+      deleted: true,
+      cleanupPending: false,
+      id: postId,
+      deletedAt: snapshot.post.deleted_at,
+      deletedMediaCount: (snapshot.media || []).length,
+      message: "Publication et fichiers associés supprimés.",
+    });
   } catch (error) {
     const diagnostic = {
       code: error?.code || "DATABASE_ERROR",
-      relation: error?.table || String(error?.message || "").match(/relation\s+[\'\"]([^\'\"]+)[\'\"]\s+does not exist/i)?.[1] || null,
+      relation: error?.table || String(error?.message || "").match(/relation\s+[\'"]([^\'"]+)[\'"]\s+does not exist/i)?.[1] || null,
     };
     console.error("SOCIALITY_POST_DELETE_FAILED", diagnostic);
-    return json({ ok: false, error: "Suppression impossible : le serveur n'a pas confirmé le changement.", ...diagnostic }, 503);
+    const status = Number.isInteger(error?.status) ? error.status : 503;
+    const message = error?.code === "MEDIA_STORAGE_NOT_CONFIGURED"
+      ? error.message
+      : "Suppression impossible : le serveur n'a pas pu terminer le nettoyage. La publication reste masquée et la suppression pourra être réessayée.";
+    return json({ ok: false, error: message, ...diagnostic }, status);
   }
 }

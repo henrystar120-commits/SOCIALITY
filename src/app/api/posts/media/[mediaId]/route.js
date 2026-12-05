@@ -1,5 +1,5 @@
 import { db, currentUser } from "../../../../../lib/server/sociality.js";
-import { createPresignedMediaDownload, headMediaObject, readMediaRow, mediaResponse, mediaSignatureMatches } from "../../../../../lib/server/sociality-media.js";
+import { createPresignedMediaDownload, getMediaObjectStream, headMediaObject, readMediaRow, mediaResponse, mediaSignatureMatches } from "../../../../../lib/server/sociality-media.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +29,25 @@ export async function GET(request, context) {
       if (!row) return Response.json({ ok: false, error: "Média introuvable ou accès refusé." }, { status: 404 });
       const isLegacyBytea = String(row.storage_provider || "").toLowerCase() === "legacy_bytea";
       const usesObjectStorage = !isLegacyBytea && Boolean(row.storage_key);
+      const rawMode = new URL(request.url).searchParams.get("raw") === "1";
+      if (usesObjectStorage && rawMode) {
+        // Same-origin, authenticated stream for the in-app photo editor. The
+        // editor must never receive a storage credential or depend on CORS to
+        // read the private object from the browser canvas.
+        const object = await getMediaObjectStream(row.storage_key);
+        if (!object?.body) return Response.json({ ok: false, error: "Fichier introuvable dans le stockage objet.", code: "MEDIA_OBJECT_NOT_FOUND" }, { status: 404 });
+        return new Response(object.body, { status: object.status || 200, headers: {
+          "Content-Type": row.mime_type || "application/octet-stream",
+          ...(object.contentLength ? { "Content-Length": String(object.contentLength) } : {}),
+          "Content-Disposition": "inline",
+          "Cache-Control": "private, no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff",
+          "Cross-Origin-Resource-Policy": "same-site",
+          "Referrer-Policy": "no-referrer",
+          "Vary": "Cookie, Authorization",
+          ...(object.etag ? { ETag: `\"${String(object.etag).replaceAll('\"', '')}\"` } : {}),
+        } });
+      }
       if (usesObjectStorage) {
         if (!row.storage_key) return Response.json({ ok: false, error: "Référence de stockage absente." }, { status: 404 });
         const object = await headMediaObject(row.storage_key);

@@ -104,7 +104,7 @@ export function mapServerPost(row, currentUserId) {
     shares: Number(row.shares_count || row.shares || 0),
     myReaction: row.my_reaction || row.myReaction || null,
     comments: Number(row.comments_count || row.comments || 0),
-    own: Boolean(currentUserId && authorId === String(currentUserId)),
+    own: Boolean(currentUserId && authorId.trim().toLowerCase() === String(currentUserId).trim().toLowerCase()),
     audience: ({ public: "Public", followers: "Abonnés", close_friends: "Amis proches", private: "Privé" })[String(row.visibility || "public").toLowerCase()] || row.visibility || "Public",
     mediaItems: (Array.isArray(row.media_items) ? row.media_items : Array.isArray(row.mediaItems) ? row.mediaItems : []).map((media) => ({
       id: String(media.id || ""),

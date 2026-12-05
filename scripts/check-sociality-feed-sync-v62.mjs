@@ -34,9 +34,10 @@ assert("Feed routes report missing columns", posts.includes("findMissingPublicCo
 assert("Posts route supports stable cursor pagination", posts.includes("cursor.createdAt") && posts.includes("nextCursor") && posts.includes("p.created_at,p.id::text"));
 assert("Reels route supports stable cursor pagination", reels.includes("cursor.createdAt") && reels.includes("nextCursor") && reels.includes("p.created_at,p.id::text"));
 assert("Posts and Reels exclude soft-deleted rows", posts.includes("p.deleted_at IS NULL") && reels.includes("p.deleted_at IS NULL"));
-assert("Delete route uses idempotent soft deletion", deleteRoute.includes("SET deleted_at=COALESCE(deleted_at,NOW())") && deleteRoute.includes("alreadyDeleted"));
+assert("Delete route uses idempotent soft deletion", deleteRoute.includes("SET deleted_at=COALESCE(deleted_at,NOW())") && deleteRoute.includes("cleanupPending"));
 const deleteMethod = deleteRoute.slice(deleteRoute.indexOf("export async function DELETE"));
-assert("Delete route preserves original media rows and object keys", !/DELETE\s+FROM\s+public\.sociality_post_media/i.test(deleteMethod) && !deleteMethod.includes("deleteMediaObject"));
+assert("Delete route cleans original and derived media before removing database rows", deleteMethod.includes("deleteMediaObject") && deleteMethod.includes("deleteProcessedVideoObjects") && deleteMethod.includes("cleanupFailures") && /DELETE\s+FROM\s+public\.sociality_post_media/i.test(deleteMethod));
+assert("Delete route keeps media rows when object cleanup is pending", deleteMethod.indexOf("if (cleanupFailures.length)") < deleteMethod.lastIndexOf("DELETE FROM public.sociality_post_media"));
 assert("Media route rejects soft-deleted parent posts", mediaRoute.includes("p.deleted_at IS NULL"));
 assert("Media route prefers a storage key when the provider marker is absent and preserves legacy BYTEA", mediaRoute.includes("const usesObjectStorage = !isLegacyBytea && Boolean(row.storage_key)"));
 assert("Video route rejects soft-deleted parent posts", videoAccess.includes("p.deleted_at IS NULL"));

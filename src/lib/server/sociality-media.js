@@ -638,7 +638,9 @@ export async function getMediaObjectRange(key, range) {
 
 export async function deleteMediaObject(key) {
   if (!key) return;
-  await requestNeon("DELETE", key);
+  // DELETE is deliberately idempotent: a retry after a lost response must
+  // treat an already-removed Neon object as a successful cleanup.
+  await requestNeon("DELETE", key, { allowNotFound: true });
 }
 
 /**
