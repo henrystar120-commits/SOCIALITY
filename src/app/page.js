@@ -230,6 +230,7 @@ const iconPaths = {
   shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/><path d="M12 14v3"/></>,
   link: <><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></>,
+  logout: <><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></>,
   phone: <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.35 1.9.68 2.8a2 2 0 0 1-.45 2.11L8.07 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.84.56 2.8.68A2 2 0 0 1 22 16.92Z"/>,
   videoCamera: <><rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/></>,
   pin: <><path d="m16 3 5 5-4 1-4 4-1 5-2-2-5 5-2-2 5-5-2-2 5-1 4-4 1-4Z"/></>,
@@ -491,10 +492,10 @@ function SocialityFeedVideo({ src, fallbackSrc = "", title, filter = "none" }) {
 
 function BrandMark() {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[13px] bg-[#211b32] text-white shadow-[0_5px_14px_rgba(45,33,75,.16)]"><img src="/sociality-mark.png" alt="" className="h-[22px] w-[29px] object-contain"/><svg className="absolute right-[5px] top-[4px] h-[8px] w-[8px]" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.2 9.8 22.5 12l-8.3 2.2L12 22.5l-2.2-8.3L1.5 12l8.3-2.2L12 1.5Z" fill="white"/></svg></span>
-      <span className="flex flex-col items-start leading-none"><span className="text-[20px] font-black tracking-[-1.1px] text-[#f0f2f7]">SOCIALITY</span><span className="mt-1 text-[7px] font-extrabold tracking-[.25em] text-[#8893a5]">YOUR UNIVERSE</span></span>
-    </div>
+    <span className="sociality-header-brandmark">
+      <span className="sociality-header-brandmark-icon"><img src="/sociality-mark.png" alt="" /></span>
+      <span className="sociality-header-brandmark-word">SOCIALITY</span>
+    </span>
   );
 }
 
@@ -998,6 +999,7 @@ export default function Home() {
   const [creatorAffinity, setCreatorAffinity] = useState({});
   const [openPostMenu, setOpenPostMenu] = useState(null);
   const [search, setSearch] = useState("");
+  const headerSearchRef = useRef(null);
   const [discoverQuery, setDiscoverQuery] = useState("");
   const [discoverMode, setDiscoverMode] = useState("recommended");
   const [discoverData, setDiscoverData] = useState({ posts: [], creators: [], topics: [], generatedAt: null });
@@ -1049,6 +1051,7 @@ export default function Home() {
   const reelsFeedRef = useRef(null);
   const lastRecordedReel = useRef(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [showAlgoInfo, setShowAlgoInfo] = useState(false);
   const [ledColor, setLedColor] = useState("#bdbdbd");
@@ -1376,6 +1379,24 @@ export default function Home() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [universeMenuOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (window.matchMedia("(min-width: 768px)").matches && headerSearchRef.current) {
+          event.preventDefault();
+          setProfileMenuOpen(false);
+          setNotificationsOpen(false);
+          setUniverseMenuOpen(false);
+          headerSearchRef.current.focus();
+          setSearchFocused(true);
+        }
+      }
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const onMove = (event) => {
@@ -3289,6 +3310,7 @@ export default function Home() {
       setIsVideoRecording(false);
     }
     setUniverseMenuOpen(false);
+    setProfileMenuOpen(false);
     setPage(destination);
     setSearch("");
     setSearchUsers([]);
@@ -6146,32 +6168,137 @@ export default function Home() {
           .algo-face-eye { animation:none!important; }
         }
       `}</style>
-      <header className="sticky top-0 z-40 border-b border-white/[.08] bg-[#090a0b]/78 backdrop-blur-2xl">
-        <div className="mx-auto flex h-[68px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <button onClick={() => setUniverseMenuOpen(value=>!value)} className="group flex shrink-0 items-center gap-2 rounded-2xl px-1.5 py-1.5 text-left transition hover:bg-white/[.055]" aria-label="SOCIALITY · YOUR UNIVERSE : ouvrir le menu" aria-expanded={universeMenuOpen} title="SOCIALITY · YOUR UNIVERSE"><BrandMark /><span className={`flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/[.035] text-white/55 transition duration-200 group-hover:text-white ${universeMenuOpen?"rotate-180 bg-white/10 text-white":""}`}><Icon name="chevronDown" size={14}/></span></button>
-          <div className="hidden max-w-[490px] flex-1 md:block">
-            <div className="flex h-11 items-center gap-3 rounded-2xl bg-[#222934] px-4 transition focus-within:bg-[#171c26] focus-within:ring-2 focus-within:ring-violet-100">
-              <Icon name="search" size={18} className="text-[#a1adbf]" />
-              <input value={search} onFocus={() => setSearchFocused(true)} onChange={(event) => { setSearch(event.target.value); if (!["Accueil", "Enregistrés", "Profil"].includes(page)) setPage("Accueil"); }} placeholder="Rechercher des personnes, des idées..." className="w-full bg-transparent text-sm outline-none placeholder:text-[#9ba8ba]" />
-              <kbd className="hidden rounded-md border border-[#353d49] bg-[#171c26] px-1.5 py-0.5 text-[10px] text-[#9ba8ba] lg:inline">⌘ K</kbd>
-            </div>
+      <header className="sociality-global-header sticky top-0 z-40">
+        <div className="sociality-global-header-inner mx-auto flex max-w-[1520px] items-center justify-between gap-3 px-3 sm:px-5 lg:px-7">
+          <div className="sociality-header-brand-group">
+            <button
+              type="button"
+              onClick={() => { setProfileMenuOpen(false); setNotificationsOpen(false); setUniverseMenuOpen((value) => !value); }}
+              className="sociality-header-menu-trigger"
+              aria-label="Ouvrir le menu principal"
+              aria-expanded={universeMenuOpen}
+              title="Menu principal"
+            >
+              <Icon name="grid" size={18} />
+            </button>
+            <button type="button" onClick={() => goTo("Accueil")} className="sociality-header-brand-link" aria-label="SOCIALITY · Accueil" title="Accueil">
+              <BrandMark />
+            </button>
           </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <button onClick={() => goTo("Enregistrés")} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#222934] sm:flex ${page === "Enregistrés" ? "text-[#a78bfa]" : "text-[#aeb8c8]"}`} aria-label="Enregistrés"><Icon name="bookmark" size={19}/></button>
-            <button onClick={() => goTo("Découvrir")} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#222934] sm:flex ${page === "Découvrir" ? "text-[#a78bfa]" : "text-[#aeb8c8]"}`} aria-label="Découvrir" title="Découvrir"><Icon name="explore" size={19}/></button>
-            <button onClick={() => goTo("Messages")} className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#222934] ${page === "Messages" ? "text-[#a78bfa]" : "text-[#aeb8c8]"}`} aria-label="Messages"><Icon name="message" size={20}/>{totalUnread > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-bold text-white">{totalUnread}</span>}</button>
-            <div className="relative">
-              <button onClick={() => setNotificationsOpen((value) => !value)} className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#aeb8c8] transition hover:bg-[#222934]" aria-label="Notifications"><Icon name="bell" size={20}/></button>
-              {notificationsOpen && <div className="absolute right-0 top-12 w-[min(320px,calc(100vw-28px))] rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 shadow-[0_18px_50px_rgba(30,24,48,.14)]"><div className="mb-3 flex items-center justify-between"><h3 className="font-extrabold">Notifications</h3><span className="text-xs font-semibold text-[#a78bfa]">Activité</span></div><div className="rounded-2xl border border-dashed border-white/10 bg-white/[.025] p-5 text-center"><span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-white/[.06] text-white/65"><Icon name="bell" size={18}/></span><p className="mt-3 text-xs font-bold text-white/85">Aucune notification pour le moment</p><p className="mt-1 text-[10px] leading-4 text-white/45">Les nouvelles interactions apparaîtront ici lorsqu'elles seront disponibles.</p></div><button onClick={() => { setNotificationsOpen(false); goTo("Paramètres"); }} className="mt-3 w-full rounded-xl bg-[#242539] py-2.5 text-xs font-bold text-[#a78bfa]">Gérer les notifications</button><button onClick={() => setNotificationsOpen(false)} className="mt-1 w-full rounded-xl py-2 text-xs font-bold text-[#9daabc]">Fermer</button></div>}
+
+          <nav className="sociality-header-primary-nav" aria-label="Navigation principale">
+            {[
+              { label: "Accueil", target: "Accueil", icon: "home" },
+              { label: "Découvrir", target: "Découvrir", icon: "explore" },
+              { label: "Réels", target: "Réels", icon: "play" },
+            ].map((item) => (
+              <button
+                key={item.target}
+                type="button"
+                onClick={() => goTo(item.target)}
+                aria-current={page === item.target ? "page" : undefined}
+                className={`sociality-header-nav-item ${page === item.target ? "is-active" : ""}`}
+              >
+                <Icon name={item.icon} size={16} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="sociality-header-search">
+            <Icon name="search" size={17} />
+            <input
+              ref={headerSearchRef}
+              value={search}
+              onFocus={() => setSearchFocused(true)}
+              onChange={(event) => { setSearch(event.target.value); if (!["Accueil", "Enregistrés", "Profil"].includes(page)) setPage("Accueil"); }}
+              placeholder="Rechercher sur SOCIALITY"
+              aria-label="Rechercher des personnes, publications et sujets"
+            />
+            {search.trim() ? (
+              <button type="button" onClick={() => { setSearch(""); setSearchFocused(false); headerSearchRef.current?.blur(); }} aria-label="Effacer la recherche" className="sociality-header-search-clear">
+                <Icon name="close" size={14} />
+              </button>
+            ) : <kbd>Ctrl K</kbd>}
+          </div>
+
+          <div className="sociality-header-actions">
+            <button type="button" onClick={openCreateHub} className="sociality-header-create" aria-label="Créer du contenu" title="Créer du contenu">
+              <Icon name="plus" size={18} />
+              <span>Créer</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setProfileMenuOpen(false); setNotificationsOpen(false); goTo("Messages"); }}
+              className={`sociality-header-icon ${page === "Messages" ? "is-active" : ""}`}
+              aria-label="Messages"
+              title="Messages"
+            >
+              <Icon name="message" size={19} />
+              {totalUnread > 0 && <span className="sociality-header-badge">{totalUnread > 99 ? "99+" : totalUnread}</span>}
+            </button>
+            <div className="sociality-header-notification-wrap">
+              <button
+                type="button"
+                onClick={() => { setProfileMenuOpen(false); setUniverseMenuOpen(false); setNotificationsOpen((value) => !value); }}
+                className={`sociality-header-icon ${notificationsOpen ? "is-active" : ""}`}
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+                title="Notifications"
+              >
+                <Icon name="bell" size={19} />
+              </button>
+              {notificationsOpen && <div className="sociality-header-notification-popover">
+                <div className="sociality-header-popover-heading"><div><strong>Notifications</strong><small>Ton activité sur SOCIALITY</small></div><span className="sociality-header-popover-indicator" /></div>
+                <div className="sociality-header-empty-state"><span><Icon name="bell" size={18} /></span><b>Aucune notification pour le moment</b><p>Les nouvelles interactions apparaîtront ici.</p></div>
+                <button type="button" onClick={() => { setNotificationsOpen(false); goTo("Paramètres"); }} className="sociality-header-popover-action">Gérer les notifications <Icon name="arrow" size={14} /></button>
+              </div>}
             </div>
-            <button onClick={() => goTo("Centre")} className={`hidden h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/5 hover:text-white sm:flex ${page === "Centre" ? "text-white" : "text-white/60"}`} aria-label="Ton Centre" title="Ton Centre"><Icon name="grid" size={19}/></button>
-            <button onClick={() => selectThemePreference("dark")} className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--ui-muted)] transition hover:bg-[var(--ui-raised)] hover:text-[var(--ui-text)]" aria-label="Mode sombre actif" aria-pressed="true" title="Mode sombre SOCIALITY"><Icon name="moon" size={19}/></button>
-            <button onClick={() => goTo("Personnalisation")} className="hidden h-10 w-10 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white sm:flex" aria-label="Personnalisation" title="Personnalisation"><Icon name="sliders" size={19}/></button>
-            <button onClick={() => goTo("Paramètres")} className="flex h-10 w-10 items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white" aria-label="Paramètres" title="Paramètres"><Icon name="settings" size={19}/></button>
-            <button onClick={() => goTo("Profil")} className="ml-1 rounded-full ring-2 ring-transparent transition hover:ring-violet-200"><Avatar person={profile} size="h-9 w-9"/></button>
+            <button
+              type="button"
+              onClick={() => { setUniverseMenuOpen(false); setNotificationsOpen(false); setProfileMenuOpen((value) => !value); }}
+              className={`sociality-header-account-trigger ${profileMenuOpen ? "is-active" : ""}`}
+              aria-label="Ouvrir le menu de ton compte"
+              aria-expanded={profileMenuOpen}
+              title="Mon compte"
+            >
+              <Avatar person={profile} size="h-8 w-8" />
+              <Icon name="chevronDown" size={13} />
+            </button>
           </div>
         </div>
       </header>
+
+      {profileMenuOpen && <>
+        <button type="button" className="sociality-header-menu-backdrop" aria-label="Fermer le menu du compte" onClick={() => setProfileMenuOpen(false)} />
+        <section className="sociality-header-account-menu" aria-label="Menu de ton compte">
+          <div className="sociality-header-account-summary">
+            <Avatar person={profile} size="h-11 w-11" />
+            <div className="min-w-0"><strong>{profile.name || "Mon compte"}</strong><span>{profile.handle ? (String(profile.handle).startsWith("@") ? profile.handle : `@${profile.handle}`) : (serverAuthStatus === "authenticated" ? "Compte SOCIALITY" : "Session non connectée")}</span></div>
+          </div>
+          <div className="sociality-header-account-links">
+            {[
+              { label: "Mon profil", detail: "Voir et modifier ton profil", icon: "user", target: "Profil" },
+              { label: "Ton Centre", detail: "Vue d’ensemble de ton compte", icon: "grid", target: "Centre" },
+              { label: "F&T ID", detail: "Identité et sécurité", icon: "shield", target: "F&T ID" },
+              { label: "Personnalisation", detail: "Apparence et préférences", icon: "sliders", target: "Personnalisation" },
+              { label: "Paramètres", detail: "Confidentialité et réglages", icon: "settings", target: "Paramètres" },
+              { label: "Sociality Premium", detail: "Avantages et abonnement", icon: "crown", target: "Sociality Premium" },
+            ].map((item) => (
+              <button key={item.target} type="button" onClick={() => goTo(item.target)} className="sociality-header-account-link">
+                <span className="sociality-header-account-link-icon"><Icon name={item.icon} size={16} /></span>
+                <span className="sociality-header-account-link-copy"><b>{item.label}</b><small>{item.detail}</small></span>
+                <Icon name="arrow" size={13} className="sociality-header-account-link-arrow" />
+              </button>
+            ))}
+          </div>
+          <div className="sociality-header-account-footer">
+            {serverAuthStatus === "authenticated" ? (
+              <button type="button" onClick={() => { setProfileMenuOpen(false); if (window.confirm("Te déconnecter de SOCIALITY ?")) void logoutSociality(); }}><Icon name="logout" size={15} /> Se déconnecter</button>
+            ) : <a href="/connexion"><Icon name="user" size={15} /> Se connecter</a>}
+          </div>
+        </section>
+      </>}
 
       {searchFocused && search.trim().length >= 2 && page !== "Réels" && <>
         <button className="fixed inset-0 z-[48] cursor-default bg-transparent" aria-label="Fermer les résultats de recherche" onClick={() => setSearchFocused(false)} />
@@ -6188,13 +6315,13 @@ export default function Home() {
 
       {universeMenuOpen && <>
         <button aria-label="Fermer le menu SOCIALITY" onClick={() => setUniverseMenuOpen(false)} className="fixed inset-0 z-[54] cursor-default bg-black/40 backdrop-blur-[3px]" />
-        <section role="dialog" aria-modal="true" aria-label="Menu SOCIALITY Your Universe" className="fixed left-3 top-[76px] z-[55] flex max-h-[min(78dvh,720px)] w-[min(560px,calc(100vw-24px))] flex-col overflow-hidden rounded-[26px] border border-white/15 bg-[#10141d]/[.97] p-4 text-white shadow-[0_28px_100px_rgba(0,0,0,.64)] backdrop-blur-3xl sm:left-5 sm:top-[82px] sm:p-5">
+        <section role="dialog" aria-modal="true" aria-label="Menu principal SOCIALITY" className="fixed left-3 top-[76px] z-[55] flex max-h-[min(78dvh,720px)] w-[min(560px,calc(100vw-24px))] flex-col overflow-hidden rounded-[26px] border border-white/15 bg-[#10141d]/[.97] p-4 text-white shadow-[0_28px_100px_rgba(0,0,0,.64)] backdrop-blur-3xl sm:left-5 sm:top-[82px] sm:p-5">
           <div className="flex shrink-0 items-start gap-3 border-b border-white/10 pb-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px] border border-white/10 bg-white/[.06]"><img src="/sociality-mark.png" alt="SOCIALITY" className="h-7 w-7 object-contain" /></div>
             <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-black uppercase tracking-[.24em] text-[#a99bd1]">SOCIALITY · YOUR UNIVERSE</p>
+              <p className="text-[9px] font-black uppercase tracking-[.24em] text-[#a99bd1]">MENU PRINCIPAL</p>
               <h2 className="mt-1 text-lg font-black tracking-[-.03em] sm:text-xl">Ton espace SOCIALITY</h2>
-              <p className="mt-1 text-[10px] leading-4 text-white/50 sm:text-xs">Accède rapidement à tes contenus, tes outils et tes réglages.</p>
+              <p className="mt-1 text-[10px] leading-4 text-white/50 sm:text-xs">Retrouve tes espaces et tes outils au même endroit.</p>
             </div>
             <button onClick={() => setUniverseMenuOpen(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[.05] text-white/65 transition hover:bg-white/10 hover:text-white" aria-label="Fermer"><Icon name="close" size={17}/></button>
           </div>

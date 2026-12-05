@@ -1,0 +1,15 @@
+SOCIALITY V70 — TOP BAR REDESIGN PATCH
+
+Files:
+src/app/page.js
+src/app/layout.js
+src/app/sociality-topbar-v70-refresh.css
+scripts/check-sociality-topbar-v70-refresh.mjs
+package.json
+README-SOCIALITY-TOPBAR-REFRESH-V70-FR.md
+AUDIT-SOCIALITY-TOPBAR-REFRESH-V70-FR.md
+PATCH-CONTENTS-SOCIALITY-TOPBAR-V70.txt
+PATCH-SHA256-SOCIALITY-TOPBAR-V70.txt
+
+Target: existing SOCIALITY repository with V70 applied.
+No V71 files. No SQL migrations. No user data or media changes.
