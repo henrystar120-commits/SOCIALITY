@@ -20,7 +20,7 @@ const postcss = require('postcss');
 postcss.parse(css, { from: 'src/app/sociality-mobile-native-v1.css' });
 assert(true, 'La feuille CSS mobile est syntaxiquement analysable');
 assert(layout.includes('import "./sociality-mobile-native-v1.css";'), 'La feuille mobile est chargée après les styles V70');
-assert(page.includes('data-mobile-layout="native-v1"'), 'Le shell identifie le nouveau système mobile');
+assert(page.includes('data-mobile-layout="native-v1"') || page.includes('data-mobile-layout="native-v2"'), 'Le shell utilise la base native V1 ou sa révision V2');
 assert(page.includes('sociality-content-layout') && page.includes('sociality-main-content'), 'Le conteneur et le contenu principal ont des points de contrôle responsive');
 assert(page.includes('sociality-account-management'), 'Le bloc de gestion du compte est ciblé séparément');
 assert(page.includes('sociality-profile-identity-row'), 'La ligne identité du profil est optimisée pour téléphone');

@@ -1,0 +1,17 @@
+SOCIALITY V70 — MOBILE NATIVE REWORK V2
+
+Overlay paths:
+- src/app/page.js
+- src/app/layout.js
+- src/app/sociality-topbar-v70-refresh.css
+- src/app/sociality-mobile-native-v1.css
+- src/app/sociality-mobile-native-v2.css
+- scripts/check-sociality-topbar-v70-refresh.mjs
+- scripts/check-sociality-mobile-native-v1.mjs
+- scripts/check-sociality-mobile-native-v2.mjs
+- package.json
+- README-SOCIALITY-MOBILE-NATIVE-V2-FR.md
+- AUDIT-SOCIALITY-MOBILE-NATIVE-V2-FR.md
+
+Base expected: SOCIALITY V70, with prior V70.1 auth/Discover repair sources retained.
+No database migrations or data deletion are included.
