@@ -116,6 +116,8 @@ export async function GET(request) {
                 EXISTS (SELECT 1 FROM sociality_story_views v WHERE v.story_id = s.id::text AND v.viewer_id = $1) AS seen_by_me
            FROM sociality_stories s JOIN sociality_users u ON u.id = s.author_id
           WHERE s.expires_at > NOW() AND u.status = 'active'
+            AND (COALESCE(u.is_private,FALSE)=FALSE OR s.author_id::text=$1
+              OR ($1<>'' AND EXISTS (SELECT 1 FROM sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$1 AND accepted_private_follow.following_id::text=s.author_id::text)))
             AND (s.audience = 'public' OR s.author_id::text = $1
               OR (s.audience = 'followers' AND $1 <> '' AND EXISTS (
                 SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $1 AND f.following_id::text = s.author_id::text

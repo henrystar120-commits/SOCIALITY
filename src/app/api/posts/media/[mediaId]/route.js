@@ -18,6 +18,8 @@ export async function GET(request, context) {
            FROM public.sociality_post_media m JOIN public.sociality_posts p ON p.id::text=m.post_id
            JOIN public.sociality_users u ON u.id=p.author_id
           WHERE m.id=$1 AND u.status='active' AND p.status='published' AND p.deleted_at IS NULL
+            AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$2
+              OR ($2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=p.author_id::text)))
             AND (p.author_id::text=$2 OR p.visibility='public'
               OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
               OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))

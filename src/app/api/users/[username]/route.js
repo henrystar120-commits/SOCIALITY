@@ -64,6 +64,7 @@ function mapPerson(row) {
     profileLinks: cleanPublicLinks(row.profile_links),
     profileSections: cleanPublicSections(row.profile_sections),
     role: row.role || "user",
+    isPrivate: row.is_private === true,
     accountType: row.account_type || "personal",
     subscriptionTier: row.subscription_tier || "free",
     verificationStatus: row.verification_status || "none",
@@ -87,7 +88,7 @@ export async function GET(request, context) {
         accountResult = await client.query(
           `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization,
                   u.profile_banner_media_id, u.profile_links, u.profile_sections, u.role,
-                  u.account_type,u.subscription_tier,u.verification_status,
+                  u.account_type,u.subscription_tier,u.verification_status,u.is_private,
                   COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
                     FROM sociality_user_identity_badges b WHERE b.user_id=u.id
                       AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
@@ -110,6 +111,7 @@ export async function GET(request, context) {
           `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization,
                   NULL::text AS profile_banner_media_id, '[]'::jsonb AS profile_links,
                   '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
+                  u.account_type,u.subscription_tier,u.verification_status,FALSE AS is_private,
                   (SELECT COUNT(*)::int FROM sociality_posts p
                     WHERE p.author_id = u.id AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
                   (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id = u.id) AS followers_count,
@@ -126,6 +128,8 @@ export async function GET(request, context) {
       const row = accountResult.rows[0];
       if (!row) return json({ ok: false, error: "Compte introuvable." }, 404);
       const privacy = await getProfilePrivacyContext(client, viewer?.id || null, row.id);
+      const privateFollowAccess = row.is_private !== true || String(viewer?.id || "") === String(row.id) || row.following_by_me === true;
+      const privateAccessRequired = row.is_private === true && !privateFollowAccess;
       const visibleProfileRow = redactProfileRow(row, privacy);
 
       const [postsResult, followersResult, followingResult] = await Promise.all([
@@ -155,14 +159,14 @@ export async function GET(request, context) {
             ORDER BY p.created_at DESC LIMIT 60`,
           [row.id, viewer?.id || null],
         ),
-        privacy.canView("followers_list") ? client.query(
+        privacy.canView("followers_list") && !privateAccessRequired ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f JOIN sociality_users u ON u.id = f.follower_id
             WHERE f.following_id = $1 AND u.status = 'active'
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [row.id],
         ) : Promise.resolve({ rows: [] }),
-        privacy.canView("following_list") ? client.query(
+        privacy.canView("following_list") && !privateAccessRequired ? client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f JOIN sociality_users u ON u.id = f.following_id
             WHERE f.follower_id = $1 AND u.status = 'active'
@@ -196,13 +200,14 @@ export async function GET(request, context) {
         ok: true,
         user: mapPerson(visibleProfileRow),
         privacy: { isOwner: privacy.isOwner, visibleFields: Object.entries(privacy.visibility).filter(([field]) => privacy.canView(field)).map(([field]) => field) },
-        stats: privacy.canView("stats") ? {
+        privateAccessRequired,
+        stats: privacy.canView("stats") && !privateAccessRequired ? {
           posts: Number(row.posts_count || 0),
           followers: Number(row.followers_count || 0),
           following: Number(row.following_count || 0),
         } : { posts: null, followers: null, following: null },
         followingByMe: row.following_by_me === true,
-        posts: privacy.canView("posts") ? safePosts : [],
+        posts: privacy.canView("posts") && !privateAccessRequired ? safePosts : [],
         followers: safeRelations(followersResult.rows).map(mapPerson),
         following: safeRelations(followingResult.rows).map(mapPerson),
       });

@@ -38,9 +38,13 @@ export async function GET(request) {
       const username = String(new URL(request.url).searchParams.get("username") || "").trim().replace(/^@/, "").toLowerCase();
       let ownerId = viewerId;
       if (username) {
-        const target = await client.query("SELECT id FROM sociality_users WHERE LOWER(username)=$1 AND status='active' LIMIT 1", [username]);
+        const target = await client.query("SELECT id,is_private FROM sociality_users WHERE LOWER(username)=$1 AND status='active' LIMIT 1", [username]);
         if (!target.rows.length) return json({ ok: false, error: "Profil introuvable." }, 404);
         ownerId = String(target.rows[0].id);
+        if (target.rows[0].is_private === true && ownerId !== viewerId) {
+          const accepted = await client.query("SELECT 1 FROM sociality_follows WHERE follower_id::text=$1 AND following_id::text=$2 LIMIT 1", [viewerId, ownerId]);
+          if (!accepted.rows.length) return json({ ok: true, highlights: [], privateAccessRequired: true });
+        }
       }
       if (!ownerId) return json({ ok: false, error: "Connexion requise." }, 401);
       const ownerPrivacy = await getProfilePrivacyContext(client, viewerId, ownerId);

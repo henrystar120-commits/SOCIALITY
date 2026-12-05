@@ -122,6 +122,8 @@ async function selectPost(client, postId, viewerId) {
               ORDER BY m.position,m.created_at) FROM public.sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
        FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
       WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
+        AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$2
+          OR ($2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=p.author_id::text)))
         AND (p.author_id::text=$2 OR p.visibility='public'
           OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
           OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
@@ -193,6 +195,8 @@ export async function GET(request) {
            FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
           WHERE p.status='published' AND p.deleted_at IS NULL AND u.status='active'
             AND ($2::timestamptz IS NULL OR (p.created_at,p.id::text) < ($2::timestamptz,$3::text))
+            AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$1
+              OR ($1<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$1 AND accepted_private_follow.following_id::text=p.author_id::text)))
             AND (p.author_id::text=$1 OR p.visibility='public'
               OR (p.visibility='followers' AND $1<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=p.author_id::text))
               OR (p.visibility='close_friends' AND $1<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$1)))

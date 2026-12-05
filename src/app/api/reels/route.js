@@ -97,6 +97,8 @@ export async function GET(request) {
                  AND (LOWER(COALESCE(vm.media_type,'')) IN ('video','reel')
                    OR LOWER(COALESCE(vm.mime_type,'')) LIKE 'video/%')
             )
+            AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$1
+              OR ($1<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$1 AND accepted_private_follow.following_id::text=p.author_id::text)))
             AND (p.author_id::text=$1 OR p.visibility='public'
               OR (p.visibility='followers' AND $1<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=p.author_id::text))
               OR (p.visibility='close_friends' AND $1<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$1)))

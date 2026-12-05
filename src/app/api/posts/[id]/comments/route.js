@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 
 async function visiblePost(client, postId, viewerId) {
   const result = await client.query(
-    `SELECT p.id FROM public.sociality_posts p
+    `SELECT p.id FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
       WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
+        AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$2
+          OR ($2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=p.author_id::text)))
         AND (p.visibility='public' OR p.author_id::text=$2
           OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
           OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
@@ -28,7 +30,7 @@ export async function GET(request, context) {
                 u.username,u.display_name,u.avatar_url
            FROM public.sociality_comments c
            JOIN public.sociality_users u ON u.id=c.author_id
-          WHERE c.post_id=$1 AND u.status='active'
+          WHERE c.post_id=$1 AND u.status='active' AND COALESCE(c.moderation_hidden,FALSE)=FALSE
           ORDER BY c.created_at ASC LIMIT 100`, [id]);
       const privacyByAuthor = await getProfilePrivacyContexts(client, viewer?.id || null, result.rows.map((row) => row.author_id));
       const comments = result.rows.map((row) => {

@@ -10,7 +10,7 @@ export async function GET(request) {
     return await db(async (client) => {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      const [following, followers] = await Promise.all([
+      const [following, followers, pendingRequests] = await Promise.all([
         client.query(
           `SELECT DISTINCT ON (u.id) u.id, u.username, u.display_name, u.avatar_url, u.bio
              FROM sociality_follows f
@@ -27,15 +27,28 @@ export async function GET(request) {
             ORDER BY u.id, u.username ASC LIMIT 500`,
           [user.id],
         ),
+        client.query(
+          `SELECT r.id,u.id AS user_id,u.username,u.display_name,u.avatar_url,u.bio
+             FROM public.sociality_follow_requests r
+             JOIN public.sociality_users u ON u.id::text=r.recipient_id
+            WHERE r.requester_id=$1 AND r.status='pending' AND u.status='active'
+            ORDER BY r.created_at DESC LIMIT 500`,
+          [String(user.id)],
+        ),
       ]);
-      const relationIds = [...following.rows, ...followers.rows].map((person) => person.id);
+      const relationIds = [...following.rows, ...followers.rows, ...pendingRequests.rows.map((row) => ({ id: row.user_id }))].map((person) => person.id);
       const privacyById = await getProfilePrivacyContexts(client, user.id, relationIds);
       const sanitize = (person) => {
         const privacy = privacyById.get(String(person.id));
         if (!privacy) return { id: String(person.id), username: "membre_prive", display_name: "Membre privé", avatar_url: "", bio: "" };
         return redactProfilePerson(person, privacy);
       };
-      return json({ ok: true, following: following.rows.map(sanitize), followers: followers.rows.map(sanitize) });
+      const sanitizePending = (person) => {
+        const privacy = privacyById.get(String(person.user_id));
+        if (!privacy) return { id: String(person.user_id), username: 'membre_prive', display_name: 'Membre privé', avatar_url: '', bio: '' };
+        return redactProfilePerson({ id: person.user_id, username: person.username, display_name: person.display_name, avatar_url: person.avatar_url, bio: person.bio }, privacy);
+      };
+      return json({ ok: true, following: following.rows.map(sanitize), followers: followers.rows.map(sanitize), pendingRequests: pendingRequests.rows.map(sanitizePending) });
     });
   } catch (error) {
     console.error("SOCIALITY_FOLLOWS_GET_FAILED", { code: error?.code || "UNKNOWN" });
@@ -63,7 +76,7 @@ export async function POST(request) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const targetResult = await client.query(
-        "SELECT id FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active' LIMIT 1",
+        "SELECT id, COALESCE(is_private,FALSE) AS is_private FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active' LIMIT 1",
         [username],
       );
       if (!targetResult.rows.length) return json({ ok: false, error: "Utilisateur introuvable." }, 404);
@@ -95,11 +108,30 @@ export async function POST(request) {
 
         if (action === "unfollow") {
           await client.query(
-            "DELETE FROM sociality_follows WHERE follower_id = $1 AND following_id = $2",
-            [user.id, targetId],
+            "DELETE FROM sociality_follows WHERE follower_id::text = $1 AND following_id::text = $2",
+            [String(user.id), String(targetId)],
+          );
+          await client.query(
+            `UPDATE public.sociality_follow_requests SET status='cancelled',updated_at=NOW(),responded_at=NOW()
+              WHERE requester_id=$1 AND recipient_id=$2 AND status='pending'`,
+            [String(user.id), String(targetId)],
           );
           await client.query("COMMIT");
-          return json({ ok: true, following: false });
+          return json({ ok: true, following: false, pending: false });
+        }
+
+        if (!existing.rows.length && targetResult.rows[0].is_private === true) {
+          const requestId = (await import("node:crypto")).randomUUID();
+          const requested = await client.query(
+            `INSERT INTO public.sociality_follow_requests(id,requester_id,recipient_id,status)
+             VALUES($1,$2,$3,'pending')
+             ON CONFLICT(requester_id,recipient_id) DO UPDATE
+               SET status='pending',updated_at=NOW(),responded_at=NULL
+             RETURNING id,(xmax=0) AS created`,
+            [requestId, String(user.id), String(targetId)],
+          );
+          await client.query("COMMIT");
+          return json({ ok: true, following: false, pending: true, requestId: requested.rows[0]?.id, created: requested.rows[0]?.created === true });
         }
 
         if (!existing.rows.length) {
@@ -110,7 +142,7 @@ export async function POST(request) {
           );
         }
         await client.query("COMMIT");
-        return json({ ok: true, following: true, created: !existing.rows.length });
+        return json({ ok: true, following: true, pending: false, created: !existing.rows.length });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;

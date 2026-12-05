@@ -127,9 +127,19 @@ export async function currentUser(request, client) {
   const token = readToken(request);
   if (!token || token.length > 200) return null;
   const tokenHash = await hashSessionToken(token);
+  // Reactivate only the account associated with this valid session when a
+  // temporary suspension has expired. Permanent bans are never auto-lifted.
+  await client.query(
+    `UPDATE public.sociality_users u
+        SET status='active', suspended_until=NULL, updated_at=NOW()
+       FROM public.sociality_sessions s
+      WHERE s.user_id=u.id AND s.token_hash=$1 AND s.expires_at>NOW()
+        AND u.status='suspended' AND u.suspended_until IS NOT NULL AND u.suspended_until<=NOW()`,
+    [tokenHash],
+  );
   const result = await client.query(
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
-            u.bio, u.role, u.status, u.created_at,
+            u.bio, u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
             u.account_type, u.subscription_tier, u.verification_status,
             u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
             COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
@@ -157,6 +167,10 @@ export function safeUser(user) {
     role: user.role,
     status: user.status,
     createdAt: user.created_at,
+    isPrivate: user.is_private === true,
+    suspendedUntil: user.suspended_until || null,
+    onboardingCompletedAt: user.onboarding_completed_at || null,
+    onboardingCompleted: Boolean(user.onboarding_completed_at),
     accountType: user.account_type || "personal",
     subscriptionTier: user.subscription_tier || "free",
     verificationStatus: user.verification_status || "none",

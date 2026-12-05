@@ -68,6 +68,8 @@ export async function PATCH(request) {
       const accountType = body.accountType === undefined ? (user.account_type || "personal") : String(body.accountType).trim();
       const profileLinks = body.profileLinks === undefined ? (user.profile_links || []) : cleanPublicLinks(body.profileLinks);
       const profileCustomization = body.profileCustomization === undefined ? cleanCustomization(user.profile_customization) : cleanCustomization(body.profileCustomization);
+      const isPrivate = body.isPrivate === undefined ? user.is_private === true : body.isPrivate === true;
+      const onboardingCompletedAt = user.onboarding_completed_at || (body.onboardingCompleted === true ? new Date() : null);
       const normalizedRole = String(user.role || "").toLowerCase().replace(/[\s-]+/g, "_");
       const isSuperAdmin = normalizedRole === "super_admin" || normalizedRole === "superadmin";
 
@@ -112,10 +114,10 @@ export async function PATCH(request) {
         `UPDATE public.sociality_users
             SET display_name=$1, bio=$2, username=$3, account_type=$4,
                 profile_links=$5::jsonb, profile_customization=$6::jsonb,
-                avatar_url=$7, profile_banner_media_id=$8,
-                updated_at=NOW(), identity_updated_at=NOW()
-          WHERE id=$9`,
-        [name, bio, username, accountType, JSON.stringify(profileLinks), JSON.stringify(profileCustomization), avatarUrl, bannerMediaId, user.id],
+                avatar_url=$7, profile_banner_media_id=$8, is_private=$9,
+                onboarding_completed_at=$10, updated_at=NOW(), identity_updated_at=NOW()
+          WHERE id=$11`,
+        [name, bio, username, accountType, JSON.stringify(profileLinks), JSON.stringify(profileCustomization), avatarUrl, bannerMediaId, isPrivate, onboardingCompletedAt, user.id],
       );
       const updatedUser = await currentUser(request, client);
       return json({ ok: true, profileCustomizationConfigured: true, user: safeUser(updatedUser) });

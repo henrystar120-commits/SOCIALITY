@@ -18,6 +18,8 @@ export async function GET(request, context) {
            FROM sociality_story_audio a JOIN sociality_stories s ON s.id::text=a.story_id
            JOIN sociality_users u ON u.id=s.author_id
           WHERE a.id=$1 AND u.status='active'
+            AND (COALESCE(u.is_private,FALSE)=FALSE OR s.author_id::text=$2
+              OR ($2<>'' AND EXISTS (SELECT 1 FROM sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=s.author_id::text)))
             AND (s.expires_at>NOW() OR ($3::boolean=TRUE AND s.author_id::text=$2)
               OR ($4::boolean=TRUE AND EXISTS (SELECT 1 FROM sociality_story_highlights h WHERE h.story_id=s.id::text AND h.owner_id=s.author_id::text)))
             AND (s.author_id::text=$2 OR s.audience='public'

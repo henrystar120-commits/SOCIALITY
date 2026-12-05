@@ -34,10 +34,17 @@ export async function POST(request) {
   try {
     return await db(async (client) => {
       stage = "find-user";
+      // A temporary suspension ends automatically at its recorded expiry.
+      await client.query(
+        `UPDATE sociality_users SET status='active', suspended_until=NULL, updated_at=NOW()
+          WHERE (LOWER(username)=$1 OR ($1 LIKE '%@%' AND LOWER(email)=$1))
+            AND status='suspended' AND suspended_until IS NOT NULL AND suspended_until<=NOW()`,
+        [identifier],
+      );
       const result = await client.query(
         `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url, u.bio,
                 u.role, u.status, u.created_at, u.password_hash,
-                u.account_type, u.subscription_tier, u.verification_status,
+                u.account_type, u.subscription_tier, u.verification_status, u.is_private, u.suspended_until, u.onboarding_completed_at,
                 COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
                   FROM sociality_user_identity_badges b
                   WHERE b.user_id = u.id AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
