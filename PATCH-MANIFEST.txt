@@ -1,5 +1,7 @@
-SOCIALITY V43 PATCH
-Base: SOCIALITY V42 / SIS V41
-No database migration required.
-No .env, secrets, node_modules, or .git files included.
-Overwrite paths exactly as included in the ZIP.
+SOCIALITY V77 STARTUP REPAIR
+Base: SOCIALITY V76
+Modified:
+- SOCIALITY-main/src/app/page.js
+- SOCIALITY-main/src/lib/client/sociality-api.js
+No database migration.
+No environment variable changes.
