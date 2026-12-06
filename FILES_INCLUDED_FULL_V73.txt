@@ -1,0 +1,16 @@
+SOCIALITY FULL PATCH V73 = V72 MOBILE UNIFIED + V73 BUILD/LOGIN REPAIR
+
+package.json
+src/app/layout.js
+src/app/sociality-topbar-v70-refresh.css
+src/app/sociality-mobile-native-v1.css
+src/app/sociality-mobile-native-v2.css
+src/app/sociality-mobile-unified-v72.css
+src/app/api/auth/login/route.js
+src/lib/server/identity-badges.js
+scripts/check-sociality-mobile-unified-v72.mjs
+scripts/check-sociality-identity-badges-v73.mjs
+README-SOCIALITY-FULL-PATCH-V73-FR.md
+AUDIT-SOCIALITY-FULL-PATCH-V73-FR.md
+FILES_INCLUDED_FULL_V73.txt
+PATCH-SHA256SUMS.txt
