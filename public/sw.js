@@ -2,7 +2,7 @@
  * Only public static assets are cached. Authenticated API responses, private
  * media, messages, posts and HTML documents are never stored by this worker.
  */
-const CACHE_NAME = "sociality-unified-beta-v50-static-v1";
+const CACHE_NAME = "sociality-unified-beta-v81-static-v1";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
   OFFLINE_URL,

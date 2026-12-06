@@ -1765,6 +1765,11 @@ export default function Home() {
       setServerAuthStatus("checking");
       setServerDataStatus("loading");
       let authenticatedUser = null;
+      // Once /api/auth/me has positively identified the account, later
+      // optional startup work must never downgrade that valid session to
+      // "unavailable". The old shared catch incorrectly treated any later
+      // browser/bootstrap exception as an authentication failure.
+      let serverSessionConfirmed = false;
       try {
         // A session endpoint that never answers must not keep the branded
         // startup screen visible. The request helper has its own network timeout;
@@ -1783,8 +1788,27 @@ export default function Home() {
           if (authGuardTimer !== null) window.clearTimeout(authGuardTimer);
         });
         authenticatedUser = mapServerUser(auth.user);
-        if (!cancelled && authenticatedUser) {
-          const previousAccount = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+        if (!authenticatedUser?.id) {
+          const invalidAuth = new Error("La réponse de vérification de session ne contient pas d'utilisateur valide.");
+          invalidAuth.code = "SOCIALITY_AUTH_RESPONSE_INVALID";
+          invalidAuth.status = 503;
+          throw invalidAuth;
+        }
+        serverSessionConfirmed = true;
+        if (!cancelled) {
+          // Commit the server-authenticated identity immediately, before any
+          // local storage, profile decoration, or optional data restoration.
+          // This state is authoritative because /api/auth/me returned 200.
+          const normalizedRole = String(authenticatedUser.role || "user").toLowerCase().replace(/[ _]/g, "-");
+          setServerUserId(authenticatedUser.id);
+          setAdminEnabled(["admin", "semi-admin", "semiadmin", "super-admin", "superadmin"].includes(normalizedRole));
+          setProfile({ ...authenticatedUser, avatar: authenticatedUser.avatar || "" });
+          setProfileDraft({ name: authenticatedUser.name, handle: authenticatedUser.handle, nickname: "", bio: authenticatedUser.bio || "", links: "", accountType: authenticatedUser.accountType || "personal", isPrivate: authenticatedUser.isPrivate === true });
+          setServerAuthStatus("authenticated");
+
+          let previousAccount = null;
+          try { previousAccount = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY); }
+          catch (storageError) { console.warn("SOCIALITY_ACTIVE_ACCOUNT_STORAGE_READ_FAILED", storageError?.name || "StorageError"); }
           if (previousAccount !== authenticatedUser.id) {
             setSaved({});
             setStoryArchive([]); setHighlights([]); setCloseFriends([]); setActiveStory(null); setModal("");
@@ -1801,23 +1825,18 @@ export default function Home() {
           setPostReactions({}); setReposts({}); setReelLikes({}); setReelComments({});
           setCommunities([]); setCommunityPosts([]); setEvents([]); setReports([]);
           setSubscriptionTier("Free");
-          window.localStorage.setItem(ACTIVE_ACCOUNT_KEY, authenticatedUser.id);
-          const normalizedRole = String(authenticatedUser.role || "user").toLowerCase().replace(/[ _]/g, "-");
-          setAdminEnabled(["admin", "semi-admin", "semiadmin", "super-admin", "superadmin"].includes(normalizedRole));
+          try { window.localStorage.setItem(ACTIVE_ACCOUNT_KEY, authenticatedUser.id); }
+          catch (storageError) { console.warn("SOCIALITY_ACTIVE_ACCOUNT_STORAGE_WRITE_FAILED", storageError?.name || "StorageError"); }
           setActiveChat("");
           setChatContacts([]);
           setChatMessages({});
           setMessagesLoadError("");
           setFollowsLoadError("");
           setCommunities([]); setCommunityPosts([]); setEvents([]);
-          setServerUserId(authenticatedUser.id);
           setAlgoFirstRunReplayOnly(false);
           setAlgoOnboardingComplete(false);
           setAlgoInterests([]);
           setAlgoUsageStyle("explorer");
-          setProfile({ ...authenticatedUser, avatar: authenticatedUser.avatar || "" });
-          setProfileDraft({ name: authenticatedUser.name, handle: authenticatedUser.handle, nickname: "", bio: authenticatedUser.bio || "", links: "", accountType: authenticatedUser.accountType || "personal", isPrivate: authenticatedUser.isPrivate === true });
-          setServerAuthStatus("authenticated");
           const firstRunPrefix = `sociality:first-run:v1:${authenticatedUser.id}`;
           let localFirstRunDone = false;
           let localIntroSeen = false;
@@ -1957,9 +1976,26 @@ export default function Home() {
         }
       } catch (error) {
         if (cancelled) return;
-        setServerUserId("");
-        setAdminEnabled(false);
-        setCloseFriends([]); setStoryArchive([]); setHighlights([]); setActiveStory(null);
+        if (serverSessionConfirmed && authenticatedUser?.id) {
+          // The session endpoint already returned a valid account. A failure
+          // in a later startup task (for example browser storage or optional
+          // personalization) is not an authentication failure and must not
+          // lock messaging/follows or display the false session warning.
+          const normalizedRole = String(authenticatedUser.role || "user").toLowerCase().replace(/[ _]/g, "-");
+          setServerUserId(authenticatedUser.id);
+          setAdminEnabled(["admin", "semi-admin", "semiadmin", "super-admin", "superadmin"].includes(normalizedRole));
+          setProfile({ ...authenticatedUser, avatar: authenticatedUser.avatar || "" });
+          setProfileDraft({ name: authenticatedUser.name, handle: authenticatedUser.handle, nickname: "", bio: authenticatedUser.bio || "", links: "", accountType: authenticatedUser.accountType || "personal", isPrivate: authenticatedUser.isPrivate === true });
+          setServerAuthStatus("authenticated");
+          console.warn("SOCIALITY_AUTHENTICATED_STARTUP_PARTIAL", {
+            stage: "post-auth-bootstrap",
+            code: error?.code || error?.status || error?.name || "UNKNOWN",
+            message: String(error?.message || error).slice(0, 180),
+          });
+        } else {
+          setServerUserId("");
+          setAdminEnabled(false);
+          setCloseFriends([]); setStoryArchive([]); setHighlights([]); setActiveStory(null);
         setActiveChat("");
         setChatContacts([]); setChatMessages({}); setMessageRequests([]);
         setLiked({}); setSaved({}); setFollowing({}); setFollowingAccounts([]); setFollowersAccounts([]); setPendingFollowing({}); setComments({}); setCommentsLoaded({}); setCommentsLoading({}); setUnread({});
@@ -1987,6 +2023,7 @@ export default function Home() {
             setShowBrandIntro(true);
             setShowAlgoFirstRun(false);
           }
+        }
         }
       }
 
