@@ -1,0 +1,8 @@
+SOCIALITY V74 — FULL HARDENING OVERLAY
+
+Base: SOCIALITY-main (6).zip + V73.1 patch overlay.
+
+Included: V73.1 layout/mobile assets and identity badge module; V74 optional-badge authentication hardening;
+post-media orphan-safe reconciliation on create/edit after ambiguous database outcomes; V74 static guard.
+
+No SQL migration is auto-executed. No production data, secrets, Neon branch, or object bucket is changed.

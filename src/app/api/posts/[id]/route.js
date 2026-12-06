@@ -5,6 +5,21 @@ import { randomUUID } from "node:crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+async function cleanupOnlyUnreferencedUploadedKeys(keys) {
+  const uniqueKeys = [...new Set((keys || []).filter((key) => typeof key === "string" && key))];
+  if (!uniqueKeys.length) return;
+  try {
+    const referenced = await db((client) => client.query(
+      `SELECT storage_key FROM public.sociality_post_media WHERE storage_key=ANY($1::text[])`,
+      [uniqueKeys],
+    ));
+    const inUse = new Set(referenced.rows.map((row) => String(row.storage_key)));
+    await Promise.allSettled(uniqueKeys.filter((key) => !inUse.has(key)).map((key) => deleteMediaObject(key)));
+  } catch (error) {
+    console.warn("SOCIALITY_MEDIA_CLEANUP_DEFERRED", { code: error?.code || "DATABASE_UNAVAILABLE", count: uniqueKeys.length });
+  }
+}
+
 const MAX_FILES = 6;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -125,7 +140,7 @@ export async function PATCH(request, context) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    await cleanupOnlyUnreferencedUploadedKeys(uploadedKeys);
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_UPDATE_FAILED", { code });
     return json({ ok: false, error: code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Modification de la publication non confirmée par le serveur.", code }, 503);

@@ -18,6 +18,7 @@ export async function POST(request) {
   } catch {
     return json({ ok: false, error: "Données de connexion invalides." }, 400);
   }
+
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({ ok: false, error: "Données de connexion invalides." }, 400);
   }
@@ -25,6 +26,7 @@ export async function POST(request) {
     body.identifier ?? body.login ?? body.username ?? body.pseudo ?? body.email ?? "",
   ).trim().toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
+
   if (!identifier || identifier.length > 254 || !password || password.length > 128) {
     return json({ ok: false, error: "Renseigne ton pseudo ou ton e-mail et ton mot de passe." }, 400);
   }

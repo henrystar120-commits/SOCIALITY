@@ -7,6 +7,28 @@ import { findMissingPublicRelations, findMissingPublicColumns, postgresDiagnosti
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+async function cleanupOnlyUnreferencedUploadedKeys(keys) {
+  const uniqueKeys = [...new Set((keys || []).filter((key) => typeof key === "string" && key))];
+  if (!uniqueKeys.length) return { deleted: 0, preserved: 0, uncertain: false };
+  // A COMMIT response can be lost after PostgreSQL has committed. Never delete
+  // an object until the database confirms that no committed row references it.
+  try {
+    const referenced = await db(async (client) => client.query(
+      `SELECT storage_key FROM public.sociality_post_media WHERE storage_key=ANY($1::text[])`,
+      [uniqueKeys],
+    ));
+    const inUse = new Set(referenced.rows.map((row) => String(row.storage_key)));
+    const orphaned = uniqueKeys.filter((key) => !inUse.has(key));
+    const results = await Promise.allSettled(orphaned.map((key) => deleteMediaObject(key)));
+    return { deleted: results.filter((result) => result.status === "fulfilled").length, preserved: inUse.size, uncertain: results.some((result) => result.status === "rejected") };
+  } catch (error) {
+    // Preserve objects on an ambiguous DB outage; a later orphan sweep can
+    // safely remove them. Data loss is worse than a temporary orphan.
+    console.warn("SOCIALITY_MEDIA_CLEANUP_DEFERRED", { code: error?.code || "DATABASE_UNAVAILABLE", count: uniqueKeys.length });
+    return { deleted: 0, preserved: uniqueKeys.length, uncertain: true };
+  }
+}
+
 const MAX_FILES = 6;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -289,7 +311,7 @@ export async function POST(request) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
+    await cleanupOnlyUnreferencedUploadedKeys(uploadedKeys);
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_CREATE_FAILED", { code });
     if (code === "MEDIA_STORAGE_NOT_CONFIGURED") return json({ ok: false, error: error.message, code }, 503);

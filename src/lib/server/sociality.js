@@ -1,3 +1,4 @@
+import { identityBadgesForUser as loadOptionalIdentityBadges } from "./identity-badges.js";
 import pg from "pg";
 import {
   createRecordId,
@@ -141,10 +142,7 @@ export async function currentUser(request, client) {
     `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
             u.bio, u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
             u.account_type, u.subscription_tier, u.verification_status,
-            u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization,
-            COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-              FROM public.sociality_user_identity_badges b
-              WHERE b.user_id::text = u.id::text AND b.badge_key IS NOT NULL AND (b.expires_at IS NULL OR b.expires_at > NOW())), '[]'::json) AS identity_badges
+            u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization
        FROM public.sociality_sessions s
        JOIN public.sociality_users u ON u.id::text = s.user_id::text
       WHERE s.token_hash = $1
@@ -153,9 +151,19 @@ export async function currentUser(request, client) {
       LIMIT 1`,
     [tokenHash],
   );
-  return result.rows[0] || null;
+  const user = result.rows[0] || null;
+  if (!user) return null;
+  user.identity_badges = await loadIdentityBadgesForUser(client, user.id);
+  return user;
 }
 
+/**
+ * Read display-only identity badges independently from the authentication query.
+ * Missing optional badge schema must never prevent a valid session from working.
+ */
+export async function loadIdentityBadgesForUser(client, userId) {
+  return loadOptionalIdentityBadges(client, userId);
+}
 
 /**
  * Returns the public identity badges attached to a user record.
