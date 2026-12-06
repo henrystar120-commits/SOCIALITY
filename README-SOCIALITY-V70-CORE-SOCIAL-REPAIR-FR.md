@@ -1,6 +1,10 @@
-# SOCIALITY V70 — Réparation du socle social
+# SOCIALITY V70.1 — Full patch : socle social + identité
 
-Ce correctif est un patch incrémental pour le projet SOCIALITY V70. Il vise en priorité les parcours qui semblaient vides ou inopérants : recherche de membres, abonnements, demandes d'abonnement, conversations, messages, Discover et retrait des anciennes cartes de publications déjà supprimées.
+Ce correctif est un patch incrémental complet pour le projet SOCIALITY V70. Il vise en priorité les parcours qui semblaient vides ou inopérants : recherche de membres, abonnements, demandes d'abonnement, conversations, messages, Discover et retrait des anciennes cartes de publications déjà supprimées.
+
+## Correctif de compilation intégré
+
+Cette archive reprend intégralement les 55 entrées du patch V70 fourni et remplace uniquement `src/lib/server/sociality.js` par sa version corrigée. Elle ajoute l’export nommé `identityBadgesForUser(user)`, attendu par les routes API et absent du fichier V70 initial. Les autres fichiers du patch V70 sont conservés.
 
 ## Avant installation
 

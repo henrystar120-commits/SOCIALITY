@@ -156,6 +156,24 @@ export async function currentUser(request, client) {
   return result.rows[0] || null;
 }
 
+
+/**
+ * Returns the public identity badges attached to a user record.
+ * Accepts either a database row (identity_badges) or a safe user object
+ * (identityBadges). Keeping this helper here preserves the API used by
+ * authentication/profile routes without requiring an additional database
+ * round-trip.
+ */
+export function identityBadgesForUser(user) {
+  if (!user || typeof user !== "object") return [];
+  const badges = Array.isArray(user.identity_badges)
+    ? user.identity_badges
+    : Array.isArray(user.identityBadges)
+      ? user.identityBadges
+      : [];
+  return [...new Set(badges.filter((badge) => typeof badge === "string" && badge.trim()).map((badge) => badge.trim()))];
+}
+
 export function safeUser(user) {
   return {
     id: user.id,

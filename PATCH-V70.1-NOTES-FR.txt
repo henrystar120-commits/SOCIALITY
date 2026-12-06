@@ -1,0 +1,9 @@
+SOCIALITY V70.1 — FULL PATCH
+
+Contenu : les 55 entrées du ZIP V70 original, avec le correctif identityBadgesForUser intégré dans src/lib/server/sociality.js.
+
+Installation : extraire à la racine du projet SOCIALITY en conservant les chemins. Ne pas remplacer le projet entier.
+
+Ce ZIP corrige l’erreur de compilation précise « Export identityBadgesForUser doesn't exist ». Il ne constitue pas une preuve que le build complet passe : exécuter npm.cmd run build après installation.
+
+Les migrations Neon et les contrôles documentés dans le README restent à effectuer selon la procédure du patch V70. Sauvegarder le projet et la base avant application.

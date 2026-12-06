@@ -1,10 +1,10 @@
-SOCIALITY V70 — CORE SOCIAL GRAPH REPAIR
+SOCIALITY V70.1 — FULL PATCH (V70 + FIX IDENTITY BADGES)
 
 Ce patch s'applique sur le projet SOCIALITY V70 existant.
 Il n'inclut pas node_modules, .git, .env, ni de sauvegarde de la base.
 
 1. Sauvegarder le dossier du projet et la base Neon.
-2. Extraire cette archive à la racine du projet V70, en conservant les chemins.
+2. Extraire cette archive à la racine du projet SOCIALITY, en conservant les chemins. Elle contient les 55 entrées du patch V70 complet, avec le correctif identityBadgesForUser intégré dans src/lib/server/sociality.js.
 3. Si les dépendances ne sont pas installées : npm.cmd ci
 4. Vérifier : npm.cmd run check:core-repair:v70
 5. Vérifier le reste : npm.cmd run check:sociality
