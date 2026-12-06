@@ -1749,7 +1749,13 @@ export default function Home() {
       setHydrated(true);
     }
     };
-    restoreLocalState();
+    // IndexedDB can be slow or unavailable on some browsers/devices. Do not
+    // let restoring old local media block the first render indefinitely.
+    const hydrationFallback = window.setTimeout(() => {
+      console.warn("SOCIALITY_LOCAL_HYDRATION_SLOW: lancement avec les données locales disponibles.");
+      setHydrated(true);
+    }, 3000);
+    restoreLocalState().finally(() => window.clearTimeout(hydrationFallback));
   }, []);
 
   useEffect(() => {
@@ -1760,7 +1766,22 @@ export default function Home() {
       setServerDataStatus("loading");
       let authenticatedUser = null;
       try {
-        const auth = await socialityRequest("/api/auth/me", { method: "GET" });
+        // A session endpoint that never answers must not keep the branded
+        // startup screen visible. The request helper has its own network timeout;
+        // this shorter UI guard also releases the boot state deterministically.
+        let authGuardTimer = null;
+        const auth = await Promise.race([
+          socialityRequest("/api/auth/me", { method: "GET" }),
+          new Promise((_, reject) => {
+            authGuardTimer = window.setTimeout(() => {
+              const error = new Error("La vérification de session prend trop de temps.");
+              error.code = "SOCIALITY_AUTH_BOOT_TIMEOUT";
+              reject(error);
+            }, 10000);
+          }),
+        ]).finally(() => {
+          if (authGuardTimer !== null) window.clearTimeout(authGuardTimer);
+        });
         authenticatedUser = mapServerUser(auth.user);
         if (!cancelled && authenticatedUser) {
           const previousAccount = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
@@ -5853,7 +5874,10 @@ export default function Home() {
     setSearch(result.query); goTo("Accueil");
   };
 
-  if (!hydrated || serverAuthStatus === "checking" || serverDataStatus === "loading") {
+  // Render as soon as local hydration and the auth check finish. Feed, chats,
+  // stories and optional profile sync continue in the background; none may
+  // hold the entire application behind the branded boot screen.
+  if (!hydrated || serverAuthStatus === "checking") {
     return <main className="sociality-boot-loader" aria-live="polite" aria-busy="true"><div className="sociality-boot-smoke" aria-hidden="true"><i/><i/><i/><i/></div><div className="sociality-boot-core"><div className="sociality-boot-emblem"><svg viewBox="0 0 72 58" fill="none" aria-hidden="true"><path d="M7 15 21 27 35 7 50 27 65 15 59 47H13L7 15Z" fill="currentColor"/><path d="M14 53H58" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/></svg></div><span className="sociality-boot-ring" aria-hidden="true"/><p className="sociality-boot-wordmark">SOCIALITY</p><p className="sociality-boot-status">Connexion sécurisée et synchronisation du fil…</p><div className="sociality-boot-progress"><span/></div></div><span className="sociality-boot-footer">MORE THAN SOCIAL · IT'S YOUR WORLD</span></main>;
   }
 

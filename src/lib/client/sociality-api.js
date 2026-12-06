@@ -1,35 +1,53 @@
 const DEFAULT_HEADERS = { Accept: "application/json" };
 
 export async function socialityRequest(path, options = {}) {
-  const headers = new Headers(options.headers || {});
+  // A stalled API must never keep the whole interface waiting forever.
+  // Callers can override timeoutMs or provide their own AbortSignal.
+  const { timeoutMs = 12000, signal: callerSignal, ...requestOptions } = options;
+  const controller = !callerSignal && Number(timeoutMs) > 0 ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(new DOMException("Délai de réponse dépassé.", "TimeoutError")), Number(timeoutMs)) : null;
+  const headers = new Headers(requestOptions.headers || {});
   for (const [key, value] of Object.entries(DEFAULT_HEADERS)) {
     if (!headers.has(key)) headers.set(key, value);
   }
-  let body = options.body;
+  let body = requestOptions.body;
   if (body !== undefined && !(body instanceof FormData) && typeof body !== "string") {
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(body);
   }
-  const response = await fetch(path, {
-    ...options,
-    body,
-    headers,
-    credentials: "same-origin",
-    cache: "no-store",
-    redirect: "follow",
-  });
-  const contentType = response.headers.get("content-type") || "";
-  const payload = contentType.includes("application/json")
-    ? await response.json().catch(() => ({}))
-    : { error: await response.text().catch(() => "Réponse serveur illisible.") };
-  if (!response.ok || payload?.ok === false) {
-    const error = new Error(payload?.error || `La requête a échoué (${response.status}).`);
-    error.status = response.status;
-    error.code = payload?.code || null;
-    error.payload = payload;
+  try {
+    const response = await fetch(path, {
+      ...requestOptions,
+      body,
+      headers,
+      signal: callerSignal || controller?.signal,
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "follow",
+    });
+    const contentType = response.headers.get("content-type") || "";
+    const payload = contentType.includes("application/json")
+      ? await response.json().catch(() => ({}))
+      : { error: await response.text().catch(() => "Réponse serveur illisible.") };
+    if (!response.ok || payload?.ok === false) {
+      const error = new Error(payload?.error || `La requête a échoué (${response.status}).`);
+      error.status = response.status;
+      error.code = payload?.code || null;
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "AbortError" || error?.name === "TimeoutError") {
+      const timeoutError = new Error("Le serveur SOCIALITY met trop de temps à répondre. L'interface reste accessible ; réessaie la synchronisation.");
+      timeoutError.code = "SOCIALITY_REQUEST_TIMEOUT";
+      timeoutError.cause = error;
+      throw timeoutError;
+    }
     throw error;
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
-  return payload;
 }
 
 export function mapServerUser(user) {

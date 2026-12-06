@@ -1,0 +1,17 @@
+SOCIALITY V78 FULL UNIFIED RECOVERY
+Base: SOCIALITY-main (6).zip
+Paths relative to repository root.
+
+package.json | 6848 bytes | sha256 d618033862f3adf7aaaff1c9de0d6f79e61f6da15025a3a930f984d550492887
+scripts/check-sociality-full-coverage-v76.mjs | 3476 bytes | sha256 c5f76945d2ddc8661fd783298fa7521b1afee1c2611a55e7e7098edf62c67c64
+scripts/check-sociality-hardening-v74.mjs | 2166 bytes | sha256 c4aa46fb90354335220cdc813fd940a0938bb3c7adc53e28807a7ab94b62e00e
+scripts/check-sociality-identity-badges-v73.mjs | 2170 bytes | sha256 0167c227681567fa85fe567d3a558e35472ce955e464354fcb8182a24f7f3e60
+scripts/check-sociality-release-integrity-v75.mjs | 3255 bytes | sha256 8167438d91c88535fea2ee37b615555951e4ac4fbe64165dad89de1383abf5f0
+scripts/smoke-sociality-production-v76.mjs | 2478 bytes | sha256 338d27c533e9dbc563739c8619f1a4c3c50ef5ec0d97f3906525f15ce3683196
+src/app/api/auth/login/route.js | 3501 bytes | sha256 e209547e2126a8e03b185506a145952df2de5135d7a3d87a8bfdefe56b1a551e
+src/app/api/posts/[id]/route.js | 20293 bytes | sha256 6ffe90eca5c96459364ad15c3c3448d1b60b935ecf76e8e656fcfc90e1af508c
+src/app/api/posts/route.js | 22441 bytes | sha256 98359835c897c37859a9e84a6c6d439b992bc65a2c27cb4928b19b9bfcdd95cc
+src/app/page.js | 925444 bytes | sha256 f4e33f37d80cd682e5275c1e7ee45471233032647c3de3641cef400bec4e437e
+src/lib/client/sociality-api.js | 12432 bytes | sha256 6bc21742d53dd6b8790ef5a3a45e3f3f86e4766763c18df0b4a15cee3ae8dcde
+src/lib/server/identity-badges.js | 1915 bytes | sha256 631e080b6b5192af3555ff58cc2dac4acaca8a20dec858e1bbe6099b4baf923b
+src/lib/server/sociality.js | 7696 bytes | sha256 725f7ff0869402279657f6160331feab158c53d5bcdc5fc2ee43e706148d0125
