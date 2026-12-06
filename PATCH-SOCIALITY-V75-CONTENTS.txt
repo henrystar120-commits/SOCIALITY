@@ -1,0 +1,10 @@
+SOCIALITY V75 — FILES IN THIS OVERLAY
+
+Retains every file from SOCIALITY V74 FULL HARDENING PATCH and adds:
+- scripts/check-sociality-release-integrity-v75.mjs
+- updated package.json (V75 guard wired into prebuild/check:sociality)
+- AUDIT-SOCIALITY-V75-STABILISATION-FR.md
+- README-SOCIALITY-V75-FR.txt
+- PATCH-SHA256SUMS-V75.txt
+
+This ZIP is an overlay, not a standalone replacement repository.
