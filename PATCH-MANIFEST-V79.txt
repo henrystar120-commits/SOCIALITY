@@ -1,0 +1,26 @@
+SOCIALITY V79 — FULL PRODUCTION REPAIR PATCH
+
+Includes all 16 files from V78 FULL UNIFIED RECOVERY plus V79 production fixes.
+
+AUDIT-SOCIALITY-V78-FULL-UNIFIED-FR.md
+AUDIT-SOCIALITY-V79-PRODUCTION-REPAIR-FR.md
+PATCH-MANIFEST-V78.txt
+README-SOCIALITY-V78-FULL-UNIFIED-FR.md
+README-SOCIALITY-V79-PRODUCTION-REPAIR-FR.md
+migrations/20261206_sociality_production_repair_v79.sql
+package.json
+scripts/check-sociality-full-coverage-v76.mjs
+scripts/check-sociality-hardening-v74.mjs
+scripts/check-sociality-identity-badges-v73.mjs
+scripts/check-sociality-production-schema-v79.mjs
+scripts/check-sociality-release-integrity-v75.mjs
+scripts/smoke-sociality-production-v76.mjs
+src/app/api/auth/login/route.js
+src/app/api/conversations/route.js
+src/app/api/posts/[id]/route.js
+src/app/api/posts/route.js
+src/app/api/users/[username]/route.js
+src/app/page.js
+src/lib/client/sociality-api.js
+src/lib/server/identity-badges.js
+src/lib/server/sociality.js

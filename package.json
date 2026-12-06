@@ -36,7 +36,8 @@
     "check:hardening:v74": "node scripts/check-sociality-hardening-v74.mjs",
     "check:release:v75": "node scripts/check-sociality-release-integrity-v75.mjs",
     "check:full-coverage:v76": "node scripts/check-sociality-full-coverage-v76.mjs",
-    "smoke:production:v76": "node scripts/smoke-sociality-production-v76.mjs"
+    "smoke:production:v76": "node scripts/smoke-sociality-production-v76.mjs",
+    "db:check:production:v79": "node scripts/check-sociality-production-schema-v79.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

@@ -74,6 +74,7 @@ function mapPerson(row) {
 }
 
 export async function GET(request, context) {
+  let stage = "route-parameters";
   const { username: rawUsername } = await context.params;
   const username = String(rawUsername || "").trim().toLowerCase().replace(/^@/, "");
   if (!/^[a-z0-9_.]{3,24}$/.test(username)) {
@@ -82,7 +83,14 @@ export async function GET(request, context) {
 
   try {
     return await db(async (client) => {
-      const viewer = await currentUser(request, client).catch(() => null);
+      stage = "session-resolution";
+      const viewer = await currentUser(request, client).catch((error) => {
+        console.warn("SOCIALITY_PUBLIC_PROFILE_VIEWER_SESSION_UNAVAILABLE", {
+          code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+        });
+        return null;
+      });
+      stage = "account-query";
       let accountResult;
       try {
         accountResult = await client.query(
@@ -127,11 +135,13 @@ export async function GET(request, context) {
       }
       const row = accountResult.rows[0];
       if (!row) return json({ ok: false, error: "Compte introuvable." }, 404);
+      stage = "profile-privacy";
       const privacy = await getProfilePrivacyContext(client, viewer?.id || null, row.id);
       const privateFollowAccess = row.is_private !== true || String(viewer?.id || "") === String(row.id) || row.following_by_me === true;
       const privateAccessRequired = row.is_private === true && !privateFollowAccess;
       const visibleProfileRow = redactProfileRow(row, privacy);
 
+      stage = "profile-content-and-relations";
       const [postsResult, followersResult, followingResult] = await Promise.all([
         client.query(
           `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
@@ -179,6 +189,7 @@ export async function GET(request, context) {
         ...followersResult.rows.map((person) => person.id),
         ...followingResult.rows.map((person) => person.id),
       ];
+      stage = "relation-privacy";
       const relationPrivacy = await getProfilePrivacyContexts(client, viewer?.id || null, relationIds);
       const safePosts = postsResult.rows.map((post) => ({
         ...post,
@@ -213,9 +224,20 @@ export async function GET(request, context) {
       });
     });
   } catch (error) {
+    const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
     console.error("SOCIALITY_PUBLIC_PROFILE_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+      stage,
+      code,
+      relation: error?.table || null,
+      column: error?.column || null,
+      constraint: error?.constraint || null,
+      message: String(error?.message || error).slice(0, 240),
     });
-    return json({ ok: false, error: "Profil momentanément indisponible." }, 503);
+    return json({
+      ok: false,
+      error: "Profil momentanément indisponible.",
+      code: "SOCIALITY_PUBLIC_PROFILE_READ_FAILED",
+      diagnostic: { stage, code },
+    }, 503);
   }
 }

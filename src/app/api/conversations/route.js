@@ -16,12 +16,22 @@ const cleanIds = (value, currentUserId) => {
 };
 
 export async function GET(request) {
+  let stage = "database-connect";
   try {
     return await db(async (client) => {
+      stage = "schema-inspection";
       const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
-      if (!schema.ready) return schemaUnavailable(json, schema, "la messagerie");
+      if (!schema.ready) {
+        console.error("SOCIALITY_CONVERSATIONS_SCHEMA_INCOMPLETE", {
+          missingRelations: schema.missingRelations,
+          missingColumns: schema.missingColumns,
+        });
+        return schemaUnavailable(json, schema, "la messagerie");
+      }
+      stage = "session-resolution";
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
+      stage = "conversation-query";
       const result = await client.query(
         `SELECT co.id, co.conversation_type, co.created_at,
                 co.name, co.description, co.visibility, co.created_by,
@@ -72,6 +82,7 @@ export async function GET(request) {
         ...(Array.isArray(row.participants) ? row.participants : []),
         ...(Array.isArray(row.members) ? row.members : []),
       ]);
+      stage = "participant-privacy";
       const privacyByPerson = await getProfilePrivacyContexts(client, user.id, people.map((person) => person.id));
       const sanitize = (person) => {
         const privacy = privacyByPerson.get(String(person.id));
@@ -87,11 +98,21 @@ export async function GET(request) {
       return json({ ok: true, conversations });
     });
   } catch (error) {
+    const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
     console.error("SOCIALITY_CONVERSATIONS_GET_FAILED", {
-      code: typeof error?.code === "string" ? error.code : "UNKNOWN",
-      relation: error?.table || null, column: error?.column || null,
+      stage,
+      code,
+      relation: error?.table || null,
+      column: error?.column || null,
+      constraint: error?.constraint || null,
+      message: String(error?.message || error).slice(0, 240),
     });
-    return json({ ok: false, error: "Conversations indisponibles.", code: "SOCIALITY_CONVERSATIONS_READ_FAILED", diagnostic: { code: error?.code || "UNKNOWN", relation: error?.table || null, column: error?.column || null } }, 503);
+    return json({
+      ok: false,
+      error: "Conversations indisponibles.",
+      code: "SOCIALITY_CONVERSATIONS_READ_FAILED",
+      diagnostic: { stage, code },
+    }, 503);
   }
 }
 
