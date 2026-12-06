@@ -68,3 +68,11 @@ npm.cmd run build
 Le build complet Vercel doit encore être observé après intégration. Les contrôles
 statiques ne remplacent pas les essais sur un téléphone physique, ni les tests
 réels de suivi, messagerie ou stockage connecté à Neon.
+
+## Correctif complémentaire après le journal Vercel MODULE_NOT_FOUND
+
+Le ZIP du dépôt présentait le contrôle V73 à la racine, alors que `package.json`
+l'exécute depuis `scripts/`. Cette livraison contient explicitement le fichier
+à `scripts/check-sociality-identity-badges-v73.mjs`. Extraire le contenu à la
+racine du dépôt en conservant le dossier `scripts` ; ne pas téléverser seulement
+le contenu du dossier `scripts` à la racine.
