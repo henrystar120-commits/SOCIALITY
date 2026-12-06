@@ -13,7 +13,7 @@ const checks = [
   ["active-account localStorage write is guarded", /try\s*\{\s*window\.localStorage\.setItem\(ACTIVE_ACCOUNT_KEY,\s*authenticatedUser\.id\);\s*\}[\s\S]{0,180}catch\s*\(storageError\)/.test(page)],
   ["post-auth bootstrap errors cannot downgrade a confirmed session", /if\s*\(serverSessionConfirmed\s*&&\s*authenticatedUser\?\.id\)[\s\S]{0,1200}setServerAuthStatus\("authenticated"\)/.test(page)],
   ["unavailable status is assigned only in the unconfirmed-auth branch", /else\s*\{[\s\S]{0,1800}setServerAuthStatus\(authIsGuest\s*\?\s*"guest"\s*:\s*"unavailable"\)/.test(page)],
-  ["service-worker cache namespace is bumped for V81", /sociality-unified-beta-v81-static-v1/.test(sw)],
+  ["service-worker cache namespace is V81 or current V82", /sociality-unified-beta-v(?:81|82)-static-v1/.test(sw)],
 ];
 let failed = 0;
 for (const [label, passed] of checks) {
