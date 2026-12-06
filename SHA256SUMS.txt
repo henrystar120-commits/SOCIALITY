@@ -1,5 +1,7 @@
 83e3d934fa20fcf90fd1eb3c9d49390a66dabe033591be85d58a95860390b088  AUDIT-SOCIALITY-V83-MOBILE-UNIFICATION-FR.md
+ea36eb4f47596313983ec96695fd4601e74a684d6af4a78847be557f89f06b4e  AUDIT-SOCIALITY-V83.1-BUILD-FIX-FR.md
 3c804c2360dca527ea82b558ad35651888f2bb18c447453cf6cea0d937d4bdfd  README-SOCIALITY-V83-MOBILE-UNIFICATION-FR.md
+ccb1528397bc530d1c53913e8bf915377e396470cc7631218b08f6a74ea66a2d  README-SOCIALITY-V83.1-BUILD-FIX-FR.md
 3707cae20051379c7117443ba2ff979a063505f19e773e80f013281a4660816d  package.json
 1dfb1403341454b0288d14207e263d540ad11d34f39e71abff4448db68f40da7  public/backgrounds/sociality-fond-1.jpg
 51b2f5264a3f831e6be611a34c0d0315162995cb76e02976819b02b90f52984f  public/backgrounds/sociality-fond-2.jpg
@@ -18,7 +20,7 @@ ee74067560020e5ccc7d0f1c9a07e1f3347d58173db7487108ad68722fcc03c9  scripts/check-
 09b54df27a0cfe87cd6a3ba5aab44415ff6b0df0a75f5dfc1e516b09805162d3  scripts/check-sociality-mobile-da-v83.mjs
 016f4f365d0150b52f47e36bf244e7ea00d3aed322ee9603babd4ad3c1c02143  scripts/check-sociality-navigation-premium-v82.mjs
 1c8f7f03321ca06283f7b284e4c4b30f479a46107dd63c4bd510987bbfd5b3c1  scripts/check-sociality-release-integrity-v75.mjs
-f2fbc3e814e44a964455fe291988a1bae01a6321d8ff0e21ec2a42e181a92238  scripts/check-sociality-session-messaging-v80.mjs
+1213f518427bb3e506cabd5dd917ed1e81cfabf6e6d93c87c7238465b37ccc2c  scripts/check-sociality-session-messaging-v80.mjs
 f93067e654757f7f9c950c8ee1dfe526b8bf5a8b1895a2da82fbec71f38ce37b  src/app/api/posts/[id]/comments/route.js
 4df567e1dd609602341348efc4a3c4d384b3f233379c9e1fe44875389b047fe6  src/app/api/posts/[id]/download-permissions/route.js
 6c70cb8473dfd3ac0e48e5854400418a7ed7da86c1a18d0aab4f6a2024dea99e  src/app/api/posts/[id]/export/route.js
@@ -32,3 +34,4 @@ f434a2274a20100e3b0bbf7c637db236a1fe1d5fd98d758e0d78f18452577c5e  src/app/api/po
 9c7fe8e095962db17e56c2739f9275274d440f39e154eb230e32c6fa6e39787c  src/app/sociality-mobile-da-v83.css
 14785d2770ee20d37b273b2657207d8fc4685d1584bcfafb62c4c0d8528aa969  src/app/video-studio-pro.css
 64e84cd4621b58ce872dd2338cb527ad84e6663f281e58153014bd731b40a05b  src/lib/server/sociality-post-ids.js
+5aac161a8a49081bd3d52aca361863eb32e3710dfe1f99f941365f37781fa803  src/lib/server/sociality.js
