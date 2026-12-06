@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,8 @@ export async function POST(request, context) {
   try { body = await request.json(); } catch { return json({ ok: false, error: "Demande d'export invalide." }, 400); }
   const mediaId = String(body?.mediaId || "").trim();
   if (!/^[0-9a-f-]{36}$/i.test(mediaId)) return json({ ok: false, error: "Identifiant média invalide." }, 400);
-  const { id: postId } = await context.params;
+  const { id: rawPostId } = await context.params;
+  const postId = canonicalSocialityPostId(rawPostId);
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);

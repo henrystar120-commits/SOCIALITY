@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { db, json, currentUser } from '../../../../../lib/server/sociality.js';
 import { sameOriginRequest } from '../../../../../lib/server/sociality-storage.js';
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -8,7 +9,8 @@ const TARGETS = new Set(['copy_link', 'native_share', 'message']);
 
 export async function POST(request, context) {
   if (!sameOriginRequest(request)) return json({ ok: false, error: 'Origine de requête refusée.' }, 403);
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   let body;
   try { body = await request.json(); } catch { body = {}; }
   const target = TARGETS.has(body?.target) ? body.target : 'copy_link';

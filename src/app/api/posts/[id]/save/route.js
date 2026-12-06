@@ -1,12 +1,14 @@
 import { db, json, currentUser } from '../../../../../lib/server/sociality.js';
 import { sameOriginRequest } from '../../../../../lib/server/sociality-storage.js';
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request, context) {
   if (!sameOriginRequest(request)) return json({ ok: false, error: 'Origine de requête refusée.' }, 403);
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);

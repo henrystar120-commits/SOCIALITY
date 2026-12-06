@@ -1,24 +1,10 @@
 import { db, json, currentUser } from "../../../../lib/server/sociality.js";
 import { putMediaObject, safeFileName, deleteMediaObject, deleteProcessedVideoObjects } from "../../../../lib/server/sociality-media.js";
 import { randomUUID } from "node:crypto";
+import { canonicalSocialityPostId } from "../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-async function cleanupOnlyUnreferencedUploadedKeys(keys) {
-  const uniqueKeys = [...new Set((keys || []).filter((key) => typeof key === "string" && key))];
-  if (!uniqueKeys.length) return;
-  try {
-    const referenced = await db((client) => client.query(
-      `SELECT storage_key FROM public.sociality_post_media WHERE storage_key=ANY($1::text[])`,
-      [uniqueKeys],
-    ));
-    const inUse = new Set(referenced.rows.map((row) => String(row.storage_key)));
-    await Promise.allSettled(uniqueKeys.filter((key) => !inUse.has(key)).map((key) => deleteMediaObject(key)));
-  } catch (error) {
-    console.warn("SOCIALITY_MEDIA_CLEANUP_DEFERRED", { code: error?.code || "DATABASE_UNAVAILABLE", count: uniqueKeys.length });
-  }
-}
 
 const MAX_FILES = 6;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -75,7 +61,8 @@ async function selectPost(client, id, ownerId) {
 
 export async function PATCH(request, context) {
   if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée." }, 403);
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   let payload;
   try { payload = await parse(request); } catch { return json({ ok: false, error: "Données de publication invalides." }, 400); }
   if (payload.content.length > 5000) return json({ ok: false, error: "La description ne peut pas dépasser 5 000 caractères." }, 400);
@@ -140,7 +127,7 @@ export async function PATCH(request, context) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
     });
   } catch (error) {
-    await cleanupOnlyUnreferencedUploadedKeys(uploadedKeys);
+    for (const key of uploadedKeys) await deleteMediaObject(key).catch(() => {});
     const code = error?.code || "UNKNOWN";
     console.error("SOCIALITY_POST_UPDATE_FAILED", { code });
     return json({ ok: false, error: code === "MEDIA_STORAGE_NOT_CONFIGURED" ? error.message : "Modification de la publication non confirmée par le serveur.", code }, 503);
@@ -149,7 +136,8 @@ export async function PATCH(request, context) {
 
 export async function DELETE(request, context) {
   if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée.", code: "ORIGIN_FORBIDDEN" }, 403);
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   const postId = String(id || "").trim();
   if (!postId || postId.length > 160) return json({ ok: false, error: "Identifiant de publication invalide.", code: "POST_ID_INVALID" }, 400);
 

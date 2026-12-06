@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
 import { getProfilePrivacyContexts, redactProfilePerson } from "../../../../../lib/server/profile-privacy.js";
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,8 @@ async function visiblePost(client, postId, viewerId) {
 
 export async function GET(request, context) {
   try {
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = canonicalSocialityPostId(rawId);
     return await db(async (client) => {
       const viewer = await currentUser(request, client).catch(() => null);
       if (!await visiblePost(client, id, viewer?.id || "")) return json({ ok: false, error: "Publication introuvable ou inaccessible." }, 404);
@@ -50,7 +52,8 @@ export async function GET(request, context) {
 export async function POST(request, context) {
   if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
   try {
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = canonicalSocialityPostId(rawId);
     const body = await request.json();
     const content = String(body?.content || "").trim();
     const parentCommentId = body?.parentCommentId ? String(body.parentCommentId) : null;

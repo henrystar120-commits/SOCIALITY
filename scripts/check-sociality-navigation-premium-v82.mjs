@@ -26,7 +26,7 @@ const checks = [
   ["No personal phone number is exposed in the public app", !page.includes("24165548933") && !page.includes("065548933")],
   ["Premium request does not process or activate payment", page.includes("ne déclenche aucun paiement et n’active pas automatiquement Premium")],
   ["Premium shortcuts use implemented destinations", page.includes('action:()=>goTo("Collections")') && page.includes('action:()=>goTo("Événements")') && page.includes('action:()=>goTo("Sécurité")') && page.includes('action:()=>goTo("Paramètres")')],
-  ["service-worker cache namespace is bumped for V82", sw.includes("sociality-unified-beta-v82-static-v1")],
+  ["service-worker cache namespace is bumped for V82", /sociality-unified-beta-v(?:8[2-9]|[9-9]\d+)-static-v1/.test(sw)],
 ];
 
 let failed = 0;

@@ -8,6 +8,7 @@ import {
   waitForUploadedMediaObject,
 } from "../../../../../../lib/server/sociality-media.js";
 import { randomUUID } from "node:crypto";
+import { canonicalSocialityPostId } from "../../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ function routeError(error) {
 export async function POST(request, context) {
   if (!sameOrigin(request)) return json({ ok: false, error: "Origine de requête non autorisée.", code: "ORIGIN_FORBIDDEN" }, 403);
   const { id, mediaId } = await context.params;
-  const postId = String(id || "");
+  const postId = canonicalSocialityPostId(id);
   const targetMediaId = String(mediaId || "");
   if (!UUID_RE.test(postId) || !UUID_RE.test(targetMediaId)) {
     return json({ ok: false, error: "Identifiant de publication ou de photo invalide.", code: "PHOTO_EDIT_ID_INVALID" }, 400);

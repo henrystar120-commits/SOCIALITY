@@ -1,5 +1,6 @@
 import { db, json, currentUser } from '../../../../../lib/server/sociality.js';
 import { sameOriginRequest } from '../../../../../lib/server/sociality-storage.js';
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,8 @@ export async function PATCH(request, context) {
   if (body.premiumNoWatermarkAllowed && !body.downloadAllowed) {
     return json({ ok: false, error: 'Le téléchargement doit être autorisé avant de permettre l’export Premium sans filigrane.' }, 400);
   }
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   try {
     return await db(async (client) => {
       const user = await currentUser(request, client);

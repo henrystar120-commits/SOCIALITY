@@ -2,14 +2,23 @@
  * Only public static assets are cached. Authenticated API responses, private
  * media, messages, posts and HTML documents are never stored by this worker.
  */
-const CACHE_NAME = "sociality-unified-beta-v82-static-v1";
+const CACHE_NAME = "sociality-unified-beta-v83-static-v1";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
   OFFLINE_URL,
   "/manifest.webmanifest",
   "/sociality-pwa-192.png",
   "/sociality-pwa-512.png",
-  "/sociality-pwa-maskable-512.png"
+  "/sociality-pwa-maskable-512.png",
+  "/backgrounds/sociality-fond-1.jpg",
+  "/backgrounds/sociality-fond-2.jpg",
+  "/backgrounds/sociality-fond-3.jpg",
+  "/backgrounds/sociality-fond-4.jpg",
+  "/backgrounds/sociality-fond-5.jpg",
+  "/backgrounds/sociality-fond-6.jpg",
+  "/backgrounds/sociality-fond-7.jpg",
+  "/backgrounds/sociality-fond-8.jpg",
+  "/backgrounds/sociality-fond-9.jpg"
 ];
 
 self.addEventListener("install", (event) => {
@@ -45,7 +54,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isStaticAsset = url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/sociality-pwa-") || url.pathname === "/manifest.webmanifest" || url.pathname === OFFLINE_URL;
+  const isStaticAsset = url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/sociality-pwa-") || url.pathname.startsWith("/backgrounds/") || url.pathname === "/manifest.webmanifest" || url.pathname === OFFLINE_URL;
   if (!isStaticAsset) return;
 
   event.respondWith((async () => {

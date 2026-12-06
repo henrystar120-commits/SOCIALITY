@@ -1,6 +1,7 @@
 import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
 import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
 import { createSocialityNotification } from "../../../../../lib/server/notifications.js";
+import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +10,8 @@ const ALLOWED_REACTIONS = new Set(["like", "love", "haha", "wow", "sad", "angry"
 
 export async function POST(request, context) {
   if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
-  const { id } = await context.params;
+  const { id: rawId } = await context.params;
+  const id = canonicalSocialityPostId(rawId);
   if (!id || String(id).length > 128) {
     return json({ ok: false, error: "Publication invalide." }, 400);
   }

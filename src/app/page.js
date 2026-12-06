@@ -1248,8 +1248,8 @@ export default function Home() {
   const [ledColor, setLedColor] = useState("#bdbdbd");
   const [ledIntensity, setLedIntensity] = useState("medium");
   const [ledEnabled, setLedEnabled] = useState(true);
-  const [wallpaperStyle, setWallpaperStyle] = useState("night");
-  const [wallpaperPromptSeen, setWallpaperPromptSeen] = useState(false);
+  const [wallpaperStyle, setWallpaperStyle] = useState("fond-2");
+  const [wallpaperPromptSeen, setWallpaperPromptSeen] = useState(true);
   const [wallpaperMediaKey, setWallpaperMediaKey] = useState("");
   const [wallpaperServerMediaId, setWallpaperServerMediaId] = useState("");
   const [wallpaperMediaType, setWallpaperMediaType] = useState("");
@@ -1309,7 +1309,7 @@ export default function Home() {
   const [savedThemes, setSavedThemes] = useState([]);
   const [subscriptionTier, setSubscriptionTier] = useState("Free");
   const [ftIdentity, setFtIdentity] = useState({ shareAvatar: true, shareHandle: true, shareBio: false, verified: false });
-  const [ftConnections, setFtConnections] = useState({ Gamity: false, Music: false, Workspace: false, SHOFT: false });
+  const [ftConnections, setFtConnections] = useState({ FTHouse: false, SHOFT: false, ReveIA: false, WAVE: false, Gamity: false, Music: false, Workspace: false });
   const [wellbeingSettings, setWellbeingSettings] = useState({ hideLikeCounts: false, hideViewCounts: false, focusMode: false, onlineStatus: true, smartNotifications: true, dailyLimitMinutes: 60, breakReminders: true });
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [creatorCalendarView, setCreatorCalendarView] = useState("Agenda");
@@ -1645,7 +1645,7 @@ export default function Home() {
         if (data.ledColor) setLedColor(data.ledColor);
         if (data.ledIntensity) setLedIntensity(data.ledIntensity);
         if (data.ledEnabled !== undefined) setLedEnabled(data.ledEnabled);
-        if (["crown", "city", "minimal", "night", "blue-depth", "golden-hour", "design", "custom"].includes(data.wallpaperStyle)) setWallpaperStyle(data.wallpaperStyle === "crown" ? "night" : data.wallpaperStyle);
+        if (["crown", "city", "minimal", "night", "blue-depth", "golden-hour", "design", "custom", ...Array.from({ length: 9 }, (_, index) => `fond-${index + 1}`)].includes(data.wallpaperStyle)) setWallpaperStyle(["crown", "night"].includes(data.wallpaperStyle) ? "fond-2" : data.wallpaperStyle);
         // Retain the neutral monochrome default, but restore an explicitly saved accent.
         setAccentColor(/^#[0-9a-f]{6}$/i.test(data.accentColor || "") ? data.accentColor : "#8f8f8f");
         if (Number.isFinite(data.navGlassOpacity)) setNavGlassOpacity(Math.min(88, Math.max(38, data.navGlassOpacity)));
@@ -1653,7 +1653,7 @@ export default function Home() {
         if (["compact", "comfortable", "spacious"].includes(data.uiDensity)) setUiDensity(data.uiDensity);
         if (["system", "rounded", "editorial"].includes(data.fontStyle)) setFontStyle(data.fontStyle);
         if (Number.isFinite(data.cardRadius)) setCardRadius(Math.min(30, Math.max(14, data.cardRadius)));
-        if (data.wallpaperPromptSeen !== undefined) setWallpaperPromptSeen(data.wallpaperPromptSeen);
+        if (data.wallpaperPromptSeen !== undefined) setWallpaperPromptSeen(true);
         if (data.wallpaperPattern) setWallpaperPattern(data.wallpaperPattern);
         if (data.wallpaperColorA) setWallpaperColorA(data.wallpaperColorA);
         if (data.wallpaperColorB) setWallpaperColorB(data.wallpaperColorB);
@@ -1676,7 +1676,7 @@ export default function Home() {
           setWallpaperMediaKey(data.wallpaperMediaKey);
           setWallpaperMediaType(data.wallpaperMediaType || "image");
           try { setWallpaperMediaUrl(await restoreSocialityMedia(data.wallpaperMediaKey)); }
-          catch (mediaError) { console.warn("Fond personnalisé indisponible", mediaError); setWallpaperStyle("night"); setWallpaperMediaKey(""); setWallpaperMediaType(""); }
+          catch (mediaError) { console.warn("Fond personnalisé indisponible", mediaError); setWallpaperStyle("fond-2"); setWallpaperMediaKey(""); setWallpaperMediaType(""); }
         }
         if (data.feedMode) setFeedMode(data.feedMode);
         if (Number.isFinite(data.recommendationIntensity)) setRecommendationIntensity(data.recommendationIntensity);
@@ -1702,7 +1702,7 @@ export default function Home() {
           });
         }
         if (data.ftIdentity) setFtIdentity(data.ftIdentity);
-        if (data.ftConnections) setFtConnections(data.ftConnections);
+        if (data.ftConnections && typeof data.ftConnections === "object") setFtConnections((current) => ({ ...current, ...data.ftConnections }));
         if (data.ftAccountEmail) { setFtAccountEmail(data.ftAccountEmail); setFtEmailDraft(data.ftAccountEmail); }
         if (data.ftEmailStatus) setFtEmailStatus(data.ftEmailStatus);
         if (data.wellbeingSettings) setWellbeingSettings(data.wellbeingSettings);
@@ -1816,7 +1816,7 @@ export default function Home() {
             setStoryArchive([]); setHighlights([]); setCloseFriends([]); setActiveStory(null); setModal("");
             // Never carry a previous account's private appearance media into a new account.
             setWallpaperServerMediaId(""); setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
-            setWallpaperStyle("night"); setWallpaperScope("global"); setWallpaperTargetPage("Accueil");
+            setWallpaperStyle("fond-2"); setWallpaperScope("global"); setWallpaperTargetPage("Accueil");
             setWallpaperAdjustments(DEFAULT_WALLPAPER_ADJUSTMENTS); setAppearancePalette(DEFAULT_APPEARANCE_PALETTE); setAppearancePaletteEnabled(false);
             setFontFamily("manrope"); setFontScale(100); setButtonRadius(14);
             setThemePreference("dark"); setWallpaperTone("dark"); setWallpaperDetectedTone("dark");
@@ -2445,7 +2445,7 @@ export default function Home() {
   const hideDiscoverPost = async (post) => {
     if (!post?.id) return;
     try {
-      await socialityRequest("/api/discover/hidden", { method: "POST", body: { postId: String(post.id) } });
+      await socialityRequest("/api/discover/hidden", { method: "POST", body: { postId: canonicalPostId(post) } });
       setDiscoverData((current) => ({ ...current, posts: current.posts.filter((item) => String(item.id) !== String(post.id)) }));
       notify("Publication masquée de tes découvertes.");
     } catch (error) {
@@ -2464,7 +2464,9 @@ export default function Home() {
   };
 
   const loadPostComments = async (postId, force = false) => {
-    const id = String(postId);
+    const id = canonicalPostId(postId);
+    const knownPost = [...posts, ...(discoverData.posts || []), ...reelServerPosts].find((item) => canonicalPostId(item) === id);
+    if (knownPost && !knownPost.serverBacked) { setCommentsLoaded((current) => ({ ...current, [id]: true })); return; }
     if (!force && (commentsLoaded[id] || commentsLoading[id])) return;
     setCommentsLoading((current) => ({ ...current, [id]: true }));
     try {
@@ -2478,7 +2480,7 @@ export default function Home() {
       setComments((current) => ({ ...current, [id]: items }));
       setCommentsLoaded((current) => ({ ...current, [id]: true }));
     } catch (error) {
-      notify(error?.message || "Impossible de charger les commentaires.");
+      if (!(await reconcileMissingPost(id, error))) notify(error?.message || "Impossible de charger les commentaires.");
     } finally {
       setCommentsLoading((current) => ({ ...current, [id]: false }));
     }
@@ -2528,7 +2530,7 @@ export default function Home() {
     schemaVersion: 1,
     themePreference,
     wallpaperTone,
-    wallpaperStyle: wallpaperStyle === "custom" && !wallpaperServerMediaId ? "night" : wallpaperStyle,
+    wallpaperStyle: wallpaperStyle === "custom" && !wallpaperServerMediaId ? "fond-2" : wallpaperStyle,
     wallpaperServerMediaId,
     wallpaperMediaType: wallpaperServerMediaId ? "image" : "",
     wallpaperScope,
@@ -2568,7 +2570,7 @@ export default function Home() {
     // V43 : garder une seule direction visuelle tant que le thème clair n'a pas été entièrement harmonisé.
     setThemePreference("dark");
     if (["auto", "light", "dark"].includes(data.wallpaperTone)) setWallpaperTone(data.wallpaperTone);
-    if (["crown", "city", "minimal", "night", "blue-depth", "golden-hour", "design", "custom"].includes(data.wallpaperStyle)) setWallpaperStyle(data.wallpaperStyle === "crown" ? "night" : data.wallpaperStyle);
+    if (["crown", "city", "minimal", "night", "blue-depth", "golden-hour", "design", "custom", ...Array.from({ length: 9 }, (_, index) => `fond-${index + 1}`)].includes(data.wallpaperStyle)) setWallpaperStyle(["crown", "night"].includes(data.wallpaperStyle) ? "fond-2" : data.wallpaperStyle);
     if (typeof data.wallpaperServerMediaId === "string") {
       setWallpaperServerMediaId(data.wallpaperServerMediaId);
       if (data.wallpaperServerMediaId) {
@@ -2577,7 +2579,7 @@ export default function Home() {
         setWallpaperStyle("custom");
       } else {
         setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl("");
-        if (data.wallpaperStyle !== "custom") setWallpaperStyle(data.wallpaperStyle === "crown" ? "night" : (data.wallpaperStyle || "night"));
+        if (data.wallpaperStyle !== "custom") setWallpaperStyle(["crown", "night"].includes(data.wallpaperStyle) ? "fond-2" : (data.wallpaperStyle || "fond-2"));
       }
     }
     if (data.wallpaperScope === "section" || data.wallpaperScope === "global") setWallpaperScope(data.wallpaperScope);
@@ -2834,44 +2836,112 @@ export default function Home() {
       phoneMedia.removeEventListener?.("change", syncChatPresentation);
     };
   }, [page, mobileChatOpen]);
+  const publishScheduledItemToServer = async (item) => {
+    if (item.poll) throw new Error("Les sondages programmés ne sont pas encore pris en charge côté serveur. Le brouillon reste en attente.");
+    const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
+    if ((item.mediaItems || []).some((media) => media.mediaKey && !mediaItems.find((restored) => restored.mediaKey === media.mediaKey)?.url)) {
+      throw new Error("Un média programmé est absent du stockage local. Réimporte-le depuis Brouillons.");
+    }
+    const visibility = ({ Public: "public", Abonnés: "followers", "Amis proches": "close_friends", Privé: "private" })[item.audience] || "public";
+    const content = String(item.text || "").trim();
+    let result;
+    let preparedMedia = null;
+    let completeStarted = false;
+    try {
+      if (mediaItems.length) {
+        const uploadFiles = [];
+        for (let index = 0; index < mediaItems.length; index += 1) {
+          const media = mediaItems[index];
+          if (!media.url) throw new Error(`Le média ${index + 1} n'est plus disponible. Réimporte-le.`);
+          const response = await fetch(media.url);
+          if (!response.ok) throw new Error(`Impossible de relire le média ${media.name || index + 1} (${response.status}).`);
+          const blob = await response.blob();
+          let file = new File([blob], media.name || `sociality-schedule-${index + 1}`, { type: media.type || blob.type || "application/octet-stream" });
+          // Images alone may be optimized. Video files are passed through without recompression,
+          // preserving the source dimensions, HDR metadata and original stream.
+          if (file.type.startsWith("image/")) file = await optimizeSocialityImageUpload(file);
+          uploadFiles.push(file);
+        }
+        preparedMedia = await socialityRequest("/api/posts/media-upload", {
+          method: "POST",
+          body: { action: "prepare", files: uploadFiles.map((file, index) => ({ fileName: file.name || mediaItems[index]?.name || `sociality-media-${index + 1}`, mimeType: file.type || mediaItems[index]?.type, sizeBytes: Number(file.size || 0) })) },
+        });
+        if (!preparedMedia?.ok || !Array.isArray(preparedMedia.items) || preparedMedia.items.length !== uploadFiles.length) throw new Error("Le serveur n'a pas préparé le transfert sécurisé des médias programmés.");
+        for (let index = 0; index < uploadFiles.length; index += 1) {
+          const signed = preparedMedia.items[index];
+          if (!signed?.uploadUrl || !signed?.ticket || !signed?.uploadHeaders) throw new Error(`Signature de transfert absente pour le média ${index + 1}.`);
+          await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("PUT", signed.uploadUrl, true);
+            Object.entries(signed.uploadHeaders).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+            xhr.timeout = 480000;
+            xhr.addEventListener("load", () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Échec du transfert du média ${index + 1} (HTTP ${xhr.status}).`)));
+            xhr.addEventListener("error", () => reject(new Error("Le navigateur ne peut pas joindre le stockage des médias.")));
+            xhr.addEventListener("timeout", () => reject(new Error(`Le transfert du média ${index + 1} a expiré.`)));
+            xhr.send(uploadFiles[index]);
+          });
+        }
+        completeStarted = true;
+        result = await socialityRequest("/api/posts/media-upload", {
+          method: "POST",
+          body: { action: "complete", postId: preparedMedia.postId, replaceMedia: false, tickets: preparedMedia.items.map((entry) => entry.ticket), content, visibility, category: item.category || "Tout", hashtags: Array.isArray(item.tags) ? item.tags : [], mentions: Array.isArray(item.mentions) ? item.mentions : [], location: String(item.location || "") },
+        });
+      } else {
+        const form = new FormData();
+        form.set("content", content); form.set("visibility", visibility); form.set("category", item.category || "Tout");
+        form.set("hashtags", Array.isArray(item.tags) ? item.tags.join(", ") : String(item.tags || ""));
+        form.set("mentions", Array.isArray(item.mentions) ? item.mentions.join(", ") : String(item.mentions || ""));
+        form.set("location", String(item.location || ""));
+        result = await socialityRequest("/api/posts", { method: "POST", body: form });
+      }
+      const row = result?.post;
+      if (!row?.id) throw new Error("Le serveur n'a pas confirmé l'enregistrement de la publication programmée.");
+      return mapServerPost({ ...row, username: profile.username, display_name: profile.name, avatar_url: profile.avatar }, serverUserId);
+    } catch (error) {
+      if (preparedMedia?.items?.length && !completeStarted) {
+        await socialityRequest("/api/posts/media-upload", { method: "POST", body: { action: "abort", tickets: preparedMedia.items.map((entry) => entry.ticket) } }).catch(() => {});
+      }
+      throw error;
+    }
+  };
+
   useEffect(() => {
     const publishDuePosts = async () => {
+      if (serverAuthStatus !== "authenticated" || !serverUserId) return;
       const now = Date.now();
-      const due = scheduledPosts.filter((item) => new Date(item.scheduledAt).getTime() <= now && !scheduledProcessingRef.current.has(item.id));
+      const due = scheduledPosts.filter((item) => {
+        const dueAt = new Date(item.scheduledAt).getTime();
+        const ownerMatches = Boolean(item.ownerId) && String(item.ownerId) === String(serverUserId);
+        const retryAllowed = !item.lastAttemptAt || now - Number(item.lastAttemptAt) > 60_000;
+        return Number.isFinite(dueAt) && dueAt <= now && ownerMatches && retryAllowed && !scheduledProcessingRef.current.has(item.id);
+      });
       if (!due.length) return;
       due.forEach((item) => scheduledProcessingRef.current.add(item.id));
-      const prepared = [];
-      const succeededIds = new Set();
-      const failures = [];
-      for (const item of due) {
-        try {
-          const mediaItems = await restoreLocalMediaList(item.mediaItems || [], "url");
-          if ((item.mediaItems || []).some((media) => media.mediaKey && !mediaItems.find((restored) => restored.mediaKey === media.mediaKey)?.url)) {
-            throw new Error("Un média programmé est absent du stockage local.");
+      const published = []; const succeededIds = new Set(); const failures = [];
+      try {
+        for (const item of due) {
+          try { published.push(await publishScheduledItemToServer(item)); succeededIds.add(item.id); }
+          catch (error) {
+            failures.push({ id: item.id, message: error?.message || "Erreur de publication inconnue" });
+            console.warn("SOCIALITY_SCHEDULED_POST_PUBLISH_FAILED", { id: item.id, status: error?.status || 0, code: error?.code || error?.payload?.code || "UNKNOWN" });
           }
-          prepared.push({
-            id: `scheduled-post-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
-            author: { ...profile }, category: item.category || "Lifestyle", time: "Programmée · à l'instant", createdAt: now,
-            text: item.text || "", image: mediaItems[0]?.url || "", mediaKey: mediaItems[0]?.mediaKey || "",
-            mediaType: item.mediaType || (mediaItems[0]?.type?.startsWith("video/") ? "video" : (mediaItems.length ? "image" : undefined)),
-            mediaItems, likes: 0, comments: 0, own: true, audience: item.audience || "Public", tags: item.tags || [], mentions: item.mentions || [], location: item.location || "", poll: item.poll || null,
-          });
-          succeededIds.add(item.id);
-        } catch (error) {
-          failures.push({ id: item.id, message: error?.message || "Erreur média inconnue" });
-          console.warn("Publication programmée conservée", item.id, error);
         }
-      }
-      if (prepared.length) setPosts((current) => [...prepared, ...current]);
-      if (succeededIds.size) setScheduledPosts((current) => current.filter((item) => !succeededIds.has(item.id)));
-      if (failures.length) setToast(`${prepared.length} publication(s) publiée(s). ${failures.length} conservée(s) : média à vérifier dans Brouillons/programmations.`);
-      else if (prepared.length) setToast(`${prepared.length} publication(s) programmée(s) mise(s) en ligne sur cet appareil.`);
-      due.forEach((item) => scheduledProcessingRef.current.delete(item.id));
+        if (published.length) setPosts((current) => [...published, ...current.filter((item) => !published.some((entry) => String(entry.id) === String(item.id)))].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+        if (succeededIds.size) setScheduledPosts((current) => current.filter((item) => !succeededIds.has(item.id)));
+        if (failures.length) {
+          const messagesById = new Map(failures.map((failure) => [failure.id, failure.message]));
+          setScheduledPosts((current) => current.map((item) => messagesById.has(item.id) ? { ...item, lastAttemptAt: Date.now(), lastError: messagesById.get(item.id) } : item));
+          setToast(`${published.length} publication(s) envoyée(s) au serveur. ${failures.length} programmation(s) conservée(s) : ${failures[0].message}`);
+        } else if (published.length) {
+          setToast(`${published.length} publication(s) programmée(s) publiée(s) sur SOCIALITY.`);
+          void refreshServerFeed({ silent: true });
+        }
+      } finally { due.forEach((item) => scheduledProcessingRef.current.delete(item.id)); }
     };
-    publishDuePosts();
-    const timer = window.setInterval(publishDuePosts, 15000);
+    void publishDuePosts();
+    const timer = window.setInterval(() => void publishDuePosts(), 15000);
     return () => window.clearInterval(timer);
-  }, [scheduledPosts, profile]);
+  }, [scheduledPosts, profile, serverAuthStatus, serverUserId]);
 
 
   useEffect(() => {
@@ -3264,8 +3334,8 @@ export default function Home() {
   }, [page, serverAuthStatus]);
 
   const chooseWallpaper = (requestedStyle) => {
-    const style = requestedStyle === "crown" ? "night" : requestedStyle;
-    if (!["city", "minimal", "night", "blue-depth", "golden-hour"].includes(style)) return;
+    const style = ["crown", "night"].includes(requestedStyle) ? "fond-2" : requestedStyle;
+    if (!["city", "minimal", "night", "blue-depth", "golden-hour", ...Array.from({ length: 9 }, (_, index) => `fond-${index + 1}`)].includes(style)) return;
     setWallpaperStyle(style);
     setWallpaperScope("global");
     setWallpaperMediaKey("");
@@ -3273,10 +3343,10 @@ export default function Home() {
     setWallpaperMediaType("");
     setWallpaperMediaUrl("");
     setWallpaperTone("auto");
-    setWallpaperDetectedTone(["night", "blue-depth", "golden-hour"].includes(style) ? "dark" : "light");
+    setWallpaperDetectedTone(["night", "blue-depth", "golden-hour", ...Array.from({ length: 9 }, (_, index) => `fond-${index + 1}`)].includes(style) ? "dark" : "light");
     setWallpaperPromptSeen(true);
     setModal("");
-    const names = { city: "City", minimal: "Minimal", night: "City Night", "blue-depth": "Blue Depth", "golden-hour": "Golden Hour" };
+    const names = { city: "City", minimal: "Minimal", night: "City Night", "blue-depth": "Blue Depth", "golden-hour": "Golden Hour", ...Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`fond-${index + 1}`, `Fond ${index + 1}`])) };
     notify(`Le fond ${names[style]} est activé. Tu peux le changer à tout moment dans Personnalisation.`);
   };
 
@@ -3323,7 +3393,7 @@ export default function Home() {
   const applySavedTheme = async (theme) => {
     setWallpaperTone(theme.wallpaperTone || "dark");
     setThemePreference("dark");
-    setWallpaperStyle(theme.wallpaperStyle === "crown" ? "night" : (theme.wallpaperStyle || "night"));
+    setWallpaperStyle(["crown", "night"].includes(theme.wallpaperStyle) ? "fond-2" : (theme.wallpaperStyle || "fond-2"));
     setWallpaperPattern(theme.wallpaperPattern || "orbits");
     setWallpaperColorA(theme.wallpaperColorA || "#f1f4fa");
     setWallpaperColorB(theme.wallpaperColorB || "#cbd5e8");
@@ -3478,9 +3548,9 @@ export default function Home() {
     if (!wallpaperServerMediaId) return;
     try {
       const result = await socialityRequest(`/api/preferences/media/${encodeURIComponent(wallpaperServerMediaId)}`, { method: "DELETE" });
-      setWallpaperServerMediaId(""); setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl(""); setWallpaperStyle("night");
+      setWallpaperServerMediaId(""); setWallpaperMediaKey(""); setWallpaperMediaType(""); setWallpaperMediaUrl(""); setWallpaperStyle("fond-2");
       setSavedThemes((items) => items.map((theme) => theme.wallpaperServerMediaId === wallpaperServerMediaId
-        ? { ...theme, wallpaperServerMediaId: "", wallpaperStyle: "night" } : theme));
+        ? { ...theme, wallpaperServerMediaId: "", wallpaperStyle: "fond-2" } : theme));
       appearanceSyncRef.current.revision = Number(result.revision || appearanceSyncRef.current.revision + 1);
       appearanceSyncRef.current.lastSynced = "";
       notify("Le fond a été supprimé du stockage privé de ton compte.");
@@ -3767,7 +3837,7 @@ export default function Home() {
           if (!item.file) throw new Error(`Le fichier « ${item.name || "média"} » n'est plus disponible. Réimporte-le avant de publier.`);
           form.append("media", item.file, item.name || item.file.name || "media");
         }
-        const endpoint = editing ? `/api/posts/${encodeURIComponent(editing.id)}` : "/api/posts";
+        const endpoint = editing ? `/api/posts/${encodeURIComponent(canonicalPostId(editing))}` : "/api/posts";
         result = await socialityRequest(endpoint, { method: editing ? "PATCH" : "POST", body: form });
       }
 
@@ -4313,9 +4383,21 @@ export default function Home() {
   };
 
   const toggleLike = async (post) => {
-    if (!requireAccount()) return;
+    if (!post?.id || !requireAccount()) return;
+    if (!post.serverBacked) {
+      const active = !(liked[post.id] || post.likedByMe);
+      setLiked((current) => ({ ...current, [post.id]: active }));
+      const localReaction = (item) => canonicalPostId(item) === canonicalPostId(post) ? { ...item, likedByMe: active, likes: Math.max(0, Number(item.likes || 0) + (active ? 1 : -1)) } : item;
+      setPosts((current) => current.map(localReaction));
+      setDiscoverData((current) => ({ ...current, posts: current.posts.map(localReaction) }));
+      setProfilePostDetail((current) => current && current.id === post.id ? localReaction(current) : current);
+      if (active) recordPostSignal(post, 0.6);
+      notify("Réaction enregistrée sur cet appareil pour ce contenu local.");
+      return;
+    }
+    const postId = canonicalPostId(post);
     try {
-      const result = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/reaction`, {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/reaction`, {
         method: "POST", body: { reaction: "like" },
       });
       const active = result.active === true;
@@ -4323,14 +4405,14 @@ export default function Home() {
       const countDelta = Number.isFinite(Number(result.countDelta))
         ? Number(result.countDelta)
         : (result.countChanged ? (active ? 1 : -1) : 0);
-      const applyReaction = (item) => item.id === post.id
+      const applyReaction = (item) => canonicalPostId(item) === postId
         ? { ...item, likedByMe: active, myReaction: result.reaction || null, likes: Math.max(0, Number(item.likes || 0) + countDelta) }
         : item;
       setPosts((current) => current.map(applyReaction));
       setDiscoverData((current) => ({ ...current, posts: current.posts.map(applyReaction) }));
       setProfilePostDetail((current) => current && current.id === post.id ? applyReaction(current) : current);
     } catch (error) {
-      notify(error?.message || "La réaction n'a pas été enregistrée sur le serveur.");
+      if (!(await reconcileMissingPost(post, error))) notify(error?.message || "La réaction n'a pas été enregistrée sur le serveur.");
     }
   };
 
@@ -4344,17 +4426,19 @@ export default function Home() {
       return;
     }
     if (!requireAccount()) return;
+    const postId = canonicalPostId(post);
+    if (!postId) return notify("Identifiant de publication invalide. Actualise le fil.");
     try {
-      const result = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/save`, { method: "POST", body: {} });
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/save`, { method: "POST", body: {} });
       setSaved((current) => ({ ...current, [post.id]: result.saved === true }));
-      const applySaved = (item) => String(item.id) === String(post.id) ? { ...item, savedByMe: result.saved === true } : item;
+      const applySaved = (item) => canonicalPostId(item) === postId ? { ...item, savedByMe: result.saved === true } : item;
       setPosts((current) => current.map(applySaved));
       setDiscoverData((current) => ({ ...current, posts: current.posts.map(applySaved) }));
       setReelServerPosts((current) => current.map(applySaved));
       if (result.saved) recordPostSignal(post, 0.95);
       notify(result.saved ? "Publication enregistrée dans tes favoris." : "Publication retirée de tes favoris.");
     } catch (error) {
-      notify(error?.message || "Impossible de modifier tes favoris.");
+      if (!(await reconcileMissingPost(post, error))) notify(error?.message || "Impossible de modifier tes favoris.");
     }
   };
 
@@ -4522,26 +4606,39 @@ export default function Home() {
   }, [page, serverAuthStatus, serverUserId]);
 
   const publishComment = async (post) => {
-    if (!requireAccount()) return;
+    if (!post?.id || !requireAccount()) return;
     const text = commentDraft[post.id]?.trim();
     if (!text) return;
+    if (!post.serverBacked) {
+      const localComment = { id: `local-comment-${Date.now()}`, author: profile.nickname || profile.name || "Moi", username: profile.username || "", avatar: profile.avatar || "", text, createdAt: new Date().toISOString(), replies: [], serverBacked: false };
+      setComments((current) => ({ ...current, [post.id]: [...(current[post.id] || []), localComment] }));
+      setCommentsLoaded((current) => ({ ...current, [post.id]: true }));
+      setCommentDraft((current) => ({ ...current, [post.id]: "" }));
+      const localCount = (item) => canonicalPostId(item) === canonicalPostId(post) ? { ...item, comments: Number(item.comments || 0) + 1 } : item;
+      setPosts((current) => current.map(localCount));
+      setDiscoverData((current) => ({ ...current, posts: current.posts.map(localCount) }));
+      notify("Commentaire conservé localement. Ce contenu n'est pas encore relié au serveur.");
+      return;
+    }
+    const postId = canonicalPostId(post);
     try {
-      await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/comments`, {
+      await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, {
         method: "POST", body: { content: text },
       });
       setCommentDraft((current) => ({ ...current, [post.id]: "" }));
-      const addCommentCount = (item) => item.id === post.id ? { ...item, comments: Number(item.comments || 0) + 1 } : item;
+      const addCommentCount = (item) => canonicalPostId(item) === postId ? { ...item, comments: Number(item.comments || 0) + 1 } : item;
       setPosts((current) => current.map(addCommentCount));
       setDiscoverData((current) => ({ ...current, posts: current.posts.map(addCommentCount) }));
       setProfilePostDetail((current) => current && current.id === post.id ? addCommentCount(current) : current);
       await loadPostComments(post.id, true);
       notify("Commentaire publié.");
     } catch (error) {
-      notify(error?.message || "Le commentaire n'a pas été enregistré. Ton texte est conservé.");
+      if (!(await reconcileMissingPost(post, error))) notify(error?.message || "Le commentaire n'a pas été enregistré. Ton texte est conservé.");
     }
   };
 
   const sharePost = async (post) => {
+    const postId = canonicalPostId(post);
     const shareText = `Publication de ${post.author?.name || "SOCIALITY"} sur SOCIALITY`;
     let target = "copy_link";
     try {
@@ -4557,12 +4654,12 @@ export default function Home() {
       }
       if (post?.serverBacked && serverAuthStatus === "authenticated") {
         try {
-          const savedShare = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/share`, { method: "POST", body: { target } });
-          const applyShares = (item) => String(item.id) === String(post.id) ? { ...item, shares: Number(savedShare.shares || 0) } : item;
+          const savedShare = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/share`, { method: "POST", body: { target } });
+          const applyShares = (item) => canonicalPostId(item) === postId ? { ...item, shares: Number(savedShare.shares || 0) } : item;
           setPosts((current) => current.map(applyShares));
           setDiscoverData((current) => ({ ...current, posts: current.posts.map(applyShares) }));
           setReelServerPosts((current) => current.map(applyShares));
-        } catch (error) { notify(`Lien partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
+        } catch (error) { if (!(await reconcileMissingPost(post, error))) notify(`Lien partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
       }
     } catch (error) {
       if (error?.name !== "AbortError") notify("Le partage n'a pas pu être ouvert.");
@@ -4639,7 +4736,7 @@ export default function Home() {
     const downloadAllowed = changes.downloadAllowed ?? post.downloadAllowed === true;
     const premiumNoWatermarkAllowed = changes.premiumNoWatermarkAllowed ?? post.premiumNoWatermarkAllowed === true;
     try {
-      const result = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/download-permissions`, {
+      const result = await socialityRequest(`/api/posts/${encodeURIComponent(canonicalPostId(post))}/download-permissions`, {
         method: "PATCH", body: { downloadAllowed, premiumNoWatermarkAllowed },
       });
       setPosts((current) => current.map((item) => String(item.id) === String(post.id) ? { ...item, downloadAllowed: result.permissions.download_allowed, premiumNoWatermarkAllowed: result.permissions.premium_no_watermark_allowed } : item));
@@ -4654,7 +4751,7 @@ export default function Home() {
     if (!media?.id) return notify("Aucun fichier vidéo exportable n'est associé à cette publication.");
     setExportingPostId(String(post.id));
     try {
-      const created = await socialityRequest(`/api/posts/${encodeURIComponent(post.id)}/export`, { method: "POST", body: { mediaId: media.id } });
+      const created = await socialityRequest(`/api/posts/${encodeURIComponent(canonicalPostId(post))}/export`, { method: "POST", body: { mediaId: media.id } });
       let job = created.job;
       for (let attempt = 0; attempt < 45; attempt += 1) {
         if (job?.status === "completed" && job.downloadUrl) {
@@ -4691,17 +4788,31 @@ export default function Home() {
     setMessagesTab("Tout");
     setMessagesLoadError("");
     setActiveChat("");
-    setMobileChatOpen(false);
+    setMobileChatOpen(true);
+    setMessagesLoadError("Ouverture de la conversation…");
     setPage("Messages");
 
     if (directConversationId) {
+      const directContact = {
+        id: directConversationId, conversationId: directConversationId,
+        userId: String(person?.id || ""), username,
+        name: person?.name || person?.displayName || username || "Conversation",
+        handle: person?.handle || (username ? `@${username}` : ""),
+        avatar: person?.avatar || person?.avatarUrl || "", description: "", visibility: "Privé",
+        group: false, members: 2, memberIds: [String(person?.id || "")],
+        memberProfiles: person?.id ? [{ id: String(person.id), userId: String(person.id), username, name: person?.name || username, avatar: person?.avatar || "", serverBacked: true }] : [],
+        lastMessage: "", lastMessageAt: null, serverBacked: true,
+      };
+      setChatContacts((current) => [directContact, ...current.filter((item) => String(item.id) !== directConversationId)]);
       setActiveChat(directConversationId);
+      setMessagesLoadError("");
       setMobileChatOpen(true);
       return;
     }
 
     if (!username) {
       const message = "Ce profil ne possède pas de pseudo serveur pour ouvrir une conversation.";
+      setMobileChatOpen(false);
       setMessagesLoadError(message);
       notify(message);
       return;
@@ -4713,13 +4824,14 @@ export default function Home() {
     });
     if (existingConversation?.id) {
       setActiveChat(String(existingConversation.id));
+      setMessagesLoadError("");
       setMobileChatOpen(true);
       return;
     }
 
     try {
       const result = await socialityRequest("/api/conversations", { method: "POST", body: { username } });
-      const conversationId = String(result.conversationId || "");
+      const conversationId = String(result.conversationId || result.conversation?.id || result.id || "");
       if (!conversationId) throw new Error("Le serveur n'a pas retourné d'identifiant de conversation.");
       const fallbackConversation = {
         id: conversationId, conversationId, userId: String(person?.id || ""), username,
@@ -4992,7 +5104,7 @@ export default function Home() {
       const mediaItems = await persistMediaItems(selected);
       const pollOptions = draftPollOptions.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 4);
       const poll = draftPollQuestion.trim() && pollOptions.length >= 2 ? { question: draftPollQuestion.trim(), options: pollOptions, votes: {}, voted: false } : null;
-      setScheduledPosts((current) => [{ id: `scheduled-${Date.now()}`, text: draft, category: draftCategory, mediaItems, image: mediaItems[0]?.url || "", mediaKey: mediaItems[0]?.mediaKey || "", mediaType: mediaItems[0]?.type?.startsWith("video/") ? "video" : mediaItems.length ? "image" : undefined, audience: draftAudience, tags: draftTags.split(/[ ,]+/).map((tag)=>tag.replace(/^#/,"")).filter(Boolean), mentions: draftMentions.split(/[ ,]+/).map((tag)=>tag.startsWith("@")?tag:`@${tag}`).filter((tag)=>tag.length>1), location: draftLocation.trim(), poll, scheduledAt: draftScheduleAt, createdAt: Date.now() }, ...current]);
+      setScheduledPosts((current) => [{ id: `scheduled-${Date.now()}`, ownerId: serverUserId, text: draft, category: draftCategory, mediaItems, image: mediaItems[0]?.url || "", mediaKey: mediaItems[0]?.mediaKey || "", mediaType: mediaItems[0]?.type?.startsWith("video/") ? "video" : mediaItems.length ? "image" : undefined, audience: draftAudience, tags: draftTags.split(/[ ,]+/).map((tag)=>tag.replace(/^#/,"")).filter(Boolean), mentions: draftMentions.split(/[ ,]+/).map((tag)=>tag.startsWith("@")?tag:`@${tag}`).filter((tag)=>tag.length>1), location: draftLocation.trim(), poll, scheduledAt: draftScheduleAt, createdAt: Date.now() }, ...current]);
       setDraft(""); setDraftMedia(null); setDraftMediaList([]); setModal(""); setDraftScheduleAt("");
       notify("Publication et médias programmés localement. Le navigateur doit rester ouvert à l'heure prévue.");
     } catch (error) { notify(error?.message || "Impossible de programmer cette publication."); }
@@ -5013,6 +5125,8 @@ export default function Home() {
     const activeIds = [serverUserId, profile?.id].map((value) => String(value || "").trim().toLowerCase()).filter(Boolean);
     return post.own === true || Boolean(authorId && activeIds.some((activeId) => authorId === activeId));
   };
+
+  const canonicalPostId = (value) => String(value && typeof value === "object" ? value.id || "" : value || "").replace(/^post-/, "").trim();
 
   const removeDeletedPostEverywhere = (rawId) => {
     const removedId = String(rawId || "").replace(/^post-/, "");
@@ -5043,10 +5157,24 @@ export default function Home() {
     }
   };
 
+  const reconcileMissingPost = async (postOrId, error) => {
+    const status = Number(error?.status || error?.response?.status || 0);
+    const code = String(error?.code || error?.payload?.code || "");
+    if (status !== 404 && !["POST_NOT_FOUND", "PUBLICATION_NOT_FOUND", "RESOURCE_NOT_FOUND"].includes(code)) return false;
+    const rawId = typeof postOrId === "object" ? postOrId?.id : postOrId;
+    const id = String(rawId || "").replace(/^post-/, "");
+    if (id) removeDeletedPostEverywhere(id);
+    void refreshServerFeed({ silent: true }).catch(() => false);
+    setDiscoverRefresh((value) => value + 1);
+    setReelsRetryToken((value) => value + 1);
+    notify("Ce contenu a été retiré ou n'est plus accessible. SOCIALITY a actualisé le fil.");
+    return true;
+  };
+
   const deletePost = async (post) => {
     setOpenPostMenu(null);
     if (!post?.serverBacked || !post?.id) return notify("Cette publication n'est pas reliée au serveur. Recharge le fil avant de la supprimer.");
-    const removedId = String(post.id).replace(/^post-/, "");
+    const removedId = canonicalPostId(post);
     if (!removedId || removedId.length > 160) return notify("Identifiant de publication invalide. Actualise le fil et réessaie.");
     if (deletingPostIds[removedId]) return;
     if (!window.confirm("Supprimer définitivement cette publication, ses photos/vidéos et ses Réels associés ? Cette action ne peut pas être annulée.")) return;
@@ -5111,7 +5239,7 @@ export default function Home() {
   const saveRetouchedPhoto = async (media, file) => {
     const target = photoEditorTarget;
     if (!target?.post?.id || !media?.id || !(file instanceof File)) throw new Error("La publication ou le fichier retouché est introuvable.");
-    const postId = String(target.post.id).replace(/^post-/, "");
+    const postId = canonicalPostId(target.post);
     const mediaId = String(media.id);
     const endpoint = `/api/posts/${encodeURIComponent(postId)}/media/${encodeURIComponent(mediaId)}`;
     const prepared = await socialityRequest(endpoint, { method: "POST", body: {
@@ -5159,7 +5287,7 @@ export default function Home() {
     const details = String(window.prompt("Détails facultatifs pour aider l'équipe de modération (1 200 caractères maximum).", "") || "").trim().slice(0, 1200);
     try {
       const targetType = post.mediaType === "video" ? "video" : "post";
-      const result = await socialityRequest("/api/reports", { method: "POST", body: { targetType, targetId: String(post.id), reason, details } });
+      const result = await socialityRequest("/api/reports", { method: "POST", body: { targetType, targetId: canonicalPostId(post), reason, details } });
       notify(result.duplicate ? "Ce contenu a déjà été signalé récemment." : "Signalement transmis au centre de modération SOCIALITY.");
     } catch (error) {
       notify(error?.message || "Le signalement n'a pas pu être transmis.");
@@ -5479,8 +5607,10 @@ export default function Home() {
   };
 
   const loadReelComments = async (reel, force = false) => {
-    const postId = String(reel?.postId || "");
+    const postId = canonicalPostId(reel?.postId);
+    const sourcePost = reelServerPosts.find((post) => String(post.id).replace(/^post-/, "") === postId);
     if (!postId || (!force && Object.prototype.hasOwnProperty.call(reelComments, reel.id))) return;
+    if (sourcePost && !sourcePost.serverBacked) { setReelComments((current) => ({ ...current, [reel.id]: [] })); return; }
     setReelCommentsLoading((current) => ({ ...current, [reel.id]: true }));
     try {
       const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, { method: "GET" });
@@ -5494,7 +5624,7 @@ export default function Home() {
         .map((comment) => ({ ...comment, replies: rows.filter((reply) => reply.parentCommentId === comment.id) }));
       setReelComments((current) => ({ ...current, [reel.id]: items }));
     } catch (error) {
-      notify(error?.message || "Les commentaires de ce Réel n'ont pas pu être chargés.");
+      if (!(await reconcileMissingPost(postId, error))) notify(error?.message || "Les commentaires de ce Réel n'ont pas pu être chargés.");
     } finally {
       setReelCommentsLoading((current) => ({ ...current, [reel.id]: false }));
     }
@@ -5504,46 +5634,70 @@ export default function Home() {
     event?.preventDefault();
     if (!requireAccount()) return;
     const reel = activeReel;
-    const postId = String(reel?.postId || "");
+    const postId = canonicalPostId(reel?.postId);
     const content = reelCommentDraft.trim();
     if (!postId || !content) return;
+    const sourcePost = reelServerPosts.find((post) => String(post.id).replace(/^post-/, "") === postId);
+    if (sourcePost && !sourcePost.serverBacked) {
+      setReelComments((current) => ({ ...current, [reel.id]: [...(current[reel.id] || []), { id: `local-reel-comment-${Date.now()}`, author: profile.name || "Moi", username: profile.username || "", avatar: profile.avatar || "", text: content, replies: [], createdAt: new Date().toISOString() }] }));
+      setReelCommentDraft(""); setReelReplyTo(null);
+      notify("Commentaire ajouté localement à ce Réel.");
+      return;
+    }
     try {
       await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/comments`, { method: "POST", body: { content, parentCommentId: reelReplyTo || undefined } });
       setReelCommentDraft("");
       setReelReplyTo(null);
       await loadReelComments(reel, true);
-      setReelServerPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
-      setPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
+      setReelServerPosts((current) => current.map((post) => canonicalPostId(post) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
+      setPosts((current) => current.map((post) => canonicalPostId(post) === postId ? { ...post, comments: Number(post.comments || 0) + 1 } : post));
       notify("Commentaire publié.");
-    } catch (error) { notify(error?.message || "Le commentaire n'a pas été enregistré."); }
+    } catch (error) { if (!(await reconcileMissingPost(postId, error))) notify(error?.message || "Le commentaire n'a pas été enregistré."); }
   };
 
   const toggleReelLike = async (reel) => {
     if (!requireAccount()) return;
-    const postId = String(reel?.postId || "");
+    const postId = canonicalPostId(reel?.postId);
     if (!postId) return;
+    const sourcePost = reelServerPosts.find((post) => String(post.id).replace(/^post-/, "") === postId);
+    if (sourcePost && !sourcePost.serverBacked) {
+      const active = !(reelLikes[reel.id] ?? reel.likedByMe);
+      setReelLikes((current) => ({ ...current, [reel.id]: active }));
+      setLiked((current) => ({ ...current, [postId]: active }));
+      setReelServerPosts((current) => current.map((post) => canonicalPostId(post) === postId ? { ...post, likedByMe: active, likes: Math.max(0, Number(post.likes || 0) + (active ? 1 : -1)) } : post));
+      notify("Réaction enregistrée localement.");
+      return;
+    }
     try {
       const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/reaction`, { method: "POST", body: { reaction: "like" } });
       const active = result.active === true;
       const delta = Number.isFinite(Number(result.countDelta)) ? Number(result.countDelta) : (active ? 1 : -1);
       setReelLikes((current) => ({ ...current, [reel.id]: active }));
-      const applyLike = (post) => String(post.id) === postId ? { ...post, likedByMe: active, myReaction: result.reaction || null, likes: Math.max(0, Number(post.likes || 0) + delta) } : post;
+      const applyLike = (post) => canonicalPostId(post) === postId ? { ...post, likedByMe: active, myReaction: result.reaction || null, likes: Math.max(0, Number(post.likes || 0) + delta) } : post;
       setReelServerPosts((current) => current.map(applyLike));
       setPosts((current) => current.map(applyLike));
       setLiked((current) => ({ ...current, [postId]: active }));
-    } catch (error) { notify(error?.message || "La réaction n'a pas été enregistrée."); }
+    } catch (error) { if (!(await reconcileMissingPost(postId, error))) notify(error?.message || "La réaction n'a pas été enregistrée."); }
   };
 
   const toggleReelSave = async (reel) => {
     if (!requireAccount()) return;
-    const postId = String(reel?.postId || "");
+    const postId = canonicalPostId(reel?.postId);
     if (!postId) return;
+    const sourcePost = reelServerPosts.find((post) => String(post.id).replace(/^post-/, "") === postId);
+    if (sourcePost && !sourcePost.serverBacked) {
+      const next = !(saved[postId] ?? reel.savedByMe);
+      setSaved((current) => ({ ...current, [postId]: next }));
+      setReelServerPosts((current) => current.map((post) => canonicalPostId(post) === postId ? { ...post, savedByMe: next } : post));
+      notify(next ? "Réel enregistré localement." : "Réel retiré des favoris locaux.");
+      return;
+    }
     try {
       const result = await socialityRequest(`/api/posts/${encodeURIComponent(postId)}/save`, { method: "POST", body: {} });
       setSaved((current) => ({ ...current, [postId]: result.saved === true }));
-      setReelServerPosts((current) => current.map((post) => String(post.id) === postId ? { ...post, savedByMe: result.saved === true } : post));
+      setReelServerPosts((current) => current.map((post) => canonicalPostId(post) === postId ? { ...post, savedByMe: result.saved === true } : post));
       notify(result.saved ? "Réel ajouté à tes favoris." : "Réel retiré de tes favoris.");
-    } catch (error) { notify(error?.message || "Impossible de modifier tes favoris."); }
+    } catch (error) { if (!(await reconcileMissingPost(postId, error))) notify(error?.message || "Impossible de modifier tes favoris."); }
   };
 
   const shareReel = async (reel) => {
@@ -5559,9 +5713,9 @@ export default function Home() {
       } else { notify("Le partage n'est pas pris en charge par ce navigateur."); return; }
       if (reel?.postId && serverAuthStatus === "authenticated") {
         try {
-          const result = await socialityRequest(`/api/posts/${encodeURIComponent(reel.postId)}/share`, { method: "POST", body: { target } });
-          setReelServerPosts((current) => current.map((post) => String(post.id) === String(reel.postId) ? { ...post, shares: Number(result.shares || 0) } : post));
-        } catch (error) { notify(`Réel partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
+          const result = await socialityRequest(`/api/posts/${encodeURIComponent(canonicalPostId(reel.postId))}/share`, { method: "POST", body: { target } });
+          setReelServerPosts((current) => current.map((post) => canonicalPostId(post) === canonicalPostId(reel.postId) ? { ...post, shares: Number(result.shares || 0) } : post));
+        } catch (error) { if (!(await reconcileMissingPost(reel.postId, error))) notify(`Réel partagé, mais le compteur n'a pas été enregistré : ${error?.message || "erreur serveur"}`); }
       }
     } catch (error) {
       if (error?.name !== "AbortError") notify("Partage indisponible sur cet appareil.");
@@ -5634,7 +5788,23 @@ export default function Home() {
     const activitySummary = () => `Voici l'activité actuellement enregistrée sur cet appareil : ${posts.length} publication(s), ${stories.length} story(s), ${Object.values(chatMessages).reduce((total, messages) => total + messages.length, 0)} message(s) et ${Object.keys(following).filter((key) => following[key]).length} compte(s) suivi(s). Ces chiffres décrivent les données chargées ici, pas des statistiques globales du réseau.`;
     const accentNames = [{ match: /violet|mauve|og|original/, color: "#a78bfa", label: "Violet OG" }, { match: /bleu|blue|glacier/, color: "#65a9ff", label: "Bleu glacier" }, { match: /cyan|turquoise|teal/, color: "#57c5d8", label: "Turquoise" }, { match: /vert|green/, color: "#75c99a", label: "Vert" }, { match: /argent|gris|silver|neutre/, color: "#aeb8c7", label: "Argent" }];
 
-    if (/^(salut|bonjour|bonsoir|yo|hey|coucou|hello)\b/.test(lower)) {
+    const navigationIntents = [
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(message|messages|messagerie|inbox)\b/, destination: "Messages", label: "tes messages" },
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(profil|mon compte)\b/, destination: "Profil", label: "ton profil" },
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(reels|réels|réel|reel|vidéos courtes)\b/, destination: "Réels", label: "les Réels" },
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(discover|découvrir|explorer)\b/, destination: "Découvrir", label: "Discover" },
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(accueil|fil d'actualité|fil)\b/, destination: "Accueil", label: "l'accueil" },
+      { pattern: /\b(ouvre|ouvrir|va dans|va sur|affiche|montre)\b.*\b(paramètres|parametres|réglages|reglages)\b/, destination: "Paramètres", label: "les paramètres" },
+    ];
+    const navigationIntent = navigationIntents.find((intent) => intent.pattern.test(lower));
+    if (navigationIntent) {
+      setShowAlgoInfo(false);
+      goTo(navigationIntent.destination);
+      reply = `Je t'ouvre ${navigationIntent.label}.`;
+      handled = true;
+    }
+
+    if (!handled && /^(salut|bonjour|bonsoir|yo|hey|coucou|hello)\b/.test(lower)) {
       reply = "Salut ! Je suis là. Tu veux découvrir quelque chose sur SOCIALITY, organiser ton fil, retrouver un contenu ou simplement discuter de ce que tu construis ?";
       handled = true;
     } else if (/^(merci|merci beaucoup|thanks|thx)\b/.test(lower)) {
@@ -5652,8 +5822,8 @@ export default function Home() {
     }
 
     if (!handled && /fond couronne|fond couronne original|wallpaper couronne|couronne en fond/.test(lower)) {
-      chooseWallpaper("night");
-      reply = "Le fond City Night est activé. Tu peux le remplacer quand tu veux depuis Personnalisation → Fond d'écran.";
+      chooseWallpaper("fond-2");
+      reply = "Fond 2 est le fond principal de SOCIALITY. Les neuf visuels sont disponibles dans la bibliothèque de fonds.";
       handled = true;
     } else if (/mode sombre|thème sombre|theme sombre|fond noir|passe en noir/.test(lower)) {
       selectThemePreference("dark");
@@ -5696,7 +5866,7 @@ export default function Home() {
     } else if (/fond d.?écran|arrière.?plan|wallpaper|ambiance visuelle/.test(lower)) {
       setShowAlgoInfo(false);
       setModal("wallpaper-picker");
-      reply = "Je t'ouvre le studio de fonds. City Night est le fond par défaut ; tu peux choisir City, Minimal, importer une photo ou créer un motif. Le fond reste modifiable à tout moment.";
+      reply = "Je t'ouvre la bibliothèque de fonds. Fond 2 est le fond principal et les huit autres visuels restent disponibles.";
       handled = true;
     } else if (/mes centres d.?intérêt|mes centres d.?interet|mes goûts|mes gouts|mes préférences|mes preferences/.test(lower)) {
       const preferred = Object.entries(interestScores).sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -5955,7 +6125,7 @@ export default function Home() {
   }
 
   return (
-    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-sociality-v31="true" data-sociality-v32="true" data-sociality-v35="true" data-sociality-phase="3" data-page-surface={pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default") || "default"} data-profile-layout={profileAppearance.layout} data-mobile-layout="native-v2" data-server-auth={serverAuthStatus} data-chat-open={page === "Messages" && mobileChatOpen ? "true" : "false"} data-page={page} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-wallpaper-scope={wallpaperScope} data-wallpaper-priority={wallpaperScope === "global" ? "global" : "section"} data-wallpaper-target={wallpaperTargetPage} data-wallpaper-active={wallpaperStyle === "custom" && Boolean(wallpaperMediaUrl) && (wallpaperScope === "global" || wallpaperTargetPage === page || (page === "Accueil" && feedMode === "Découverte" && wallpaperTargetPage === "Découvrir")) && ((pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default")) === "default") ? "true" : "false"} data-custom-palette={appearancePaletteEnabled ? "true" : "false"} data-custom-design={fontFamily !== "manrope" || fontScale !== 100 || buttonRadius !== 14 ? "true" : "false"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
+    <div data-sociality-v22="true" data-sociality-v24="true" data-sociality-v25="true" data-sociality-v26="true" data-sociality-v31="true" data-sociality-v32="true" data-sociality-v35="true" data-sociality-phase="3" data-page-surface={pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default") || "default"} data-profile-layout={profileAppearance.layout} data-mobile-layout="native-v2" data-server-auth={serverAuthStatus} data-chat-open={page === "Messages" && mobileChatOpen ? "true" : "false"} data-page={page} data-algo-open={showAlgoInfo ? "true" : "false"} data-feed={feedTab} data-feed-mode={feedMode} data-theme-preference={themePreference} data-visual-tone={resolvedTheme} data-wallpaper-style={wallpaperStyle} data-ui-density={uiDensity} data-font-style={fontStyle} data-wallpaper-media={wallpaperMediaType || "none"} data-wallpaper-scope={wallpaperScope} data-wallpaper-priority={wallpaperScope === "global" ? "global" : "section"} data-wallpaper-target={wallpaperTargetPage} data-wallpaper-active={wallpaperStyle === "custom" && Boolean(wallpaperMediaUrl) && (wallpaperScope === "global" || wallpaperTargetPage === page || (page === "Accueil" && feedMode === "Découverte" && wallpaperTargetPage === "Découvrir")) && ((pageBackgrounds[page] || (page === "Accueil" && feedMode === "Découverte" ? pageBackgrounds["Découvrir"] : "default")) === "default") ? "true" : "false"} data-custom-palette={appearancePaletteEnabled ? "true" : "false"} data-custom-design={fontFamily !== "manrope" || fontScale !== 100 || buttonRadius !== 14 ? "true" : "false"} data-focus-mode={wellbeingSettings.focusMode ? "on" : "off"} className="sociality-shell relative isolate min-h-screen bg-[#0a0d13] pb-36 text-[#e8ecf4] selection:bg-violet-100 selection:text-violet-900" style={{
       "--led-color": ledColor,
       "--sociality-accent": accentColor,
       "--sociality-font-family": APPEARANCE_FONT_FAMILIES[fontFamily] || APPEARANCE_FONT_FAMILIES.manrope,
@@ -6004,6 +6174,8 @@ export default function Home() {
             ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(5,12,28,.22),rgba(5,12,28,.62)),url("/auth/sociality-blue-depth.jpg")' : 'linear-gradient(180deg,rgba(245,248,255,.28),rgba(232,239,251,.58)),url("/auth/sociality-blue-depth.jpg")')
             : wallpaperStyle === "golden-hour"
               ? (resolvedTheme === "dark" ? 'linear-gradient(180deg,rgba(10,12,22,.24),rgba(10,12,22,.62)),url("/auth/sociality-golden-hour.jpg")' : 'linear-gradient(180deg,rgba(250,246,242,.28),rgba(242,238,238,.62)),url("/auth/sociality-golden-hour.jpg")')
+              : /^fond-[1-9]$/.test(wallpaperStyle)
+                ? `linear-gradient(180deg,rgba(0,0,0,.28),rgba(0,0,0,.48)),url("/backgrounds/sociality-${wallpaperStyle}.jpg")`
               : wallpaperStyle === "design"
             ? `linear-gradient(135deg,${wallpaperColorA},${wallpaperColorB})`
             : wallpaperStyle === "custom"
@@ -6922,7 +7094,7 @@ export default function Home() {
                       <Avatar person={person} size="h-10 w-10"/>
                       <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-1.5"><b className="block truncate text-xs">{person.name}</b><IdentityBadgeList identity={person} compact/></span><small className="block truncate text-[9px] text-[var(--adaptive-muted)]">{person.handle}</small><IdentityTypePill accountType={person.accountType}/><small className="mt-1 block text-[9px] text-[var(--adaptive-muted)]">{formatCount(person.followersCount)} abonné(s)</small></span>
                     </button>
-                    <button type="button" onClick={()=>void startConversation(person)} aria-label={`Envoyer un message à ${person.name}`} title={`Message à ${person.name}`} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3 text-[9px] font-extrabold text-[var(--adaptive-ink)] transition hover:border-[var(--adaptive-muted)]"><Icon name="message" size={14}/><span>Message</span></button>
+                    <button type="button" onClick={()=>void startConversation(person)} aria-label={`Envoyer un message à ${person.name}`} title={`Message à ${person.name}`} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--adaptive-border)] bg-[var(--adaptive-raised)] px-3 text-[9px] font-extrabold text-[var(--adaptive-ink)] transition hover:border-[var(--adaptive-muted)]"><Icon name="message" size={14}/><span>Ouvrir Messages</span></button>
                   </article>;
                 })}
               </div>
@@ -6981,12 +7153,12 @@ export default function Home() {
                     <div className="flex items-center gap-5 rounded-full border border-white/10 bg-black/20 px-4 py-2 backdrop-blur-xl">
                       {["Abonnements", "Pour toi"].map((tab) => <button key={tab} onClick={() => { setReelFeedTab(tab); setActiveReelIndex(0); setReelPaused(false); lastRecordedReel.current = null; }} className={`relative pb-0.5 text-[12px] font-extrabold transition ${reelFeedTab === tab ? "text-white" : "text-white/55 hover:text-white"}`}>{tab}{reelFeedTab === tab && <span className="absolute -bottom-1 left-0 right-0 mx-auto h-[2px] w-6 rounded-full bg-white"/>}</button>)}
                     </div>
-                    <button onClick={() => { goTo("Accueil"); notify("La recherche SOCIALITY est disponible depuis l'accueil."); }} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white/90 backdrop-blur-xl" aria-label="Rechercher"><Icon name="search" size={19}/></button>
+                    <button type="button" onClick={() => openVideoStudio()} className="flex h-10 items-center gap-2 rounded-full border border-white/25 bg-white px-3.5 text-[10px] font-black text-[#171923] shadow-lg" aria-label="Créer un Réel"><Icon name="plus" size={15}/><span>Créer</span></button>
                   </div>
                   <div className="mt-3 flex gap-2 overflow-x-auto pb-1 reels-category-rail">{["Tout", "Lifestyle", "Sport", "Gaming", "Créativité", "Voyage", "Musique"].map((item) => <button key={item} onClick={() => { setReelCategory(item); setActiveReelIndex(0); setReelPaused(false); lastRecordedReel.current = null; }} className={`shrink-0 rounded-full border px-3 py-1.5 text-[9px] font-bold backdrop-blur-xl transition ${reelCategory === item ? "border-white bg-white text-[#191923]" : "border-white/20 bg-black/25 text-white/85 hover:bg-black/45"}`}>{item}</button>)}</div>
                 </div>
 
-                <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom))] left-4 right-[90px] z-10 sm:left-6 sm:right-[102px]">
+                <div className="reel-info-panel pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom))] left-4 right-[90px] z-10 sm:left-6 sm:right-[102px]">
                   <div className="mb-3 flex items-center gap-2.5">
                     <button onClick={(event)=>{event.stopPropagation();openAccount(reel.author);}} className="pointer-events-auto flex min-w-0 items-center gap-2.5 text-left"><Avatar person={reel.author} size="h-10 w-10" ring/><span className="min-w-0"><span className="flex flex-wrap items-center gap-1.5"><span className="block truncate text-[12px] font-extrabold text-white drop-shadow">{reel.author?.nickname || reel.author?.name || "Créateur"}</span><IdentityBadgeList identity={reel.author} compact/>{reel.author?.verified && !(reel.author?.verificationStatus === "verified" || reel.author?.identityBadges?.includes("verified")) ? <span className="text-[10px] text-sky-300">✓</span> : null}</span><span className="block truncate text-[9px] text-white/70">{reel.author?.handle || "@creator"}</span></span></button>
                     <button onClick={(event) => { event.stopPropagation(); toggleFollow(reel.author); }} className={`pointer-events-auto rounded-full border px-3 py-1.5 text-[9px] font-extrabold backdrop-blur ${following[reel.author?.name] ? "border-white/30 bg-white/15 text-white" : "border-white/70 bg-white text-[#1d1c25]"}`}>{following[reel.author?.name] ? "Abonné" : "Suivre"}</button>
@@ -6996,18 +7168,19 @@ export default function Home() {
                   <div className="mt-3 flex items-center gap-2 text-[10px] text-white/85"><span className="text-sm">♫</span><span className="max-w-[220px] truncate">{reel.audio || `Son original · ${reel.author?.name || "SOCIALITY"}`}</span><span className="text-white/45">·</span><span>{wellbeingSettings.hideViewCounts ? "Vues masquées" : `${reel.views} vues`}</span></div>
                 </div>
 
-                <div className="absolute bottom-[calc(118px+env(safe-area-inset-bottom))] right-3 z-10 flex flex-col items-center gap-[18px] sm:right-5">
+                <div className="reel-action-rail absolute bottom-[calc(118px+env(safe-area-inset-bottom))] right-3 z-10 flex flex-col items-center gap-[18px] sm:right-5">
                   <div className="relative mb-1">
                     <Avatar person={reel.author} size="h-11 w-11" ring/>
                     {!following[reel.author?.name] && <button onClick={(event) => { event.stopPropagation(); toggleFollow(reel.author); }} className="absolute -bottom-2 left-1/2 flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full bg-[#a985ff] text-white shadow-lg" aria-label="Suivre ce créateur"><Icon name="plus" size={13}/></button>}
                   </div>
-                  <button onClick={(event) => { event.stopPropagation(); void toggleReelLike(reel); }} className={`flex flex-col items-center gap-1 drop-shadow ${(reelLikes[reel.id] ?? reel.likedByMe) ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={(reelLikes[reel.id] ?? reel.likedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : (reelLikes[reel.id] ?? reel.likedByMe) ? "Aimé" : reel.likes || reel.views}</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setReelReplyTo(null); setModal("reel-comments"); void loadReelComments(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{reel.comments || (reelComments[reel.id] || []).length || "Discuter"}</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); void toggleReelSave(reel); }} className={`flex flex-col items-center gap-1 drop-shadow ${(saved[reel.postId] ?? reel.savedByMe) ? "text-[#c9b5ff]" : "text-white"}`} aria-label={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"} title={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={(saved[reel.postId] ?? reel.savedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
-                  <button onClick={(event) => { event.stopPropagation(); shareReel(reel); }} className="flex flex-col items-center gap-1 text-white drop-shadow" aria-label="Partager"><Icon name="share" size={24}/><small className="text-[9px] font-bold text-white">Partager</small></button>{(() => { const sourcePost = reelServerPosts.find((item) => String(item.id) === String(reel.postId)); return sourcePost && isOwnedServerPost(sourcePost) ? <button type="button" onClick={(event) => { event.stopPropagation(); setReelPaused(true); reelVideoRefs.current?.[reel.id]?.pause?.(); void deletePost(sourcePost); }} disabled={!!deletingPostIds[String(reel.postId)]} className="flex flex-col items-center gap-1 text-rose-100 drop-shadow disabled:opacity-40" aria-label="Supprimer ce Réel"><Icon name="trash" size={23}/><small className="text-[9px] font-bold text-white">Supprimer</small></button> : null; })()}
+                  <button onClick={(event) => { event.stopPropagation(); void toggleReelLike(reel); }} className={`reel-action-item flex min-w-[52px] flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-black/35 px-2.5 py-2 drop-shadow backdrop-blur-xl ${(reelLikes[reel.id] ?? reel.likedByMe) ? "text-[#ff789c]" : "text-white"}`} aria-label="J'aime"><Icon name="heart" size={29} className={(reelLikes[reel.id] ?? reel.likedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">{wellbeingSettings.hideLikeCounts ? "Masqués" : (reelLikes[reel.id] ?? reel.likedByMe) ? "Aimé" : reel.likes || reel.views}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); setActiveReel(reel); setReelCommentDraft(""); setReelReplyTo(null); setModal("reel-comments"); void loadReelComments(reel); }} className="reel-action-item flex min-w-[52px] flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-black/35 px-2.5 py-2 text-white drop-shadow backdrop-blur-xl" aria-label="Commentaires"><Icon name="comment" size={27}/><small className="text-[9px] font-bold text-white">{reel.comments || (reelComments[reel.id] || []).length || "Discuter"}</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); void toggleReelSave(reel); }} className={`reel-action-item flex min-w-[52px] flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-black/35 px-2.5 py-2 drop-shadow backdrop-blur-xl ${(saved[reel.postId] ?? reel.savedByMe) ? "text-[#c9b5ff]" : "text-white"}`} aria-label={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"} title={(saved[reel.postId] ?? reel.savedByMe) ? "Retirer des favoris" : "Ajouter aux favoris"}><Icon name="bookmark" size={25} className={(saved[reel.postId] ?? reel.savedByMe) ? "fill-current" : ""}/><small className="text-[9px] font-bold text-white">Enregistrer</small></button>
+                  <button onClick={(event) => { event.stopPropagation(); shareReel(reel); }} className="reel-action-item flex min-w-[52px] flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-black/35 px-2.5 py-2 text-white drop-shadow backdrop-blur-xl" aria-label="Partager"><Icon name="share" size={24}/><small className="text-[9px] font-bold text-white">Partager</small></button>{(() => { const sourcePost = reelServerPosts.find((item) => canonicalPostId(item) === canonicalPostId(reel.postId)); return sourcePost && isOwnedServerPost(sourcePost) ? <button type="button" onClick={(event) => { event.stopPropagation(); setReelPaused(true); reelVideoRefs.current?.[reel.id]?.pause?.(); void deletePost(sourcePost); }} disabled={!!deletingPostIds[String(reel.postId)]} className="flex flex-col items-center gap-1 text-rose-100 drop-shadow disabled:opacity-40" aria-label="Supprimer ce Réel"><Icon name="trash" size={23}/><small className="text-[9px] font-bold text-white">Supprimer</small></button> : null; })()}
                   <button onClick={(event) => { event.stopPropagation(); setReelsMuted((value) => !value); }} className="mt-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white backdrop-blur-xl" aria-label={reelsMuted ? "Activer le son" : "Couper le son"}><span className="text-base">{reelsMuted ? "🔇" : "♫"}</span></button>
                 </div>
 
+                <div className="reels-swipe-hint pointer-events-none absolute bottom-[calc(106px+env(safe-area-inset-bottom))] left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/45 px-3 py-1.5 text-[8px] font-bold tracking-wide text-white/85 backdrop-blur-xl">Glisse vers le haut · J’aime · Commenter · Enregistrer</div>
                 <div className="pointer-events-none absolute bottom-[102px] left-0 right-0 z-[9] h-[2px] bg-white/20"><div className="h-full bg-white/90" style={{ width: `${index === activeReelIndex ? 32 : 0}%` }}/></div>
                 {index === activeReelIndex && reelPaused && reel.mediaType === "video" && <div className="pointer-events-none absolute inset-0 z-[8] flex items-center justify-center"><span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/35 bg-black/35 text-white backdrop-blur"><Icon name="play" size={28}/></span></div>}
               </article>)}
@@ -7024,7 +7197,7 @@ export default function Home() {
             <SectionTitle eyebrow="Ta messagerie" title="Messages" subtitle="Tes conversations, au même endroit." action={<div className="flex items-center gap-2"><button onClick={() => void openMessageRequests()} aria-label="Demandes de messages" title="Demandes de messages" className="relative flex h-10 items-center gap-2 rounded-full border border-[#343b48] bg-[#171c26] px-3 text-[10px] font-bold text-[#cbbaff] transition hover:border-[#a78bfa]/60"><Icon name="mail" size={15}/> Demandes{messageRequests.some((item) => item.status === "pending" && item.direction === "incoming") && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[#a78bfa] ring-2 ring-[#171c26]"/>}</button><button onClick={openGroupCreator} aria-label="Créer un groupe" title="Nouveau groupe" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#343b48] bg-[#171c26] text-[#aeb8c8] transition hover:border-[#a78bfa]/60 hover:bg-[#2b2442] hover:text-[#cbbaff]"><Icon name="users" size={17}/></button><button onClick={() => setModal("new-message")} className="flex h-10 items-center gap-2 rounded-full bg-[#a78bfa] px-3.5 text-xs font-extrabold text-white shadow-[0_5px_14px_rgba(121,87,232,.18)]"><Icon name="edit" size={15}/> Nouveau</button></div>}/>
             <section className="sociality-messages-notes sociality-notes-panel mb-4 overflow-hidden rounded-[24px] border border-[#343b48] bg-[#111419] p-4 shadow-[0_4px_20px_rgba(0,0,0,.18)] sm:p-5"><div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-xs font-extrabold">Notes</h2><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="sociality-note-add text-[10px] font-bold">Ajouter une note +</button></div><div className="sociality-note-strip flex gap-3 overflow-x-auto pb-1"><button onClick={() => { setNoteDraft(notes.find((note) => note.personId === "me")?.text || ""); setModal("note"); }} className="sociality-note-card flex w-[68px] min-w-[68px] shrink-0 flex-col items-center gap-2 rounded-2xl px-1.5 py-2"><span className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#2b2442] text-[#a78bfa]"><Avatar person={profile} size="h-[50px] w-[50px]"/><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#11151c] bg-[#a78bfa] text-white"><Icon name="plus" size={11}/></span></span><span className="max-w-[64px] truncate text-[10px] font-semibold">{notes.find((note) => note.personId === "me" && (algorithmNow === 0 || algorithmNow - note.createdAt < 24 * 60 * 60 * 1000))?.text || "Ta note"}</span></button>{chatContacts.filter((person) => notes.some((entry) => entry.personId === person.id && (algorithmNow === 0 || algorithmNow - entry.createdAt < 24 * 60 * 60 * 1000))).map((person) => { const note = notes.find((entry) => entry.personId === person.id && (algorithmNow === 0 || algorithmNow - entry.createdAt < 24 * 60 * 60 * 1000)); return <button key={person.id} onClick={() => startConversation(person)} className="sociality-note-card flex w-[68px] min-w-[68px] shrink-0 flex-col items-center gap-2 rounded-2xl px-1.5 py-2"><span className="relative"><Avatar person={person} size="h-[56px] w-[56px]"/><span className="absolute -bottom-1 left-1/2 max-w-[72px] -translate-x-1/2 truncate whitespace-nowrap rounded-full border border-[#11151c] bg-[#2b2442] px-2 py-0.5 text-[8px] font-bold text-[#c9baff]">{note.text}</span></span><span className="mt-1 max-w-[64px] truncate text-[10px] font-semibold">{person.name}</span></button>; })}</div></section>
 
-            <section className={`sociality-messaging-shell grid min-h-[min(70svh,760px)] overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] shadow-[0_4px_24px_rgba(32,26,50,.04)] md:min-h-[590px] md:grid-cols-[310px_minmax(0,1fr)] ${mobileChatOpen ? "is-chat-open" : ""}`}>
+            <section className={`sociality-messaging-shell sociality-messages-workspace grid min-h-[min(70svh,760px)] overflow-hidden rounded-[24px] border border-[#343b48] bg-[#171c26] shadow-[0_4px_24px_rgba(32,26,50,.04)] md:min-h-[590px] md:grid-cols-[310px_minmax(0,1fr)] ${mobileChatOpen ? "is-chat-open" : ""}`}>
               <aside className={`${mobileChatOpen ? "hidden md:flex" : "flex"} min-h-0 flex-col border-r border-[#303743]`}>
                 <div className="border-b border-[#303743] p-4"><div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-extrabold">Boîte de réception</h2><p className="mt-0.5 text-[10px] text-[#9daabc]">{chatContacts.length} conversations</p></div><button onClick={() => setModal("new-message")} className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#302744] text-[#a78bfa] hover:bg-[#342b50]" aria-label="Nouvelle conversation"><Icon name="edit" size={17}/></button></div><div className="flex h-10 items-center gap-2 rounded-xl bg-[#202631] px-3"><Icon name="search" size={16} className="text-[#9ba8ba]"/><input value={messageSearch} onChange={(event) => setMessageSearch(event.target.value)} placeholder="Rechercher une discussion" className="w-full bg-transparent text-xs outline-none"/></div><div className="mt-3 flex gap-1 overflow-x-auto">{["Tout", "Non lus", "Groupes", "Épinglés", "Archivés"].map((tab) => <button key={tab} onClick={() => setMessagesTab(tab)} className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${messagesTab === tab ? "bg-[#eee9fb] text-[#604da1]" : "text-[#858b99] hover:bg-[#f3f1f8]"}`}>{tab}</button>)}<button onClick={() => setModal("new-message")} className="shrink-0 rounded-full bg-[#9475e8] px-3 py-1.5 text-[10px] font-bold text-white">Personnes</button></div></div>
                 <div className="min-h-0 flex-1 overflow-y-auto">{filteredConversations.map((person) => { const last = lastMessage(person.id); return <button key={person.id} onClick={() => { setActiveChat(person.id); setMobileChatOpen(true); setUnread((current) => ({ ...current, [person.id]: 0 })); }} className={`flex w-full items-center gap-3 border-b border-[#252c37] px-4 py-3.5 text-left transition ${activeChat === person.id ? "bg-[#29233f]" : "hover:bg-[#191e28]"}`}><Avatar person={person} size="h-11 w-11" online={person.online}/><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-2"><b className="truncate text-xs text-[#e7eaf2]">{contactNicknames[person.id] || person.name}</b><small className="shrink-0 text-[9px] text-[#9ba8ba]">{last?.time || ""}</small></span><span className="mt-1 flex items-center justify-between gap-2"><span className={`truncate text-[10px] ${unread[person.id] ? "font-bold text-[#c3c9d5]" : "text-[#9daabc]"}`}>{last?.from === "me" ? "Vous : " : last?.sender ? `${last.sender} : ` : ""}{last?.text || "Démarrer une conversation"}</span>{unread[person.id] > 0 && <span className="flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#a78bfa] px-1 text-[9px] font-extrabold text-white">{unread[person.id]}</span>}</span></span></button>; })}{filteredConversations.length === 0 && <p className="p-6 text-center text-xs text-[#9daabc]" role={messagesLoadError ? "alert" : undefined}>{messagesLoadError ? `Messagerie indisponible : ${messagesLoadError}` : "Aucune conversation trouvée."}</p>}</div>
@@ -7036,7 +7209,7 @@ export default function Home() {
                 <div className={`sociality-chat-history flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 sm:p-5 ${resolvedTheme === "light" ? "bg-[#FAFAFA] text-[#171717]" : "bg-[#080808] text-[#FFFFFF]"}`}>{currentMessages.length === 0 && <div className="m-auto max-w-[240px] text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2b2442] text-[#a78bfa]"><Icon name="message" size={22}/></span><p className="mt-3 text-sm font-extrabold">La conversation commence ici.</p><p className="mt-1 text-xs leading-5 text-[#9daabc]">Envoie un premier message à {activePerson.name}.</p></div>}{currentMessages.map((message) => <div key={message.id} className={`flex ${message.system ? "justify-center" : message.from === "me" ? "justify-end" : "justify-start"}`}><div className={message.system ? "max-w-[90%]" : "max-w-[82%]"}><div className={`rounded-[19px] px-4 py-3 text-[13px] leading-5 shadow-[0_2px_8px_rgba(32,26,50,.035)] ${message.system ? "rounded-full bg-[#222934] px-4 py-2 text-center text-[10px] text-[#9daabc]" : message.from === "me" ? "rounded-br-md bg-[#a78bfa] text-white" : "rounded-bl-md border border-[#343b48] bg-[#171c26] text-[#c5cbd7]"}`}>{message.sender && <p className="mb-1 text-[10px] font-extrabold text-[#a78bfa]">{message.sender}</p>}{message.text}</div>{message.attachment && <div className="mt-2">{message.attachment.url ? (message.attachment.type?.startsWith("image/") ? <img src={message.attachment.url} alt="Pièce jointe" className="max-h-48 rounded-xl"/> : message.attachment.type?.startsWith("video/") ? <video src={message.attachment.url} controls className="max-h-48 rounded-xl"/> : <audio src={message.attachment.url} controls className="max-w-full"/>) : <div className="rounded-xl border border-[#7b6570]/30 bg-[#332831] px-3 py-2 text-[10px] text-[#e9cbd5]">Pièce jointe introuvable sur cet appareil.</div>}</div>}{message.replyTo && <p className="mt-1 text-[9px] opacity-70">↳ Réponse à un message</p>}<p className={`mt-1 text-[9px] text-[#9ba8ba] ${message.system ? "hidden" : message.from === "me" ? "text-right" : "text-left"}`}>{message.time}{message.edited ? " · modifié" : ""}{message.from === "me" ? (message.status === "read" ? " · Vu" : message.status === "delivered" ? " · Distribué" : " · Envoyé") : ""}{message.expiresAt ? " · éphémère" : ""}</p><div className={`mt-1 flex flex-wrap gap-2 ${message.from === "me" ? "justify-end" : "justify-start"} ${message.system ? "hidden" : ""}`}><button onClick={() => notify("Les réponses citées seront ajoutées avec la prochaine évolution de la messagerie serveur.")} className="text-[9px] text-[var(--adaptive-muted)]">Répondre</button></div></div></div>)}<div ref={messageEndRef}/></div>
                 <div className="sociality-chat-composer border-t border-[#303743] bg-[#171c26] p-3 sm:p-4">{replyingToMessage && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">Réponse à : {(replyingToMessage.text || "Pièce jointe").slice(0,60)}<button onClick={() => setReplyingToMessage(null)} className="text-[#a78bfa]">Annuler</button></div>}{editingMessage && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">Modification d'un message<button onClick={() => {setEditingMessage(null);setMessageDraft("");}} className="text-[#a78bfa]">Annuler</button></div>}{messageAttachment && <div className="mb-2 flex items-center justify-between rounded-xl bg-[#222934] px-3 py-2 text-[10px] text-[#c5cbd7]">📎 {messageAttachment.name}<button onClick={() => setMessageAttachment(null)} className="text-[#a78bfa]">Retirer</button></div>}<form onSubmit={sendMessage} className="sociality-chat-composer-form flex items-center gap-2"><button type="button" onClick={() => setMessageDraft((current) => `${current}${current ? " " : ""}😊`)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#9eabbd] transition hover:bg-[#28233a] hover:text-[#a78bfa]" aria-label="Ajouter un emoji"><Icon name="smile" size={19}/></button><label className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#9eabbd] hover:bg-[#28233a]" title="Joindre un fichier">＋<input type="file" accept="image/*,video/*,audio/*" className="hidden" onChange={chooseMessageAttachment}/></label><input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Écris un message..." enterKeyHint="send" autoComplete="off" aria-label="Écris un message" className="sociality-chat-input h-11 min-w-0 flex-1 rounded-full bg-[#222934] px-4 text-xs outline-none transition focus:ring-2 focus:ring-violet-100"/><button type="submit" disabled={!messageDraft.trim() && !messageAttachment} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#a78bfa] text-white shadow-[0_5px_14px_rgba(121,87,232,.2)] transition hover:bg-[#8f6cf0] disabled:cursor-not-allowed disabled:opacity-40" aria-label="Envoyer le message"><Icon name="send" size={17}/></button></form><div className="mt-2 flex justify-end"><button type="button" onClick={() => notify("L'expiration automatique des messages doit être gérée côté serveur et n'est pas encore activée.")} className="text-[9px] font-bold text-[var(--adaptive-muted)]">Messages éphémères · bientôt</button></div></div>
 
-                </> : <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center"><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[.05] text-[#ed91b1]"><Icon name="message" size={24}/></span><h3 className="mt-4 text-sm font-extrabold text-white">Choisis une conversation</h3><p className="mt-2 max-w-[260px] text-xs leading-5 text-white/55">Tes discussions apparaîtront ici. Tu peux commencer par une nouvelle conversation.</p><button onClick={() => setModal("new-message")} className="mt-4 rounded-full bg-[#ed91b1] px-4 py-2.5 text-xs font-extrabold text-[#241821]">Nouveau message</button></div>}
+                </> : <div className="sociality-message-empty-state flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center">{messagesLoadError === "Ouverture de la conversation…" ? <><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[.05] text-[#cbbaff]"><span className="h-6 w-6 animate-spin rounded-full border-2 border-white/25 border-t-white"/></span><h3 className="mt-4 text-sm font-extrabold text-white">Ouverture de la conversation</h3><p className="mt-2 max-w-[260px] text-xs leading-5 text-white/55">SOCIALITY prépare ton espace de discussion…</p></> : <><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/[.05] text-[#ed91b1]"><Icon name="message" size={24}/></span><h3 className="mt-4 text-sm font-extrabold text-white">{messagesLoadError ? "Conversation impossible à ouvrir" : "Choisis une conversation"}</h3><p className="mt-2 max-w-[260px] text-xs leading-5 text-white/55">{messagesLoadError || "Tes discussions apparaîtront ici. Tu peux commencer par une nouvelle conversation."}</p><button onClick={() => setModal("new-message")} className="mt-4 rounded-full bg-[#ed91b1] px-4 py-2.5 text-xs font-extrabold text-[#241821]">Nouveau message</button></>}</div>}
               </div>
             </section>
           </>}
@@ -7093,7 +7266,7 @@ export default function Home() {
             </section>
             <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="mb-3"><h2 className="text-sm font-black">Styles prêts à l'emploi</h2><p className="mt-1 text-[10px] text-[#9daabc]">Choisis une ambiance et adapte-la ensuite avec tes propres couleurs ou photos.</p></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{name:"Obsidian",a:"#050505",b:"#24242a",tone:"dark",pattern:"orbits",led:"#d7e4ff"},{name:"Pearl",a:"#ffffff",b:"#dfe4ed",tone:"light",pattern:"dots",led:"#9aa9c3"},{name:"Lavender",a:"#211832",b:"#9b82d1",tone:"dark",pattern:"waves",led:"#c5a8ff"},{name:"Forest",a:"#0e201b",b:"#719985",tone:"dark",pattern:"grid",led:"#8de0b1"}].map(preset=><button key={preset.name} onClick={()=>applyThemePreset(preset)} className="overflow-hidden rounded-xl border border-white/10 bg-[#202631] text-left transition hover:-translate-y-0.5 hover:border-[#a78bfa]/70"><span className="block h-16" style={{background:`linear-gradient(135deg,${preset.a},${preset.b})`}}/><span className="block p-2.5"><b className="block text-[10px] text-white">{preset.name}</b><small className="text-[8px] text-[#9daabc]">{preset.tone === "dark" ? "Sombre" : "Clair"} · Style</small></span></button>)}</div></section>
             <section className="mt-4 rounded-[22px] border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4" aria-labelledby="sociality-display-settings"><div className="mb-3"><h2 id="sociality-display-settings" className="text-sm font-black">Réglages de l’interface</h2><p className="mt-1 text-[10px] text-[var(--ui-muted)]">Les réglages s’appliquent immédiatement. Statut serveur : {appearanceSyncStatus === "synced" ? "à jour" : appearanceSyncStatus === "offline" ? "en attente de connexion" : appearanceSyncStatus === "conflict" ? "version distante rechargée" : "synchronisation en cours"}.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-[10px] font-bold">Densité<select value={uiDensity} onChange={e=>setUiDensity(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3 text-xs"><option value="compact">Compacte</option><option value="comfortable">Confortable</option><option value="spacious">Aérée</option></select></label><label className="text-[10px] font-bold">Typographie<select value={fontStyle} onChange={e=>setFontStyle(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] p-3 text-xs"><option value="system">Système</option><option value="rounded">Arrondie</option><option value="editorial">Éditoriale</option></select></label><label className="text-[10px] font-bold">Transparence de la navigation · {navGlassOpacity}%<input type="range" min="30" max="90" step="5" value={navGlassOpacity} onChange={e=>setNavGlassOpacity(Number(e.target.value))} className="mt-2 w-full"/></label><label className="text-[10px] font-bold">Flou du verre · {navGlassBlur}px<input type="range" min="8" max="40" step="2" value={navGlassBlur} onChange={e=>setNavGlassBlur(Number(e.target.value))} className="mt-2 w-full"/></label><label className="text-[10px] font-bold">Arrondi des cartes · {cardRadius}px<input type="range" min="12" max="32" step="2" value={cardRadius} onChange={e=>setCardRadius(Number(e.target.value))} className="mt-2 w-full"/></label></div><p className="mt-3 text-[9px] text-[var(--ui-muted)]">La navigation reste flottante. SOCIALITY utilise actuellement le mode sombre sur ordinateur, tablette et mobile.</p></section>
-            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Ma bibliothèque de thèmes</h2><p className="mt-1 text-[10px] text-[#9daabc]">Retrouve tes styles enregistrés, applique-les ou exporte leurs réglages. Les fonds synchronisés restent associés à ton compte ; les images de profil sont stockées séparément.</p></div><label className="cursor-pointer rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Importer un thème JSON<input type="file" accept="application/json,.json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{const data=JSON.parse(await f.text());if(!data || !["light","dark","auto"].includes(data.wallpaperTone) || !["city","minimal","night","blue-depth","golden-hour","design","custom"].includes(data.wallpaperStyle))throw new Error("Thème non reconnu");await applySavedTheme(data);}catch(err){notify(err.message||"Fichier thème invalide.");}}}/></label></div>{savedThemes.length? <div className="mt-3 grid gap-2 sm:grid-cols-2">{savedThemes.map(theme=><div key={theme.id} className="rounded-xl border border-[#343b48] bg-[#202631] p-3"><div className="flex items-center justify-between gap-2"><b className="text-xs">{theme.name}</b><span className="text-[9px] text-[#9daabc]">{theme.wallpaperTone} · {theme.wallpaperStyle}</span></div><div className="mt-3 flex gap-2"><button onClick={()=>applySavedTheme(theme)} className="rounded-full bg-[#a78bfa] px-3 py-2 text-[9px] font-bold text-white">Appliquer</button><button onClick={()=>{const nextName=window.prompt("Nouveau nom du thème",theme.name);if(!nextName?.trim())return;setSavedThemes(current=>current.map(item=>item.id===theme.id?{...item,name:nextName.trim().slice(0,32)}:item));}} className="rounded-full border border-[var(--ui-border)] px-3 py-2 text-[9px] font-bold">Renommer</button><button onClick={()=>{const copy={...theme,id:`theme-${Date.now()}`,name:`${theme.name} (copie)`,createdAt:Date.now()};setSavedThemes(current=>[copy,...current].slice(0,30));notify("Une copie du thème a été créée.");}} className="rounded-full border border-[var(--ui-border)] px-3 py-2 text-[9px] font-bold">Dupliquer</button><button onClick={()=>{const blob=new Blob([JSON.stringify(theme,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${theme.name.toLowerCase().replace(/[^a-z0-9]+/g,"-")}.json`;a.click();URL.revokeObjectURL(url);}} className="rounded-full border border-[#4b5260] px-3 py-2 text-[9px] font-bold">Partager / Exporter</button><button onClick={()=>setSavedThemes(v=>v.filter(x=>x.id!==theme.id))} className="rounded-full border border-[#62414b] px-3 py-2 text-[9px] font-bold text-[#e7aebd]">Supprimer</button></div></div>)}</div>:<p className="mt-4 rounded-xl bg-[#202631] p-4 text-center text-[10px] text-[#9daabc]">Aucun thème enregistré pour le moment.</p>}</section>
+            <section className="mt-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-black">Ma bibliothèque de thèmes</h2><p className="mt-1 text-[10px] text-[#9daabc]">Retrouve tes styles enregistrés, applique-les ou exporte leurs réglages. Les fonds synchronisés restent associés à ton compte ; les images de profil sont stockées séparément.</p></div><label className="cursor-pointer rounded-full border border-[#51456f] px-3 py-2 text-[9px] font-bold text-[#cbbaff]">Importer un thème JSON<input type="file" accept="application/json,.json" className="hidden" onChange={async e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;try{const data=JSON.parse(await f.text());if(!data || !["light","dark","auto"].includes(data.wallpaperTone) || !["city","minimal","night","blue-depth","golden-hour","design","custom",...Array.from({length:9},(_,index)=>`fond-${index+1}`)].includes(data.wallpaperStyle))throw new Error("Thème non reconnu");await applySavedTheme(data);}catch(err){notify(err.message||"Fichier thème invalide.");}}}/></label></div>{savedThemes.length? <div className="mt-3 grid gap-2 sm:grid-cols-2">{savedThemes.map(theme=><div key={theme.id} className="rounded-xl border border-[#343b48] bg-[#202631] p-3"><div className="flex items-center justify-between gap-2"><b className="text-xs">{theme.name}</b><span className="text-[9px] text-[#9daabc]">{theme.wallpaperTone} · {theme.wallpaperStyle}</span></div><div className="mt-3 flex gap-2"><button onClick={()=>applySavedTheme(theme)} className="rounded-full bg-[#a78bfa] px-3 py-2 text-[9px] font-bold text-white">Appliquer</button><button onClick={()=>{const nextName=window.prompt("Nouveau nom du thème",theme.name);if(!nextName?.trim())return;setSavedThemes(current=>current.map(item=>item.id===theme.id?{...item,name:nextName.trim().slice(0,32)}:item));}} className="rounded-full border border-[var(--ui-border)] px-3 py-2 text-[9px] font-bold">Renommer</button><button onClick={()=>{const copy={...theme,id:`theme-${Date.now()}`,name:`${theme.name} (copie)`,createdAt:Date.now()};setSavedThemes(current=>[copy,...current].slice(0,30));notify("Une copie du thème a été créée.");}} className="rounded-full border border-[var(--ui-border)] px-3 py-2 text-[9px] font-bold">Dupliquer</button><button onClick={()=>{const blob=new Blob([JSON.stringify(theme,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${theme.name.toLowerCase().replace(/[^a-z0-9]+/g,"-")}.json`;a.click();URL.revokeObjectURL(url);}} className="rounded-full border border-[#4b5260] px-3 py-2 text-[9px] font-bold">Partager / Exporter</button><button onClick={()=>setSavedThemes(v=>v.filter(x=>x.id!==theme.id))} className="rounded-full border border-[#62414b] px-3 py-2 text-[9px] font-bold text-[#e7aebd]">Supprimer</button></div></div>)}</div>:<p className="mt-4 rounded-xl bg-[#202631] p-4 text-center text-[10px] text-[#9daabc]">Aucun thème enregistré pour le moment.</p>}</section>
           </>}
 
           {page === "F&T ID" && <>
@@ -7106,7 +7279,7 @@ export default function Home() {
 
             <section className="mb-4 rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h3 className="text-sm font-black">Informations partagées</h3><p className="mt-1 text-[10px] text-[#9daabc]">Chaque branche ne reçoit que ce que tu autorises.</p><div className="mt-3 space-y-2">{[{key:"shareAvatar",label:"Partager mon avatar",desc:"Les univers peuvent utiliser ton avatar."},{key:"shareHandle",label:"Partager mon identifiant",desc:"Garder le même identifiant F&T dans les branches."},{key:"shareBio",label:"Partager ma biographie",desc:"Partager la biographie seulement si tu l'autorises."}].map(item=><label key={item.key} className="flex items-center justify-between gap-3 rounded-xl bg-[#202631] p-3"><span><b className="block text-xs">{item.label}</b><small className="text-[9px] text-[#9daabc]">{item.desc}</small></span><input type="checkbox" checked={!!ftIdentity[item.key]} onChange={e=>setFtIdentity(v=>({...v,[item.key]:e.target.checked}))} className="h-4 w-4 accent-violet-400"/></label>)}</div></section>
 
-            <section className="rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><h3 className="text-sm font-black">Univers de F&T House</h3><p className="mt-1 text-[10px] text-[#9daabc]">Le même F&T ID servira de point d'entrée ; chaque produit conservera son espace et ses données propres.</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{[{name:"Sociality",desc:"Ton identité sociale",status:"Univers actuel"},{name:"Gamity",desc:"Profil joueur et activité gaming"},{name:"Music",desc:"Profil artiste et bibliothèque musicale"},{name:"Workspace",desc:"Profil et espace professionnel"},{name:"SHOFT",desc:"Profil vendeur et boutique"},{name:"F&T House",desc:"Portail central des univers"}].map(item=><div key={item.name} className={`flex items-center gap-3 rounded-xl border p-3 ${item.name==="Sociality"?"border-[#7965ad] bg-[#2b2442]/60":"border-[#343b48] bg-[#202631]"}`}><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2b2442] text-[#cbbaff]"><Icon name={item.name==="F&T House"?"crown":"grid"} size={18}/></span><span className="min-w-0 flex-1"><b className="block text-xs">{item.name}</b><small className="text-[9px] text-[#9daabc]">{item.desc}</small></span><span className="rounded-full bg-black/20 px-2 py-1 text-[8px] font-bold text-[#cbbaff]">{item.status||"À connecter"}</span></div>)}</div><p className="mt-3 text-[9px] leading-4 text-[#7f8da1]">Les autorisations visibles ici sont enregistrées localement. La connexion multi-applications, l'authentification partagée et la synchronisation F&T House nécessitent encore le backend central F&T ID.</p></section>
+            <section className="ftid-product-associations rounded-[22px] border border-[#343b48] bg-[#171c26] p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-black">Applications de F&T House</h3><p className="mt-1 text-[10px] leading-5 text-[#9daabc]">Prépare les univers à associer à ton identité F&T. Chaque produit garde son profil et ses données spécialisés.</p></div><span className="rounded-full border border-white/10 bg-white/[.05] px-3 py-1.5 text-[8px] font-black uppercase tracking-[.12em] text-white/55">F&T ID · aperçu</span></div><div className="mt-3 grid gap-2 sm:grid-cols-2">{[{key:"sociality",name:"SOCIALITY",desc:"Réseau social · identité actuelle",current:true},{key:"FTHouse",name:"F&T House",desc:"Maison mère · portail des produits"},{key:"SHOFT",name:"SHOFT",desc:"Commerce et boutiques"},{key:"ReveIA",name:"Rêve IA",desc:"Assistant et espace IA"},{key:"WAVE",name:"WAVE",desc:"Streaming et divertissement"},{key:"Gamity",name:"Gamity",desc:"Univers gaming"},{key:"Music",name:"Music",desc:"Musique et artistes"},{key:"Workspace",name:"Workspace",desc:"Espace professionnel"}].map((item)=>{const active=item.current||!!ftConnections[item.key];return <article key={item.key} className={`flex min-w-0 items-center gap-3 rounded-xl border p-3 ${active?"border-[#7965ad] bg-[#2b2442]/55":"border-[#343b48] bg-[#202631]"}`}><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2b2442] text-[#cbbaff]"><Icon name={item.key==="FTHouse"?"crown":item.key==="SHOFT"?"shop":item.key==="WAVE"?"play":item.key==="ReveIA"?"spark":"grid"} size={18}/></span><span className="min-w-0 flex-1"><b className="block truncate text-xs">{item.name}</b><small className="block text-[9px] leading-4 text-[#9daabc]">{item.desc}</small><small className="mt-1 block text-[8px] font-bold text-[#cbbaff]">{item.current?"Actif dans SOCIALITY":active?"Préférence enregistrée":"Disponible à associer"}</small></span>{!item.current&&<button type="button" onClick={()=>setFtConnections((current)=>({...current,[item.key]:!current[item.key]}))} aria-pressed={!!ftConnections[item.key]} className={`shrink-0 rounded-full px-3 py-2 text-[8px] font-extrabold ${active?"bg-white text-[#1b1b20]":"border border-white/15 bg-white/[.05] text-white/75"}`}>{active?"Sélectionné":"Associer"}</button>}</article>})}</div><p className="mt-3 rounded-xl border border-amber-300/15 bg-amber-200/[.04] p-3 text-[9px] leading-5 text-amber-100/65">Les boutons enregistrent les préférences d'association dans SOCIALITY. La connexion unique réelle entre les produits nécessite le backend central F&T ID et la validation par chaque application ; aucune session externe n'est simulée ici.</p></section>
           </>}
 
           {page === "Social Control" && <>
@@ -7374,7 +7547,7 @@ export default function Home() {
             <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-white/10 bg-[linear-gradient(120deg,#151a23,#242330)] p-4 text-white"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[.06] text-lg">＋</span><span className="min-w-0 flex-1"><b className="block text-sm">Installer SOCIALITY</b><small className="mt-1 block text-[10px] text-white/55">Accède à l’application depuis ton ordinateur ou ton écran d’accueil. Les instructions s’adaptent à ton navigateur.</small></span><button type="button" onClick={openSocialityInstall} className="rounded-full bg-white px-4 py-2.5 text-[10px] font-black text-[#101116]">Installer</button></section>
             <button type="button" onClick={()=>goTo('Bêta')} className="mb-3 flex w-full items-center justify-between rounded-[18px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-left text-[var(--adaptive-ink)]"><span><b className="block text-xs">SOCIALITY BETA · Centre de retours</b><small className="mt-1 block text-[10px] text-[var(--adaptive-muted)]">Signaler un problème et consulter les nouveautés.</small></span><Icon name="arrow" size={16}/></button>
             <section className="mb-3 flex flex-wrap items-center gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-4 text-[var(--adaptive-ink)]"><span className="min-w-0 flex-1"><b className="block text-sm">Session du compte</b><small className="mt-1 block text-[11px] text-[var(--adaptive-muted)]">{serverAuthStatus === "authenticated" ? `Connecté en tant que ${profile.handle || profile.name}.` : "Aucune session active."}</small></span>{serverAuthStatus === "authenticated" ? <div className="flex flex-wrap gap-2"><button onClick={()=>{if(window.confirm("Fermer la session actuelle et revenir à la connexion pour utiliser un autre compte ?")) logoutSociality();}} className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Changer de compte</button><button onClick={logoutSociality} className="rounded-full border border-red-500/40 px-4 py-2.5 text-xs font-bold text-red-600">Se déconnecter</button></div> : <a href="/connexion" className="rounded-full border border-[var(--adaptive-border)] px-4 py-2.5 text-xs font-bold">Se connecter</a>}</section>
-            <section className="mb-3 rounded-[20px] border border-[#e3e5eb] bg-white/90 p-4"><div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eee9fb] text-[#7959ca]"><Icon name="image" size={19}/></span><div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#303441]">Fond d'écran</h3><p className="mt-1 text-[10px] text-[#777d89]">Ambiance actuelle : {{city:"City — ville en construction",minimal:"Minimal — blanc architectural",night:"City Night — ville nocturne","blue-depth":"Blue Depth — profondeur bleue","golden-hour":"Golden Hour — lumière urbaine"}[wallpaperStyle]}.</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#eee9fb] px-4 py-2.5 text-[10px] font-extrabold text-[#684bb3]">Changer</button></div></section>
+            <section className="mb-3 rounded-[20px] border border-[#e3e5eb] bg-white/90 p-4"><div className="flex flex-wrap items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eee9fb] text-[#7959ca]"><Icon name="image" size={19}/></span><div className="min-w-0 flex-1"><h3 className="text-sm font-black text-[#303441]">Fond d'écran</h3><p className="mt-1 text-[10px] text-[#777d89]">Ambiance actuelle : {{city:"City — ville en construction",minimal:"Minimal — blanc architectural",night:"Fond 2 — fumée monochrome (migration historique)","blue-depth":"Blue Depth — profondeur bleue","golden-hour":"Golden Hour — lumière urbaine",...Object.fromEntries(Array.from({length:9},(_,index)=>[`fond-${index+1}`,`Fond ${index+1}${index===1?" · fond principal":""}`]))}[wallpaperStyle] || "Fond 2 — fumée monochrome"}.</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#eee9fb] px-4 py-2.5 text-[10px] font-extrabold text-[#684bb3]">Changer</button></div></section>
             <section className="rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Notifications</h3>{[{key:"likes",label:"J'aime et réactions"},{key:"comments",label:"Commentaires et réponses"},{key:"follows",label:"Nouveaux abonnés"},{key:"messages",label:"Messages"},{key:"groups",label:"Communautés et événements"}].map((item)=><div key={item.key} className="mt-3 flex items-center justify-between border-b border-[#303743] pb-3 last:border-0"><span className="text-xs text-[#c5cbd7]">{item.label}</span><button onClick={()=>setNotificationSettings((current)=>({...current,[item.key]:!current[item.key]}))} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${notificationSettings[item.key] ? "bg-[#2b2442] text-[#c9b7ff]" : "bg-[#222934] text-[#8995a8]"}`}>{notificationSettings[item.key] ? "Activé" : "Désactivé"}</button></div>)}</section>
             <section className="mt-3 rounded-[20px] border border-[#343b48] bg-[#171c26] p-4"><h3 className="font-extrabold">Amis proches</h3><p className="mt-1 text-[10px] text-[#8f9bad]">Choisis les personnes qui verront les stories réservées à ton cercle.</p>{chatContacts.length ? chatContacts.map((person)=><div key={person.id} className="mt-3 flex items-center gap-3"><Avatar person={person} size="h-8 w-8"/><span className="flex-1 text-xs">{person.name}</span><button onClick={()=>addCloseFriend(person)} className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${closeFriends.includes(person.id) ? "bg-[#2b2442] text-[#c9b7ff]" : "bg-[#222934] text-[#9daabc]"}`}>{closeFriends.includes(person.id) ? "Ajouté" : "Ajouter"}</button></div>) : <p className="mt-3 rounded-xl border border-dashed border-white/10 p-4 text-center text-[10px] text-[#8f9bad]">Tes vrais contacts apparaîtront ici lorsque tu en auras ajouté.</p>}</section>
           </>}
@@ -7382,7 +7555,7 @@ export default function Home() {
           {page === "Profil" && <>
             <SectionTitle eyebrow="Ton espace personnel" title="Profil" subtitle="Présente-toi et retrouve tes publications." action={<div className="flex flex-wrap gap-2"><button onClick={() => { setProfileDraft({ name: profile.name, handle: profile.handle, nickname: profile.nickname || "", bio: profile.bio, accountType: profile.accountType || "personal", isPrivate: profile.isPrivate === true, links: profileLinksToDraft(profile.profileLinks) }); setModal("profile"); }} className="rounded-xl border border-[#343a47] bg-[#171c26] px-3.5 py-2.5 text-xs font-extrabold text-[#c4cad7] hover:bg-[#1b202a]">Modifier le profil</button><button onClick={()=>setModal("profile-design")} className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-raised)] px-3.5 py-2.5 text-xs font-extrabold text-[var(--ui-text)]">Personnaliser l’apparence</button></div>}/>
             {serverAuthStatus === "authenticated" && !profileViewUser && <section className="sociality-account-management mb-4 flex flex-wrap items-center gap-3 rounded-[20px] border border-[var(--adaptive-border)] bg-[var(--adaptive-surface)] p-3.5 text-[var(--adaptive-ink)]"><span className="min-w-0 flex-1"><b className="block text-xs">Gestion de ton compte</b><small className="mt-1 block text-[10px] text-[var(--adaptive-muted)]">Changer de compte ou fermer cette session.</small></span><button onClick={()=>{if(window.confirm("Fermer la session actuelle et revenir à la connexion pour utiliser un autre compte ?")) logoutSociality();}} className="rounded-full border border-[var(--adaptive-border)] px-3.5 py-2 text-[10px] font-bold">Changer de compte</button><button onClick={logoutSociality} className="rounded-full border border-red-500/40 px-3.5 py-2 text-[10px] font-bold text-red-600">Se déconnecter</button></section>}
-            <section data-profile-surface={profileAppearance.surface} data-profile-layout={profileAppearance.layout} className="profile-canvas-card mb-5 overflow-hidden rounded-[25px] border border-[#303744] bg-[#171c26] shadow-[0_16px_42px_rgba(0,0,0,.25)]" style={{"--profile-accent":profileAppearance.accent,"--profile-card-radius":`${profileAppearance.layout === "spotlight" ? 30 : profileAppearance.layout === "minimal" ? 16 : 24}px`}}>
+            <section data-profile-surface={profileAppearance.surface} data-profile-layout={profileAppearance.layout} className="profile-canvas-card sociality-profile-mobile-card mb-5 overflow-hidden rounded-[25px] border border-[#303744] bg-[#171c26] shadow-[0_16px_42px_rgba(0,0,0,.25)]" style={{"--profile-accent":profileAppearance.accent,"--profile-card-radius":`${profileAppearance.layout === "spotlight" ? 30 : profileAppearance.layout === "minimal" ? 16 : 24}px`}}>
               <div className="relative h-36 overflow-hidden sm:h-48">
                 {profileBanner ? <img src={profileBanner} alt="Bannière du profil" className="h-full w-full object-cover" style={{objectPosition:`${profileAppearance.bannerCrop?.x ?? 50}% ${profileAppearance.bannerCrop?.y ?? 50}%`,transform:`scale(${(profileAppearance.bannerCrop?.scale ?? 100)/100})`}}/> : <div className="h-full w-full bg-[radial-gradient(ellipse_at_20%_20%,rgba(167,139,250,.52),transparent_36%),linear-gradient(120deg,#171c26,#302744_55%,#111720)]"/>}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#171c26]/80 via-transparent to-black/10"/>
@@ -7394,8 +7567,8 @@ export default function Home() {
               </div>
               <div className="relative px-4 pb-5 sm:px-6">
                 <div className="sociality-profile-identity-row -mt-11 flex flex-wrap items-end gap-3 sm:-mt-14 sm:gap-4">
-                  <div className="relative rounded-full border-[4px] border-[#171c26] bg-[#171c26] shadow-xl">
-                    <Avatar person={profile} size="h-[82px] w-[82px] sm:h-[104px] sm:w-[104px]" imageStyle={{objectPosition:`${profileAppearance.avatarCrop?.x ?? 50}% ${profileAppearance.avatarCrop?.y ?? 50}%`,transform:`scale(${(profileAppearance.avatarCrop?.scale ?? 100)/100})`}}/>
+                  <div className="sociality-profile-photo-wrap relative h-[100px] w-[100px] shrink-0 overflow-visible rounded-full border-[4px] border-[#171c26] bg-[#171c26] shadow-xl">
+                    <Avatar person={profile} size="h-full w-full" imageStyle={{objectPosition:`${profileAppearance.avatarCrop?.x ?? 50}% ${profileAppearance.avatarCrop?.y ?? 50}%`,transform:`scale(${(profileAppearance.avatarCrop?.scale ?? 100)/100})`}}/>
                     <button type="button" onClick={() => avatarFileInputRef.current?.click()} disabled={Boolean(profileMediaUploading)} className="absolute bottom-0 right-0 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-[#171c26] bg-[#a78bfa] text-white shadow-lg disabled:cursor-wait disabled:opacity-60" title={profileMediaUploading === "avatar" ? "Envoi en cours…" : "Changer la photo de profil"} aria-label="Changer la photo de profil"><Icon name={profileMediaUploading === "avatar" ? "loader" : "image"} size={15}/></button>
                     <input ref={avatarFileInputRef} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" className="sr-only" aria-label="Choisir une photo de profil" disabled={Boolean(profileMediaUploading)} onChange={(event)=>handleProfileImageSelect(event,"avatar")}/>
                   </div>
@@ -7479,7 +7652,7 @@ export default function Home() {
               <div className="sociality-algo-avatar relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/[.08] shadow-[0_0_25px_rgba(167,139,250,.18)]"><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled&&algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="h-8 w-8"/><span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#1b1b2a] bg-[#8ef0c5]"/></div>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-black tracking-tight">ALGO</h2><span className="rounded-full border border-white/15 bg-white/[.06] px-2 py-0.5 text-[7px] font-black uppercase tracking-[.15em] text-white/55">Iassistanterithmique</span></div><p className="mt-0.5 truncate text-[9px] text-white/45">Ton assistant et ton algorithme de découverte SOCIALITY.</p></div>
               <span className={`hidden rounded-full border px-3 py-1.5 text-[8px] font-bold sm:inline-flex ${algoCloudStatus === "synced" ? "border-emerald-300/15 bg-emerald-300/[.06] text-emerald-100/75" : algoCloudStatus === "loading" ? "border-amber-300/15 bg-amber-300/[.06] text-amber-100/75" : "border-white/10 bg-white/[.04] text-white/55"}`}>{algoCloudStatus === "synced" ? "● Mémoire Neon" : algoCloudStatus === "loading" ? "● Synchronisation" : "● Mode local"}</span>
-              <button onClick={() => setShowAlgoInfo(false)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[.04] text-white/65 transition hover:bg-white/10 hover:text-white" aria-label="Fermer ALGO"><Icon name="close" size={18}/></button>
+              <button onClick={() => setShowAlgoInfo(false)} className="sociality-algo-back flex h-10 shrink-0 items-center gap-2 justify-center rounded-xl border border-white/15 bg-white/[.06] px-3 text-white/85 transition hover:bg-white/10 hover:text-white" aria-label="Retour à SOCIALITY" title="Retour à SOCIALITY"><Icon name="back" size={18}/><span className="text-[10px] font-bold">Retour</span></button>
             </header>
 
             <nav className="sociality-algo-v44-tabs flex shrink-0 flex-wrap items-center gap-1 border-b border-white/[.07] bg-[#0e111c] px-3 py-2 sm:px-5" aria-label="Espaces ALGO">
@@ -7536,7 +7709,7 @@ export default function Home() {
         <span className="absolute inset-[4px] rounded-full border border-white/15"/><AlgoFace expression={algoFaceMood} color={ledColor} enabled={ledEnabled && algoFaceEnabled} motion={algoFaceMotion} tone={resolvedTheme} className="relative h-9 w-9"/><span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#242426] bg-[#d8d8dc]"/><span className="algo-float-label absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full border border-white/20 bg-[#1a1a1c] px-1.5 py-0.5 text-[7px] font-black tracking-wide text-white">ALGO</span>
       </button>}
 
-      {modal === "wallpaper-welcome" && <div className="sociality-wallpaper-welcome-overlay fixed inset-0 z-[95] flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-md"><section role="dialog" aria-modal="true" aria-labelledby="wallpaper-welcome-title" className="sociality-wallpaper-welcome w-full max-w-[430px] overflow-hidden rounded-[28px] border border-white/70 bg-white shadow-[0_28px_100px_rgba(20,25,40,.28)]"><div className="relative overflow-hidden bg-gradient-to-br from-[#171923] via-[#343047] to-[#8d79d2] p-5 text-white"><div className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"/><div className="relative flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10"><Icon name="spark" size={22}/></span><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/60">ALGO · SOCIAL CORE</p><h2 id="wallpaper-welcome-title" className="mt-1 text-lg font-black">Petite question d'ambiance</h2></div></div></div><div className="p-5"><div className="overflow-hidden rounded-2xl border border-[#e4e5eb] bg-[#f5f6f8]"><img src="/auth/sociality-cyber-night.jpg" alt="Fond City Night SOCIALITY" className="h-36 w-full object-cover object-center"/></div><h3 className="mt-4 text-base font-black text-[#292d38]">Bienvenue dans City Night</h3><p className="mt-1 text-xs leading-5 text-[#737988]">City Night est le fond officiel par défaut de SOCIALITY. Tu peux le remplacer à tout moment dans Personnalisation par City, Minimal, une photo ou un motif personnel.</p><div className="mt-4 grid grid-cols-2 gap-2"><button onClick={()=>chooseWallpaper("night")} className="rounded-full bg-[#282435] px-4 py-3 text-[11px] font-extrabold text-white">Utiliser City Night</button><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full border border-[#dfe1e8] bg-white px-4 py-3 text-[11px] font-extrabold text-[#494e5c]">Non, je change</button></div></div></section></div>}
+      {modal === "wallpaper-welcome" && <div className="sociality-wallpaper-welcome-overlay fixed inset-0 z-[95] flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-md"><section role="dialog" aria-modal="true" aria-labelledby="wallpaper-welcome-title" className="sociality-wallpaper-welcome w-full max-w-[430px] overflow-hidden rounded-[28px] border border-white/70 bg-white shadow-[0_28px_100px_rgba(20,25,40,.28)]"><div className="relative overflow-hidden bg-gradient-to-br from-[#171923] via-[#343047] to-[#8d79d2] p-5 text-white"><div className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"/><div className="relative flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/10"><Icon name="spark" size={22}/></span><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-white/60">ALGO · SOCIAL CORE</p><h2 id="wallpaper-welcome-title" className="mt-1 text-lg font-black">Petite question d'ambiance</h2></div></div></div><div className="p-5"><div className="overflow-hidden rounded-2xl border border-[#e4e5eb] bg-[#f5f6f8]"><img src="/backgrounds/sociality-fond-2.jpg" alt="Fond 2 SOCIALITY" className="h-36 w-full object-cover object-center"/></div><h3 className="mt-4 text-base font-black text-[#292d38]">Fond 2 · nouvelle identité SOCIALITY</h3><p className="mt-1 text-xs leading-5 text-[#737988]">Fond 2 est le fond principal de SOCIALITY. Les huit autres visuels restent disponibles dans ta bibliothèque.</p><div className="mt-4 grid grid-cols-2 gap-2"><button onClick={()=>chooseWallpaper("fond-2")} className="rounded-full bg-[#282435] px-4 py-3 text-[11px] font-extrabold text-white">Utiliser Fond 2</button><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full border border-[#dfe1e8] bg-white px-4 py-3 text-[11px] font-extrabold text-[#494e5c]">Non, je change</button></div></div></section></div>}
 
       {modal === "wallpaper-picker" && <div className="sociality-wallpaper-picker-overlay fixed inset-0 z-[95] flex items-center justify-center bg-[#111827]/60 p-3 backdrop-blur-md" onClick={()=>setModal("")}><section role="dialog" aria-modal="true" aria-labelledby="wallpaper-picker-title" onClick={(event)=>event.stopPropagation()} className="sociality-wallpaper-picker max-h-[92dvh] w-full max-w-[760px] overflow-y-auto rounded-[26px] border border-white/70 bg-white p-4 text-[#292d38] shadow-[0_28px_100px_rgba(20,25,40,.35)] sm:p-5"><div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[.2em] text-[#8269bd]">PERSONNALISATION · WALLPAPER STUDIO</p><h2 id="wallpaper-picker-title" className="mt-1 text-xl font-black">Crée ton ambiance</h2><p className="mt-1 text-xs text-[#737988]">Photo, vidéo courte ou design SVG. Les blocs s'adaptent automatiquement au contraste.</p></div><button onClick={()=>setModal("")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f1f1f5] text-[#656b78]" aria-label="Fermer"><Icon name="close" size={17}/></button></div>
         <div className="mb-4 overflow-hidden rounded-2xl border border-[#e4e5eb] bg-[#eef0f4]">
@@ -7547,12 +7720,13 @@ export default function Home() {
             {!wallpaperMediaUrl && wallpaperStyle === "city" && <img src="/sociality-city-wallpaper.png" alt="Ville SOCIALITY" className="absolute inset-0 h-full w-full object-cover"/>}
             {!wallpaperMediaUrl && wallpaperStyle === "blue-depth" && <img src="/auth/sociality-blue-depth.jpg" alt="Fond Blue Depth SOCIALITY" className="absolute inset-0 h-full w-full object-cover"/>}
             {!wallpaperMediaUrl && wallpaperStyle === "golden-hour" && <img src="/auth/sociality-golden-hour.jpg" alt="Fond Golden Hour SOCIALITY" className="absolute inset-0 h-full w-full object-cover"/>}
+            {!wallpaperMediaUrl && /^fond-[1-9]$/.test(wallpaperStyle) && <img src={`/backgrounds/sociality-${wallpaperStyle}.jpg`} alt={`Fond ${wallpaperStyle.slice(5)} SOCIALITY`} className="absolute inset-0 h-full w-full object-cover"/>}
             {!wallpaperMediaUrl && wallpaperStyle === "design" && <svg viewBox="0 0 600 220" preserveAspectRatio="none" className="absolute inset-0 h-full w-full opacity-50"><defs><pattern id="wallpaperPreviewPattern" width="54" height="54" patternUnits="userSpaceOnUse">{wallpaperPattern === "dots" ? <circle cx="5" cy="5" r="2" fill="currentColor"/> : wallpaperPattern === "grid" ? <path d="M54 0H0V54" fill="none" stroke="currentColor" strokeWidth=".8"/> : wallpaperPattern === "waves" ? <path d="M0 14 Q13 2 27 14 T54 14 M0 40 Q13 28 27 40 T54 40" fill="none" stroke="currentColor" strokeWidth="1.2"/> : <><circle cx="27" cy="27" r="18" fill="none" stroke="currentColor"/><circle cx="27" cy="27" r="7" fill="none" stroke="currentColor"/><path d="M27 0V54M0 27H54" stroke="currentColor" opacity=".4"/></>}</pattern></defs><rect width="600" height="220" fill="url(#wallpaperPreviewPattern)"/></svg>}
             <div className="absolute bottom-3 left-3 rounded-full border border-white/40 bg-black/30 px-3 py-1.5 text-[9px] font-bold text-white backdrop-blur-md">APERÇU · {wallpaperTone === "auto" ? `AUTO ${wallpaperDetectedTone === "dark" ? "SOMBRE" : "CLAIR"}` : wallpaperTone.toUpperCase()}</div>
           </div>
         </div>
-        <div className="mb-5"><h3 className="mb-2 text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Galerie de fonds SOCIALITY · modifiables à tout moment</h3><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <button onClick={()=>chooseWallpaper("night")} aria-pressed={wallpaperStyle==="night"} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="night"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><img src="/auth/sociality-cyber-night.jpg" alt="City Night" className="h-20 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">City Night · défaut</span></button>
+        <div className="mb-5"><h3 className="mb-2 text-xs font-black uppercase tracking-[.12em] text-[#555b69]">Bibliothèque officielle · 9 fonds monochromes</h3><p className="mb-3 text-[10px] text-[#737988]">Fond 2 est le fond principal. Les huit autres visuels enrichissent la bibliothèque et restent sélectionnables.</p><div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{Array.from({ length: 9 }, (_, index) => index + 1).map((number) => <button key={number} type="button" onClick={() => chooseWallpaper(`fond-${number}`)} aria-pressed={wallpaperStyle === `fond-${number}`} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle === `fond-${number}` ? "border-[#9275e9]" : "border-[#e5e6ec]"}`}><img src={`/backgrounds/sociality-fond-${number}.jpg`} alt={`Fond ${number}`} loading="lazy" className="h-28 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">Fond {number}{number === 2 ? " · PRINCIPAL" : ""}</span></button>)}</div><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          
           <button onClick={()=>chooseWallpaper("city")} aria-pressed={wallpaperStyle==="city"} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="city"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><img src="/sociality-city-wallpaper.png" alt="City" className="h-20 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">City</span></button>
           <button onClick={()=>chooseWallpaper("blue-depth")} aria-pressed={wallpaperStyle==="blue-depth"} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="blue-depth"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><img src="/auth/sociality-blue-depth.jpg" alt="Blue Depth" className="h-20 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">Blue Depth</span></button>
           <button onClick={()=>chooseWallpaper("golden-hour")} aria-pressed={wallpaperStyle==="golden-hour"} className={`overflow-hidden rounded-xl border-2 text-left ${wallpaperStyle==="golden-hour"?"border-[#9275e9]":"border-[#e5e6ec]"}`}><img src="/auth/sociality-golden-hour.jpg" alt="Golden Hour" className="h-20 w-full object-cover"/><span className="block p-2 text-[10px] font-extrabold">Golden Hour</span></button>
@@ -7583,7 +7757,7 @@ export default function Home() {
 
       {modal === "appearance" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md" onClick={() => setModal("")}><div onClick={(event) => event.stopPropagation()} className="relative max-h-[92dvh] w-full max-w-[520px] overflow-y-auto overscroll-contain rounded-[28px] border border-white/10 bg-[#171c26] p-5 shadow-[0_28px_100px_rgba(0,0,0,.7)]"><div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#a78bfa]/15 blur-3xl"/><div className="relative mb-5 flex items-center justify-between"><div><p className="text-[9px] font-black uppercase tracking-[.23em] text-[#a78bfa]">THE NEW UNIVERSE</p><h2 className="mt-1 text-xl font-black text-[#f2f4f8]">Personnaliser SOCIALITY</h2><p className="mt-1 text-xs text-[#98a5b8]">Configure l'ambiance lumineuse de ton espace.</p><p className="mt-1 text-[10px] font-semibold" role="status">{appearanceSyncStatus === "synced" ? "Réglages synchronisés (hors images importées)" : appearanceSyncStatus === "syncing" ? "Synchronisation en cours…" : appearanceSyncStatus === "offline" ? "Hors ligne · copie locale conservée" : appearanceSyncStatus === "conflict" ? "Conflit de version · dernière version serveur chargée" : appearanceSyncStatus === "unavailable" ? "Synchronisation serveur indisponible · migration V27 requise" : "Préférences locales"}</p><p className="mt-1 text-[9px] leading-4 text-[#8290a4]">Les réglages et les fonds image enregistrés dans ton compte se synchronisent. Les vidéos de fond restent locales à cet appareil.</p></div><button onClick={() => setModal("")} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#b5bfd0] hover:bg-white/10" aria-label="Fermer"><Icon name="close" size={18}/></button></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="mb-3 flex items-center justify-between gap-3"><p className="text-sm font-extrabold text-[#e8ecf4]">Thème de SOCIALITY</p><span className="sociality-dark-mode-pill"><Icon name="moon" size={14}/> Sombre</span></div><p className="text-[10px] leading-5 text-[#8f9bae]">Le thème clair est temporairement désactivé pendant l’harmonisation des composants. Ton interface reste en mode sombre sur tous tes appareils.</p></div>
-        <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Fond d'écran</p><p className="mt-1 text-[10px] text-[#8f9bae]">{({city:"City · ville en construction",minimal:"Minimal · blanc architectural",night:"City Night · identité visuelle par défaut","blue-depth":"Blue Depth · ambiance bleue","golden-hour":"Golden Hour · ambiance urbaine",design:"Motif personnalisé",custom:"Photo / vidéo personnelle"})[wallpaperStyle] || "Fond personnalisé"}</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#2b2442] px-3 py-2 text-[10px] font-bold text-[#c9b7ff]">Changer</button></div><p className="mt-2 text-[9px] text-[#8f9bae]">City Night est le fond par défaut pour les comptes sans personnalisation enregistrée. Tu peux le remplacer librement.</p></div>
+        <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-extrabold text-[#e8ecf4]">Fond d'écran</p><p className="mt-1 text-[10px] text-[#8f9bae]">{({city:"City · ville en construction",minimal:"Minimal · blanc architectural",night:"Fond 2 · fumée monochrome","blue-depth":"Blue Depth · ambiance bleue","golden-hour":"Golden Hour · ambiance urbaine",design:"Motif personnalisé",custom:"Photo / vidéo personnelle"})[wallpaperStyle] || "Fond personnalisé"}</p></div><button onClick={()=>setModal("wallpaper-picker")} className="rounded-full bg-[#2b2442] px-3 py-2 text-[10px] font-bold text-[#c9b7ff]">Changer</button></div><p className="mt-2 text-[9px] text-[#8f9bae]">Fond 2 est le fond principal des comptes sans personnalisation enregistrée. Les huit autres fonds de la bibliothèque restent disponibles.</p></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="mb-3"><p className="text-sm font-extrabold text-[#e8ecf4]">Couleur signature</p><p className="mt-1 text-[10px] text-[#8f9bae]">Palette OG, sans accent rose imposé.</p></div><div className="grid grid-cols-5 gap-2">{[{name:"Violet OG",color:"#a78bfa"},{name:"Bleu glacier",color:"#65a9ff"},{name:"Turquoise",color:"#57c5d8"},{name:"Vert",color:"#75c99a"},{name:"Argent",color:"#aeb8c7"}].map((item)=><button key={item.color} onClick={()=>setAccentColor(item.color)} aria-label={item.name} title={item.name} aria-pressed={accentColor===item.color} className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl border p-2 ${accentColor===item.color?"border-white/70 bg-white/10":"border-white/10 bg-white/[.025]"}`}><span className="h-7 w-7 rounded-full border border-white/20" style={{background:item.color}}/><span className="text-center text-[8px] font-bold text-[#c8d0dc]">{item.name}</span></button>)}</div><label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.03] p-3 text-[10px] font-bold text-[#c8d0dc]">Couleur personnalisée<input type="color" aria-label="Couleur d’accent personnalisée" value={accentColor} onChange={(event)=>setAccentColor(event.target.value)} className="h-9 w-12 cursor-pointer rounded-lg border border-white/20 bg-transparent p-1"/></label><p className="mt-2 text-[9px] leading-4 text-[#8f9bae]">Contraste de l’accent sur la surface principale : {accentContrastRatio.toFixed(2)}:1. {accentContrastRatio < 3 ? "Cette teinte peut être trop discrète pour les petits éléments ; choisis une teinte plus contrastée." : "La lisibilité des éléments d’accent est satisfaisante pour les repères graphiques."}</p></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="mb-3"><p className="text-sm font-extrabold text-[#e8ecf4]">Navigation en verre</p><p className="mt-1 text-[10px] text-[#8f9bae]">Ajuste la transparence et le flou de la barre flottante.</p></div><label className="block text-[10px] font-bold text-[#b9c3d1]">Transparence · {navGlassOpacity}%<input type="range" min="38" max="88" step="2" value={navGlassOpacity} onChange={(event)=>setNavGlassOpacity(Number(event.target.value))} className="mt-2 w-full accent-violet-400"/></label><label className="mt-4 block text-[10px] font-bold text-[#b9c3d1]">Flou du verre · {navGlassBlur}px<input type="range" min="12" max="40" step="2" value={navGlassBlur} onChange={(event)=>setNavGlassBlur(Number(event.target.value))} className="mt-2 w-full accent-violet-400"/></label><div className="mt-3 rounded-2xl border border-white/15 px-4 py-3 text-center text-[10px] font-extrabold text-white" style={{background:`rgba(20,24,32,${navGlassOpacity/100})`,backdropFilter:`blur(${navGlassBlur}px)`,WebkitBackdropFilter:`blur(${navGlassBlur}px)`}}>Aperçu de la barre · GLASS</div></div>
         <div className="relative mb-3 rounded-[22px] border border-white/8 bg-[#10151e] p-4"><div className="mb-3"><p className="text-sm font-extrabold text-[#e8ecf4]">Palette complète</p><p className="mt-1 text-[10px] text-[#8f9bae]">Ajuste les surfaces, textes, icônes, boutons, séparateurs et états actifs. L'aperçu se met à jour immédiatement.</p></div><div className="grid grid-cols-2 gap-3">{[{key:"page",label:"Fond général"},{key:"surface",label:"Cartes"},{key:"raised",label:"Panneaux et menus"},{key:"text",label:"Texte principal"},{key:"muted",label:"Texte secondaire"},{key:"border",label:"Bordures"},{key:"icon",label:"Icônes"},{key:"button",label:"Fond des boutons"},{key:"buttonText",label:"Texte des boutons"},{key:"active",label:"Éléments actifs"},{key:"separator",label:"Séparateurs"}].map(item=><label key={item.key} className="flex items-center gap-2 text-[10px] font-bold text-[#b9c3d1]"><input type="color" value={appearancePalette[item.key] || DEFAULT_APPEARANCE_PALETTE[item.key]} onChange={event=>{setAppearancePalette(current=>({...current,[item.key]:event.target.value.toUpperCase()}));setAppearancePaletteEnabled(true);}} className="h-9 w-10 cursor-pointer rounded-lg border border-white/10 bg-transparent p-0.5"/><span>{item.label}<small className="block font-normal text-[#7f8b9e]">{appearancePalette[item.key] || DEFAULT_APPEARANCE_PALETTE[item.key]}</small></span></label>)}</div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="rounded-xl border p-3 text-[10px] font-bold" style={{background:appearancePalette.surface,color:appearancePalette.text,borderColor:appearancePalette.border}}>Aperçu SOCIALITY · Aa <span className="ml-2 rounded-lg px-2 py-1" style={{background:appearancePalette.button,color:appearancePalette.buttonText}}>Action</span><span className="ml-2" style={{color:appearancePalette.active}}>Actif</span></span><button onClick={()=>{setAppearancePalette(DEFAULT_APPEARANCE_PALETTE);setAppearancePaletteEnabled(false);}} className="rounded-full border border-white/10 px-3 py-2 text-[9px] font-bold text-[#aeb8c7]">Réinitialiser la palette</button></div></div>
@@ -7846,7 +8020,7 @@ export default function Home() {
         .sociality-shell[data-sociality-v24="true"] .sociality-create-button::after { border-color:rgba(128,128,128,.28) !important; box-shadow:none !important; }
         .sociality-shell[data-sociality-v24="true"] .sociality-create-button svg { stroke:#111111 !important; }
 
-        /* Legacy crown wallpaper styling removed; old saved selections resolve to City Night. */
+        /* Legacy crown/City Night selections resolve to the new Fond 2 identity. */
         .sociality-shell[data-sociality-v24="true"][data-visual-tone="dark"] { background-color:#080808 !important; }
         .sociality-shell[data-sociality-v24="true"] :is(button,a) { transition:background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease; }
         .sociality-shell[data-sociality-v24="true"] button:active { transform:scale(.985); }
