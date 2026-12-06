@@ -82,7 +82,11 @@ export async function POST(request) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       const targetResult = await client.query(
-        "SELECT id, COALESCE(is_private,FALSE) AS is_private FROM sociality_users WHERE LOWER(username) = $1 AND status = 'active' LIMIT 1",
+        `SELECT id, COALESCE((to_jsonb(u)->>'is_private')::boolean,FALSE) AS is_private
+           FROM public.sociality_users u
+          WHERE LOWER(COALESCE(to_jsonb(u)->>'username','')) = $1
+            AND COALESCE(to_jsonb(u)->>'status','active') = 'active'
+          LIMIT 1`,
         [username],
       );
       if (!targetResult.rows.length) return json({ ok: false, error: "Utilisateur introuvable." }, 404);
@@ -128,16 +132,36 @@ export async function POST(request) {
 
         if (!existing.rows.length && targetResult.rows[0].is_private === true) {
           const requestId = (await import("node:crypto")).randomUUID();
-          const requested = await client.query(
-            `INSERT INTO public.sociality_follow_requests(id,requester_id,recipient_id,status)
-             VALUES($1,$2,$3,'pending')
-             ON CONFLICT(requester_id,recipient_id) DO UPDATE
-               SET status='pending',updated_at=NOW(),responded_at=NULL
-             RETURNING id,(xmax=0) AS created`,
-            [requestId, String(user.id), String(targetId)],
+          // Do not depend on a historical UNIQUE(requester_id,recipient_id)
+          // constraint: V79-created installations may have the table without
+          // that constraint. The pair advisory lock above serializes this upsert.
+          const priorRequest = await client.query(
+            `SELECT id FROM public.sociality_follow_requests
+              WHERE requester_id=$1 AND recipient_id=$2
+              ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+            [String(user.id), String(targetId)],
           );
+          let requestedId = requestId;
+          let created = true;
+          if (priorRequest.rows[0]?.id) {
+            const updated = await client.query(
+              `UPDATE public.sociality_follow_requests
+                  SET status='pending',updated_at=NOW(),responded_at=NULL
+                WHERE id=$1 RETURNING id`,
+              [priorRequest.rows[0].id],
+            );
+            requestedId = updated.rows[0]?.id || priorRequest.rows[0].id;
+            created = false;
+          } else {
+            const inserted = await client.query(
+              `INSERT INTO public.sociality_follow_requests(id,requester_id,recipient_id,status)
+               VALUES($1,$2,$3,'pending') RETURNING id`,
+              [requestId, String(user.id), String(targetId)],
+            );
+            requestedId = inserted.rows[0]?.id || requestId;
+          }
           await client.query("COMMIT");
-          return json({ ok: true, following: false, pending: true, requestId: requested.rows[0]?.id, created: requested.rows[0]?.created === true });
+          return json({ ok: true, following: false, pending: true, requestId: requestedId, created });
         }
 
         if (!existing.rows.length) {

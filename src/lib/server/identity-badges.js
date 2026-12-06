@@ -51,8 +51,10 @@ export async function identityBadgesForUser(client, userId) {
     }
     return badges;
   } catch (error) {
-    // Identity recognition is optional account metadata. A not-yet-installed
-    // or partially migrated badge schema must not lock a user out.
+    // Missing optional badge relations/columns are a normal pre-migration
+    // condition. Other database failures are rethrown so the endpoint can
+    // record the real diagnostic; auth/profile callers wrap this lookup as
+    // best-effort and therefore never fail solely because badges are down.
     if (error?.code === "42P01" || error?.code === "42703") return [];
     throw error;
   }

@@ -127,33 +127,69 @@ export async function createSession(client, userId) {
 export async function currentUser(request, client) {
   const token = readToken(request);
   if (!token || token.length > 200) return null;
+
   const tokenHash = await hashSessionToken(token);
-  // Reactivate only the account associated with this valid session when a
-  // temporary suspension has expired. Permanent bans are never auto-lifted.
-  await client.query(
-    `UPDATE public.sociality_users u
-        SET status='active', suspended_until=NULL, updated_at=NOW()
-       FROM public.sociality_sessions s
-      WHERE s.user_id::text=u.id::text AND s.token_hash=$1 AND s.expires_at>NOW()
-        AND u.status='suspended' AND u.suspended_until IS NOT NULL AND u.suspended_until<=NOW()`,
-    [tokenHash],
-  );
+  // Keep session resolution dependent only on the two core relations and the
+  // four core session columns. Optional profile/badge columns are read from
+  // to_jsonb(u), so a partially applied profile migration cannot lock out a
+  // valid account or disable private features.
   const result = await client.query(
-    `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url,
-            u.bio, u.role, u.status, u.created_at, u.is_private, u.suspended_until, u.onboarding_completed_at,
-            u.account_type, u.subscription_tier, u.verification_status,
-            u.profile_banner_media_id, u.profile_links, u.profile_sections, u.profile_customization
+    `SELECT s.user_id, to_jsonb(u) AS user_data
        FROM public.sociality_sessions s
        JOIN public.sociality_users u ON u.id::text = s.user_id::text
       WHERE s.token_hash = $1
         AND s.expires_at > NOW()
-        AND u.status = 'active'
       LIMIT 1`,
     [tokenHash],
   );
-  const user = result.rows[0] || null;
-  if (!user) return null;
-  user.identity_badges = await loadIdentityBadgesForUser(client, user.id);
+
+  const raw = result.rows[0]?.user_data;
+  if (!raw || typeof raw !== "object") return null;
+
+  let status = String(raw.status || "active").toLowerCase();
+  if (status === "suspended") {
+    const suspendedUntil = raw.suspended_until ? Date.parse(String(raw.suspended_until)) : NaN;
+    if (Number.isFinite(suspendedUntil) && suspendedUntil <= Date.now()) {
+      try {
+        const restored = await client.query(
+          `UPDATE public.sociality_users
+              SET status='active'
+            WHERE id::text=$1::text AND status='suspended'`,
+          [String(raw.id ?? result.rows[0].user_id)],
+        );
+        if (restored.rowCount > 0) status = "active";
+      } catch (error) {
+        // Reactivation is secondary. A schema mismatch here must not turn a
+        // valid session lookup into an HTTP 503.
+        console.warn("SOCIALITY_SESSION_REACTIVATION_SKIPPED", {
+          code: typeof error?.code === "string" ? error.code : "UNKNOWN",
+        });
+      }
+    }
+  }
+  if (status !== "active") return null;
+
+  const user = {
+    ...raw,
+    id: raw.id ?? result.rows[0].user_id,
+    status: "active",
+    email: raw.email || "",
+    username: raw.username || "",
+    display_name: raw.display_name || raw.username || "Membre SOCIALITY",
+    avatar_url: raw.avatar_url || "",
+    bio: raw.bio || "",
+    role: raw.role || "user",
+    is_private: raw.is_private === true || raw.is_private === "true",
+    account_type: raw.account_type || "personal",
+    subscription_tier: raw.subscription_tier || "free",
+    verification_status: raw.verification_status || "none",
+    profile_links: Array.isArray(raw.profile_links) ? raw.profile_links : [],
+    profile_sections: Array.isArray(raw.profile_sections) ? raw.profile_sections : [],
+    profile_customization: raw.profile_customization && typeof raw.profile_customization === "object" ? raw.profile_customization : {},
+    // Badges are fetched once by /api/auth/me or public-profile readers; they
+    // are intentionally absent from every per-request authorization lookup.
+    identity_badges: [],
+  };
   return user;
 }
 

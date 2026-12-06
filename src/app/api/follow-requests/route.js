@@ -66,6 +66,13 @@ export async function POST(request) {
           return json({ ok: false, error: "Demande introuvable ou déjà traitée." }, 404);
         }
         if (action === "accept") {
+          // Serialize acceptance against a simultaneous follow action for the
+          // same directed pair; this avoids relying on a possibly absent legacy
+          // composite UNIQUE constraint in sociality_follows.
+          await client.query(
+            "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
+            [`sociality:follow:${followRequest.requester_id}`, `sociality:target:${user.id}`],
+          );
           const block = await client.query(
             `SELECT 1 FROM public.sociality_user_blocks
               WHERE (user_id::text=$1 AND blocked_user_id::text=$2)
@@ -76,11 +83,19 @@ export async function POST(request) {
             await client.query("ROLLBACK");
             return json({ ok: false, error: "Cette demande ne peut pas être acceptée en raison d'une restriction de sécurité." }, 403);
           }
-          await client.query(
-            `INSERT INTO public.sociality_follows(follower_id,following_id)
-             VALUES($1,$2) ON CONFLICT DO NOTHING`,
+          const alreadyFollowing = await client.query(
+            `SELECT 1 FROM public.sociality_follows
+              WHERE follower_id::text=$1::text AND following_id::text=$2::text
+              LIMIT 1`,
             [String(followRequest.requester_id), String(user.id)],
           );
+          if (!alreadyFollowing.rows.length) {
+            await client.query(
+              `INSERT INTO public.sociality_follows(follower_id,following_id)
+               VALUES($1,$2)`,
+              [String(followRequest.requester_id), String(user.id)],
+            );
+          }
         }
         await client.query(
           `UPDATE public.sociality_follow_requests SET status=$2,updated_at=NOW(),responded_at=NOW() WHERE id=$1::uuid`,

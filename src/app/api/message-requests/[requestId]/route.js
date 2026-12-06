@@ -24,6 +24,16 @@ export async function PATCH(request, context) {
       if (!schema.ready) return schemaUnavailable(json, schema, "le traitement des demandes de message");
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
+      if (action === 'report') {
+        const reportSchema = await inspectSocialitySchema(client, {
+          relations: ['sociality_message_request_reports'],
+          columns: { sociality_message_request_reports: ['id', 'request_id', 'reporter_id', 'reason', 'created_at'] },
+        });
+        if (!reportSchema.ready) {
+          console.error('SOCIALITY_MESSAGE_REQUEST_REPORT_SCHEMA_INCOMPLETE', reportSchema);
+          return schemaUnavailable(json, reportSchema, 'les signalements de demandes de message');
+        }
+      }
       await client.query('BEGIN');
       try {
         const found = await client.query(
@@ -57,9 +67,20 @@ export async function PATCH(request, context) {
           [item.id, nextStatus]);
         if (action === 'block') {
           await client.query(
-            `INSERT INTO public.sociality_user_blocks(user_id,blocked_user_id)
-             VALUES($1,$2) ON CONFLICT(user_id,blocked_user_id) DO NOTHING`,
-            [user.id, item.requester_id]);
+            "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
+            [`sociality:block:${user.id}`, `sociality:target:${item.requester_id}`],
+          );
+          const blockExists = await client.query(
+            `SELECT 1 FROM public.sociality_user_blocks
+              WHERE user_id::text=$1::text AND blocked_user_id::text=$2::text LIMIT 1`,
+            [String(user.id), String(item.requester_id)],
+          );
+          if (!blockExists.rows.length) {
+            await client.query(
+              `INSERT INTO public.sociality_user_blocks(user_id,blocked_user_id) VALUES($1,$2)`,
+              [user.id, item.requester_id],
+            );
+          }
         }
         await client.query('COMMIT');
         return json({ ok: true, status: nextStatus, conversationId: String(item.conversation_id) });

@@ -32,6 +32,7 @@ export async function GET(request) {
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
       stage = "conversation-query";
+      stage = "conversation-query";
       const result = await client.query(
         `SELECT co.id, co.conversation_type, co.created_at,
                 co.name, co.description, co.visibility, co.created_by,
@@ -83,6 +84,7 @@ export async function GET(request) {
         ...(Array.isArray(row.members) ? row.members : []),
       ]);
       stage = "participant-privacy";
+      stage = "participant-privacy";
       const privacyByPerson = await getProfilePrivacyContexts(client, user.id, people.map((person) => person.id));
       const sanitize = (person) => {
         const privacy = privacyByPerson.get(String(person.id));
@@ -128,7 +130,10 @@ export async function POST(request) {
   try {
     return await db(async (client) => {
       const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
-      if (!schema.ready) return schemaUnavailable(json, schema, "la messagerie");
+      if (!schema.ready) {
+        console.error("SOCIALITY_CONVERSATION_CREATE_SCHEMA_INCOMPLETE", schema);
+        return schemaUnavailable(json, schema, "la messagerie");
+      }
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 

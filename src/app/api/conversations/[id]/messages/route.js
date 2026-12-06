@@ -11,7 +11,10 @@ export async function GET(request, context) {
     const { id } = await context.params;
     return await db(async (client) => {
       const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
-      if (!schema.ready) return schemaUnavailable(json, schema, "la lecture des messages");
+      if (!schema.ready) {
+        console.error("SOCIALITY_MESSAGES_SCHEMA_INCOMPLETE", schema);
+        return schemaUnavailable(json, schema, "la lecture des messages");
+      }
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 
@@ -75,7 +78,10 @@ export async function POST(request, context) {
     const { id } = await context.params;
     return await db(async (client) => {
       const schema = await inspectSocialitySchema(client, SOCIALITY_MESSAGE_SCHEMA);
-      if (!schema.ready) return schemaUnavailable(json, schema, "l'envoi des messages");
+      if (!schema.ready) {
+        console.error("SOCIALITY_MESSAGE_SEND_SCHEMA_INCOMPLETE", schema);
+        return schemaUnavailable(json, schema, "l'envoi des messages");
+      }
       const user = await currentUser(request, client);
       if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
 

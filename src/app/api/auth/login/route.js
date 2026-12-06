@@ -71,7 +71,14 @@ export async function POST(request) {
 
       stage = "create-session";
       const token = await createSession(client, user.id);
-      const identityBadges = await identityBadgesForUser(client, user.id);
+      let identityBadges = [];
+      try {
+        identityBadges = await identityBadgesForUser(client, user.id);
+      } catch (badgeError) {
+        console.warn("SOCIALITY_LOGIN_OPTIONAL_BADGES_UNAVAILABLE", {
+          code: typeof badgeError?.code === "string" ? badgeError.code : "UNKNOWN",
+        });
+      }
       return json(
         { ok: true, user: safeUser({ ...user, identity_badges: identityBadges }) },
         200,

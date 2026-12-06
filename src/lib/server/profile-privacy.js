@@ -35,19 +35,37 @@ export async function getProfilePrivacyContexts(client, viewerId, ownerIds) {
     .filter((id) => id !== null && id !== undefined && String(id).length)
     .map(String))];
   if (!ids.length) return new Map();
-  const result = await client.query(
-    `SELECT u.id::text AS owner_id,
-       COALESCE((SELECT json_object_agg(p.field_key,p.visibility)
-                   FROM public.sociality_profile_field_privacy p WHERE p.user_id::text=u.id::text AND p.field_key IS NOT NULL AND p.visibility IS NOT NULL), '{}'::json) AS settings,
-       CASE WHEN $1='' THEN FALSE ELSE EXISTS (
-         SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=u.id::text
-       ) END AS viewer_follows,
-       CASE WHEN $1='' THEN FALSE ELSE EXISTS (
-         SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=u.id::text AND f.following_id::text=$1
-       ) END AS owner_follows
-     FROM public.sociality_users u WHERE u.id::text=ANY($2::text[])`,
-    [String(viewerId || ''), ids],
-  );
+  let result;
+  try {
+    result = await client.query(
+      `SELECT u.id::text AS owner_id,
+         COALESCE((SELECT json_object_agg(p.field_key,p.visibility)
+                     FROM public.sociality_profile_field_privacy p WHERE p.user_id::text=u.id::text AND p.field_key IS NOT NULL AND p.visibility IS NOT NULL), '{}'::json) AS settings,
+         CASE WHEN $1='' THEN FALSE ELSE EXISTS (
+           SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$1 AND f.following_id::text=u.id::text
+         ) END AS viewer_follows,
+         CASE WHEN $1='' THEN FALSE ELSE EXISTS (
+           SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=u.id::text AND f.following_id::text=$1
+         ) END AS owner_follows
+       FROM public.sociality_users u WHERE u.id::text=ANY($2::text[])`,
+      [String(viewerId || ''), ids],
+    );
+  } catch (error) {
+    // Field-level privacy metadata is an extension, not an authentication
+    // prerequisite. When its relation/columns are not migrated yet, fall back
+    // to the conservative in-code defaults (personal fields stay private;
+    // follower-only fields stay hidden from non-followers).
+    if (error?.code !== '42P01' && error?.code !== '42703') throw error;
+    console.warn('SOCIALITY_PROFILE_PRIVACY_SCHEMA_FALLBACK', {
+      code: error.code,
+      relation: error.table || null,
+      column: error.column || null,
+    });
+    return new Map(ids.map((ownerId) => [
+      String(ownerId),
+      buildContext(viewerId, ownerId, {}, false, false),
+    ]));
+  }
   const contexts = new Map();
   for (const row of result.rows) {
     contexts.set(String(row.owner_id), buildContext(viewerId, row.owner_id, row.settings, row.viewer_follows, row.owner_follows));

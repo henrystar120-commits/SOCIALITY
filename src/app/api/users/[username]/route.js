@@ -1,4 +1,4 @@
-import { db, json, currentUser } from "../../../../lib/server/sociality.js";
+import { db, json, currentUser, loadIdentityBadgesForUser } from "../../../../lib/server/sociality.js";
 import { getProfilePrivacyContext, getProfilePrivacyContexts, redactProfileRow, redactProfilePerson } from "../../../../lib/server/profile-privacy.js";
 
 export const runtime = "nodejs";
@@ -91,50 +91,40 @@ export async function GET(request, context) {
         return null;
       });
       stage = "account-query";
-      let accountResult;
-      try {
-        accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, u.profile_customization,
-                  u.profile_banner_media_id, u.profile_links, u.profile_sections, u.role,
-                  u.account_type,u.subscription_tier,u.verification_status,u.is_private,
-                  COALESCE((SELECT json_agg(b.badge_key ORDER BY b.granted_at ASC)
-                    FROM sociality_user_identity_badges b WHERE b.user_id=u.id
-                      AND (b.expires_at IS NULL OR b.expires_at>NOW())), '[]'::json) AS identity_badges,
-                  (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id::text = u.id::text AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
-                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id::text = u.id::text) AS followers_count,
-                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id::text = u.id::text) AS following_count,
-                  CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
-                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = u.id::text
-                  ) END AS following_by_me
-             FROM sociality_users u
-            WHERE LOWER(u.username) = $1 AND u.status = 'active'
-            LIMIT 1`,
-          [username, viewer?.id || null],
-        );
-      } catch (error) {
-        // Preserve public profile availability during a rolling deployment before V27 migration.
-        if (error?.code !== "42703") throw error;
-        accountResult = await client.query(
-          `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio, '{}'::jsonb AS profile_customization,
-                  NULL::text AS profile_banner_media_id, '[]'::jsonb AS profile_links,
-                  '[{"key":"posts","visible":true}]'::jsonb AS profile_sections, u.role,
-                  u.account_type,u.subscription_tier,u.verification_status,FALSE AS is_private,
-                  (SELECT COUNT(*)::int FROM sociality_posts p
-                    WHERE p.author_id::text = u.id::text AND p.status = 'published' AND p.deleted_at IS NULL AND p.visibility = 'public') AS posts_count,
-                  (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id::text = u.id::text) AS followers_count,
-                  (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id::text = u.id::text) AS following_count,
-                  CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
-                    SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = u.id::text
-                  ) END AS following_by_me
-             FROM sociality_users u
-            WHERE LOWER(u.username) = $1 AND u.status = 'active'
-            LIMIT 1`,
-          [username, viewer?.id || null],
-        );
-      }
+      const accountResult = await client.query(
+        `SELECT u.id,
+                COALESCE(to_jsonb(u)->>'username','') AS username,
+                COALESCE(to_jsonb(u)->>'display_name',to_jsonb(u)->>'username','') AS display_name,
+                COALESCE(to_jsonb(u)->>'avatar_url','') AS avatar_url,
+                COALESCE(to_jsonb(u)->>'bio','') AS bio,
+                COALESCE(to_jsonb(u)->'profile_customization','{}'::jsonb) AS profile_customization,
+                NULLIF(to_jsonb(u)->>'profile_banner_media_id','') AS profile_banner_media_id,
+                COALESCE(to_jsonb(u)->'profile_links','[]'::jsonb) AS profile_links,
+                COALESCE(to_jsonb(u)->'profile_sections','[{"key":"posts","visible":true}]'::jsonb) AS profile_sections,
+                COALESCE(to_jsonb(u)->>'role','user') AS role,
+                COALESCE(to_jsonb(u)->>'account_type','personal') AS account_type,
+                COALESCE(to_jsonb(u)->>'subscription_tier','free') AS subscription_tier,
+                COALESCE(to_jsonb(u)->>'verification_status','none') AS verification_status,
+                COALESCE((to_jsonb(u)->>'is_private')::boolean,FALSE) AS is_private,
+                (SELECT COUNT(*)::int FROM sociality_posts p
+                  WHERE p.author_id::text=u.id::text
+                    AND COALESCE(to_jsonb(p)->>'status','')='published'
+                    AND to_jsonb(p)->>'deleted_at' IS NULL
+                    AND COALESCE(to_jsonb(p)->>'visibility','public')='public') AS posts_count,
+                (SELECT COUNT(DISTINCT f.follower_id)::int FROM sociality_follows f WHERE f.following_id::text=u.id::text) AS followers_count,
+                (SELECT COUNT(DISTINCT f.following_id)::int FROM sociality_follows f WHERE f.follower_id::text=u.id::text) AS following_count,
+                CASE WHEN $2 IS NULL THEN FALSE ELSE EXISTS (
+                  SELECT 1 FROM sociality_follows f WHERE f.follower_id::text=$2::text AND f.following_id::text=u.id::text
+                ) END AS following_by_me
+           FROM public.sociality_users u
+          WHERE LOWER(COALESCE(to_jsonb(u)->>'username',''))=$1
+            AND COALESCE(to_jsonb(u)->>'status','active')='active'
+          LIMIT 1`,
+        [username, viewer?.id || null],
+      );
       const row = accountResult.rows[0];
       if (!row) return json({ ok: false, error: "Compte introuvable." }, 404);
+      row.identity_badges = await loadIdentityBadgesForUser(client, row.id).catch(() => []);
       stage = "profile-privacy";
       const privacy = await getProfilePrivacyContext(client, viewer?.id || null, row.id);
       const privateFollowAccess = row.is_private !== true || String(viewer?.id || "") === String(row.id) || row.following_by_me === true;
@@ -144,8 +134,14 @@ export async function GET(request, context) {
       stage = "profile-content-and-relations";
       const [postsResult, followersResult, followingResult] = await Promise.all([
         client.query(
-          `SELECT p.id, p.author_id, p.content, p.post_type, p.visibility, p.created_at,
-                  p.category,p.hashtags,p.mentions,p.location,
+          `SELECT p.id, p.author_id, p.content,
+                  COALESCE(to_jsonb(p)->>'post_type','text') AS post_type,
+                  COALESCE(to_jsonb(p)->>'visibility','public') AS visibility,
+                  p.created_at,
+                  COALESCE(to_jsonb(p)->>'category','Tout') AS category,
+                  COALESCE(to_jsonb(p)->'hashtags','[]'::jsonb) AS hashtags,
+                  COALESCE(to_jsonb(p)->'mentions','[]'::jsonb) AS mentions,
+                  to_jsonb(p)->>'location' AS location,
                   u.username, u.display_name, u.avatar_url,u.role,
                   (SELECT COUNT(DISTINCT r.user_id)::int FROM sociality_reactions r WHERE r.post_id = p.id) AS reactions_count,
                   (SELECT COUNT(*)::int FROM sociality_comments c WHERE c.post_id = p.id) AS comments_count,
@@ -157,13 +153,15 @@ export async function GET(request, context) {
                     ORDER BY m.position,m.created_at) FROM sociality_post_media m WHERE m.post_id=p.id::text),'[]'::json) AS media_items
              FROM sociality_posts p
              JOIN sociality_users u ON u.id::text = p.author_id::text
-            WHERE p.author_id::text = $1::text AND p.status = 'published' AND p.deleted_at IS NULL
-              AND (p.visibility = 'public'
+            WHERE p.author_id::text = $1::text
+              AND COALESCE(to_jsonb(p)->>'status','') = 'published'
+              AND to_jsonb(p)->>'deleted_at' IS NULL
+              AND (COALESCE(to_jsonb(p)->>'visibility','public') = 'public'
                 OR p.author_id::text = COALESCE($2::text, '')
-                OR (p.visibility = 'followers' AND $2 IS NOT NULL AND EXISTS (
+                OR (to_jsonb(p)->>'visibility' = 'followers' AND $2 IS NOT NULL AND EXISTS (
                   SELECT 1 FROM sociality_follows f WHERE f.follower_id::text = $2::text AND f.following_id::text = p.author_id::text
                 ))
-                OR (p.visibility = 'close_friends' AND $2 IS NOT NULL AND EXISTS (
+                OR (to_jsonb(p)->>'visibility' = 'close_friends' AND $2 IS NOT NULL AND EXISTS (
                   SELECT 1 FROM sociality_close_friends cf WHERE cf.owner_id::text = p.author_id::text AND cf.friend_id::text = $2::text
                 )))
             ORDER BY p.created_at DESC LIMIT 60`,
@@ -196,7 +194,6 @@ export async function GET(request, context) {
         ...redactProfilePerson({ id: post.author_id, username: post.username, display_name: post.display_name, avatar_url: post.avatar_url }, privacy),
         location: privacy.canView("location") ? post.location : null,
         account_type: privacy.canView("account_type") ? (row.account_type || "personal") : "personal",
-        location: privacy.canView("location") ? row.location : null,
         subscription_tier: row.subscription_tier || "free",
         verification_status: row.verification_status || "none",
         identity_badges: Array.isArray(row.identity_badges) ? row.identity_badges : [],

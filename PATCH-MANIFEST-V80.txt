@@ -1,0 +1,33 @@
+SOCIALITY V80 — PATCH OVERLAY
+Base examinée: SOCIALITY-main (6).zip
+Overlay à appliquer à la racine du dépôt (même niveau que package.json).
+Fichiers de code/configuration/migration inclus: 28
+
+migrations/20261206_sociality_production_repair_v79.sql
+migrations/20261206_sociality_repair_v80.sql
+package.json
+scripts/check-sociality-full-coverage-v76.mjs
+scripts/check-sociality-hardening-v74.mjs
+scripts/check-sociality-identity-badges-v73.mjs
+scripts/check-sociality-production-schema-v79.mjs
+scripts/check-sociality-production-schema-v80.mjs
+scripts/check-sociality-release-integrity-v75.mjs
+scripts/check-sociality-session-messaging-v80.mjs
+scripts/smoke-sociality-production-v76.mjs
+src/app/api/auth/login/route.js
+src/app/api/auth/me/route.js
+src/app/api/conversations/[id]/messages/route.js
+src/app/api/conversations/route.js
+src/app/api/follow-requests/route.js
+src/app/api/follows/route.js
+src/app/api/health/sociality-diagnostics/route.js
+src/app/api/message-requests/[requestId]/route.js
+src/app/api/posts/[id]/route.js
+src/app/api/posts/route.js
+src/app/api/users/[username]/route.js
+src/app/page.js
+src/lib/client/sociality-api.js
+src/lib/server/identity-badges.js
+src/lib/server/profile-privacy.js
+src/lib/server/sociality-core-schema.js
+src/lib/server/sociality.js
