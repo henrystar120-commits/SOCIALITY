@@ -7,6 +7,7 @@ import "./sociality-beta-launch-v49.css";
 import "./sociality-topbar-v70-refresh.css";
 import "./sociality-mobile-native-v1.css";
 import "./sociality-mobile-native-v2.css";
+import "./sociality-mobile-unified-v72.css";
 import PwaInstallPrompt from "./pwa-install-prompt.jsx";
 
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#080a0e" };

@@ -1,0 +1,142 @@
+/*
+ * SOCIALITY V72 — Desktop parity on mobile.
+ * The same product destinations and feed are retained. Only the responsive
+ * presentation changes below 768px; desktop navigation remains untouched.
+ */
+
+/* One navigation model on every device: reuse the PC destinations. */
+.sociality-dock.sociality-dock-v17 .sociality-mobile-dock-item {
+  display: none !important;
+}
+
+.sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item {
+  display: flex !important;
+}
+
+@media (max-width: 767px) {
+  /* Critical V72 repair: keep the exact PC destinations on mobile too.
+     The duplicate mobile-only destination group is hidden. The phone dock is
+     Accueil, Réels, Créer, Messages, Profil, just as on desktop. */
+  .sociality-dock.sociality-dock-v17 .sociality-mobile-dock-item {
+    display: none !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 51px !important;
+    padding: 3px 0 !important;
+    gap: 1px !important;
+    border-radius: 13px !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item > span:first-child {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 30px !important;
+    height: 27px !important;
+    min-height: 27px !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item > span:first-child svg {
+    width: 19px !important;
+    height: 19px !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item > span:last-child {
+    display: block !important;
+    max-width: 100% !important;
+    font-size: 8px !important;
+    line-height: 1.05 !important;
+    letter-spacing: -.015em !important;
+    white-space: nowrap !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 > div.grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px minmax(0, 1fr) minmax(0, 1fr) !important;
+    grid-auto-flow: row !important;
+    grid-auto-rows: minmax(0, auto) !important;
+    align-items: center !important;
+    gap: 2px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-create-button {
+    justify-self: center !important;
+    align-self: center !important;
+  }
+
+  /* A single dock row is enough; reserve space for it and the device safe area. */
+  .sociality-shell:not([data-page="Réels"]) {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Keep the quick destinations in the main menu fully visible on narrow phones.
+     The desktop menu remains a single horizontal row. */
+  [role="dialog"][aria-label="Menu principal SOCIALITY"] > div:nth-child(2) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  [role="dialog"][aria-label="Menu principal SOCIALITY"] > div:nth-child(2) > button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 9px 7px !important;
+    white-space: nowrap !important;
+    font-size: 9px !important;
+  }
+
+  [role="dialog"][aria-label="Menu principal SOCIALITY"] > div:nth-child(2) > button svg {
+    flex: 0 0 auto !important;
+  }
+}
+
+/* On tablets and larger screens, preserve the PC's four destinations and
+   central create action; the mobile set must never leak into the grid. */
+@media (min-width: 768px) {
+  .sociality-dock.sociality-dock-v17 .sociality-mobile-dock-item {
+    display: none !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item {
+    display: flex !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .sociality-dock.sociality-dock-v17 {
+    width: calc(100vw - 12px) !important;
+    padding-inline: 3px !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 > div.grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 1px !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-desktop-dock-item > span:last-child {
+    font-size: 7.5px !important;
+    line-height: 1.05 !important;
+    white-space: nowrap !important;
+    letter-spacing: -.02em !important;
+  }
+
+  .sociality-dock.sociality-dock-v17 .sociality-create-button {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+  }
+}
