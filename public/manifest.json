@@ -1,0 +1,19 @@
+{
+  "name": "SOCIALITY",
+  "short_name": "SOCIALITY",
+  "description": "Partage, découvre et échange dans ton univers.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,85 +1,43 @@
-import { db, json, currentUser } from "../../../../lib/server/sociality.js";
-import { getSocialityFiles, isUuid } from "../../../../lib/server/sociality-storage.js";
+import { currentUser, json, query, sameOrigin, canAccessMedia } from '../../../../lib/social';
+import { createDownloadUrl, deleteStoredObject } from '../../../../lib/media-storage';
 
-export const dynamic = "force-dynamic";
-export const runtime = "nodejs";
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request, context) {
+  const user = await currentUser();
+  if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
   const { id } = await context.params;
-  if (!isUuid(id)) return json({ ok: false, error: "Fichier introuvable." }, 404);
-
   try {
-    return await db(async (client) => {
-      const user = await currentUser(request, client);
-      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-
-      const result = await client.query(
-        `SELECT m.object_key
-           FROM sociality_media_assets m
-          WHERE m.id = $1::text
-            AND m.status = 'ready'
-            AND (
-              m.owner_id = $2::text
-              OR EXISTS (
-                SELECT 1 FROM sociality_users u
-                 WHERE u.avatar_url = '/api/media/' || m.id::text
-                    OR u.profile_banner_url = '/api/media/' || m.id::text
-              )
-              OR EXISTS (
-                SELECT 1 FROM sociality_posts p
-                 WHERE p.author_id::text = m.owner_id
-                   AND p.status = 'published'
-                   AND p.deleted_at IS NULL
-                   AND p.media_ids ? m.id::text
-                   AND (
-                     p.visibility = 'public'
-                     OR (p.visibility = 'followers' AND EXISTS (
-                       SELECT 1 FROM sociality_follows f
-                        WHERE f.follower_id::text = $2::text AND f.following_id::text = p.author_id::text
-                     ))
-                   )
-              )
-              OR EXISTS (
-                SELECT 1 FROM sociality_stories s
-                 WHERE s.author_id::text = m.owner_id
-                   AND s.media_id = m.id
-                   AND s.expires_at > NOW()
-                   AND (
-                     s.author_id::text = $2::text
-                     OR s.audience = 'public'
-                     OR (s.audience = 'followers' AND EXISTS (
-                       SELECT 1 FROM sociality_follows f
-                        WHERE f.follower_id::text = $2::text AND f.following_id::text = s.author_id::text
-                     ))
-                   )
-              )
-              OR EXISTS (
-                SELECT 1 FROM sociality_messages msg
-                JOIN sociality_conversation_members cm ON cm.conversation_id::text = msg.conversation_id::text
-                 WHERE msg.media_id::text = m.id::text AND cm.user_id::text = $2::text
-              )
-            )
-          LIMIT 1`,
-        [id, user.id],
-      );
-      if (!result.rows[0]) return json({ ok: false, error: "Fichier introuvable." }, 404);
-
-      const signedUrl = await getSocialityFiles().url(result.rows[0].object_key, { expiresIn: 300 });
-      return new Response(null, {
-        status: 302,
-        headers: {
-          Location: signedUrl,
-          "Cache-Control": "private, no-store, max-age=0",
-          "Referrer-Policy": "no-referrer",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    });
+    const asset = await canAccessMedia({ query: (sql, params) => query(sql, params) }, id, user.user_id || user.id);
+    if (!asset) return json({ ok: false, error: 'Média introuvable ou inaccessible.' }, 404);
+    const url = await createDownloadUrl(asset.storage_key);
+    return Response.redirect(url, 302);
   } catch (error) {
-    console.error("SOCIALITY_MEDIA_READ_FAILED", {
-      code: error?.code || "UNKNOWN",
-      message: String(error?.message || error).slice(0, 250),
-    });
-    return json({ ok: false, error: "Lecture du média momentanément indisponible." }, 503);
+    console.error('MEDIA_READ_FAILED', { code: error?.name || 'UNKNOWN' });
+    return json({ ok: false, error: 'Média indisponible.' }, 503);
+  }
+}
+
+export async function DELETE(request, context) {
+  if (!sameOrigin(request)) return json({ ok: false, error: 'Origine refusée.' }, 403);
+  const user = await currentUser();
+  if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
+  const { id } = await context.params;
+  try {
+    const found = await query('SELECT * FROM media_assets WHERE id=$1 AND owner_id=$2', [id, user.user_id || user.id]);
+    const asset = found.rows[0];
+    if (!asset) return json({ ok: false, error: 'Média introuvable.' }, 404);
+    const references = await query(
+      `SELECT EXISTS(SELECT 1 FROM post_media WHERE media_asset_id=$1)
+        OR EXISTS(SELECT 1 FROM stories WHERE media_asset_id=$1)
+        OR EXISTS(SELECT 1 FROM messages WHERE media_asset_id=$1)
+        OR EXISTS(SELECT 1 FROM users WHERE avatar_url=$2 OR cover_url=$2) AS used`, [id,`/api/media/${id}`]);
+    if (references.rows[0]?.used) return json({ ok: false, error: 'Ce média est déjà utilisé.' }, 409);
+    if (asset.status === 'ready') await deleteStoredObject(asset.storage_key);
+    await query('DELETE FROM media_assets WHERE id=$1 AND owner_id=$2', [id, user.user_id || user.id]);
+    return json({ ok: true });
+  } catch {
+    return json({ ok: false, error: 'Suppression du média impossible.' }, 503);
   }
 }

@@ -1,80 +1,60 @@
-import { randomUUID } from "node:crypto";
-import { db, json, currentUser } from "../../../../../lib/server/sociality.js";
-import { sameOriginRequest } from "../../../../../lib/server/sociality-storage.js";
-import { getProfilePrivacyContexts, redactProfilePerson } from "../../../../../lib/server/profile-privacy.js";
-import { canonicalSocialityPostId } from "../../../../../lib/server/sociality-post-ids.js";
-
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
-async function visiblePost(client, postId, viewerId) {
-  const result = await client.query(
-    `SELECT p.id FROM public.sociality_posts p JOIN public.sociality_users u ON u.id=p.author_id
-      WHERE p.id::text=$1 AND p.status='published' AND p.deleted_at IS NULL
-        AND (COALESCE(u.is_private,FALSE)=FALSE OR p.author_id::text=$2
-          OR ($2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows accepted_private_follow WHERE accepted_private_follow.follower_id::text=$2 AND accepted_private_follow.following_id::text=p.author_id::text)))
-        AND (p.visibility='public' OR p.author_id::text=$2
-          OR (p.visibility='followers' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_follows f WHERE f.follower_id::text=$2 AND f.following_id::text=p.author_id::text))
-          OR (p.visibility='close_friends' AND $2<>'' AND EXISTS (SELECT 1 FROM public.sociality_close_friends cf WHERE cf.owner_id::text=p.author_id::text AND cf.friend_id::text=$2)))
-      LIMIT 1`, [String(postId), String(viewerId || "")]);
-  return result.rows[0] || null;
-}
+import { randomUUID } from 'node:crypto';
+import { currentUser, json, query, withTransaction, sameOrigin, canViewPost, notify } from '../../../../../lib/social';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request, context) {
+  const user = await currentUser();
+  if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
+  const { id } = await context.params;
   try {
-    const { id: rawId } = await context.params;
-    const id = canonicalSocialityPostId(rawId);
-    return await db(async (client) => {
-      const viewer = await currentUser(request, client).catch(() => null);
-      if (!await visiblePost(client, id, viewer?.id || "")) return json({ ok: false, error: "Publication introuvable ou inaccessible." }, 404);
-      const result = await client.query(
-        `SELECT c.id,c.post_id,c.author_id,c.parent_comment_id,c.content,c.created_at,
-                u.username,u.display_name,u.avatar_url
-           FROM public.sociality_comments c
-           JOIN public.sociality_users u ON u.id=c.author_id
-          WHERE c.post_id=$1 AND u.status='active' AND COALESCE(c.moderation_hidden,FALSE)=FALSE
-          ORDER BY c.created_at ASC LIMIT 100`, [id]);
-      const privacyByAuthor = await getProfilePrivacyContexts(client, viewer?.id || null, result.rows.map((row) => row.author_id));
-      const comments = result.rows.map((row) => {
-        const privacy = privacyByAuthor.get(String(row.author_id));
-        if (!privacy) return row;
-        const safeAuthor = redactProfilePerson({ id: row.author_id, username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }, privacy);
-        return { ...row, username: safeAuthor.username, display_name: safeAuthor.display_name, avatar_url: safeAuthor.avatar_url };
-      });
-      return json({ ok: true, comments });
-    });
-  } catch (error) {
-    console.error('SOCIALITY_COMMENTS_GET_FAILED', { code: error?.code || 'UNKNOWN' });
-    return json({ ok: false, error: "Commentaires indisponibles." }, 503);
+    if (!await canViewPost({ query }, id, user.user_id || user.id)) return json({ ok: false, error: 'Publication introuvable.' }, 404);
+    const result = await query(
+      `SELECT c.id,c.post_id,c.parent_id,c.content,c.created_at,c.updated_at,
+              u.id AS author_id,u.username,u.display_name,u.avatar_url,
+              EXISTS(SELECT 1 FROM comment_reactions cr WHERE cr.comment_id=c.id AND cr.user_id=$2) AS liked_by_me,
+              (SELECT COUNT(*)::int FROM comment_reactions cr WHERE cr.comment_id=c.id) AS likes_count
+         FROM comments c JOIN users u ON u.id=c.author_id
+        WHERE c.post_id=$1 AND c.deleted_at IS NULL ORDER BY c.created_at ASC LIMIT 200`,
+      [id, user.user_id || user.id],
+    );
+    return json({ ok: true, comments: result.rows });
+  } catch {
+    return json({ ok: false, error: 'Commentaires indisponibles.' }, 503);
   }
 }
 
 export async function POST(request, context) {
-  if (!sameOriginRequest(request)) return json({ ok: false, error: "Origine de requête refusée." }, 403);
+  if (!sameOrigin(request)) return json({ ok: false, error: 'Origine refusée.' }, 403);
+  const user = await currentUser();
+  if (!user) return json({ ok: false, error: 'Connexion requise.' }, 401);
+  const { id } = await context.params;
   try {
-    const { id: rawId } = await context.params;
-    const id = canonicalSocialityPostId(rawId);
     const body = await request.json();
-    const content = String(body?.content || "").trim();
-    const parentCommentId = body?.parentCommentId ? String(body.parentCommentId) : null;
-    if (!content || content.length > 2000 || (parentCommentId && !/^[a-z0-9_-]{1,128}$/i.test(parentCommentId))) return json({ ok: false, error: "Commentaire invalide." }, 400);
-    return await db(async (client) => {
-      const user = await currentUser(request, client);
-      if (!user) return json({ ok: false, error: "Connexion requise." }, 401);
-      if (!await visiblePost(client, id, user.id)) return json({ ok: false, error: "Publication introuvable ou inaccessible." }, 404);
-      if (parentCommentId) {
-        const parent = await client.query(
-          `SELECT id FROM public.sociality_comments WHERE id::text=$1 AND post_id::text=$2 AND parent_comment_id IS NULL LIMIT 1`,
-          [parentCommentId, String(id)]);
-        if (!parent.rows.length) return json({ ok: false, error: "Commentaire parent introuvable ou réponse imbriquée non autorisée." }, 404);
+    const content = String(body?.content || '').trim();
+    const parentId = body?.parentId || null;
+    if (!content || content.length > 2000) return json({ ok: false, error: 'Commentaire invalide.' }, 400);
+    const comment = await withTransaction(async (client) => {
+      const post = await canViewPost(client, id, user.user_id || user.id);
+      if (!post) return null;
+      if (parentId) {
+        const parent = await client.query('SELECT id FROM comments WHERE id=$1 AND post_id=$2 AND parent_id IS NULL AND deleted_at IS NULL', [parentId, id]);
+        if (!parent.rows.length) throw Object.assign(new Error('Commentaire parent introuvable.'), { status: 400 });
       }
+      const commentId = randomUUID();
       const result = await client.query(
-        `INSERT INTO public.sociality_comments(id,post_id,author_id,parent_comment_id,content)
-         VALUES($1,$2,$3,$4,$5) RETURNING *`, [randomUUID(), id, user.id, parentCommentId, content]);
-      return json({ ok: true, comment: result.rows[0] }, 201);
+        `INSERT INTO comments(id,post_id,author_id,parent_id,content) VALUES($1,$2,$3,$4,$5)
+         RETURNING id,post_id,parent_id,content,created_at`,
+        [commentId, id, user.user_id || user.id, parentId, content],
+      );
+      const count = await client.query('SELECT COUNT(*)::int AS total FROM comments WHERE post_id=$1 AND deleted_at IS NULL', [id]);
+      await client.query('UPDATE posts SET comments_count=$1 WHERE id=$2', [count.rows[0].total, id]);
+      await notify(client, post.author_id, user.user_id || user.id, 'comment', 'post', id, 'a commenté votre publication.');
+      return result.rows[0];
     });
+    if (!comment) return json({ ok: false, error: 'Publication introuvable.' }, 404);
+    return json({ ok: true, comment: { ...comment, username: user.username, display_name: user.display_name, avatar_url: user.avatar_url } }, 201);
   } catch (error) {
-    console.error('SOCIALITY_COMMENT_CREATE_FAILED', { code: error?.code || 'UNKNOWN' });
-    return json({ ok: false, error: "Commentaire impossible." }, 503);
+    if (error.status) return json({ ok: false, error: error.message }, error.status);
+    return json({ ok: false, error: 'Envoi du commentaire impossible.' }, 503);
   }
 }
