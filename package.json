@@ -2,39 +2,59 @@
   "name": "sociality",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/check-sociality-v1.mjs && node scripts/check-sociality-v1-build-fix.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint",
     "db:migrate": "node scripts/migrate.js",
-    "prebuild": "node scripts/check-sociality-v1.mjs",
-    "check:v1": "node scripts/check-sociality-v1.mjs"
+    "check:v1": "node scripts/check-sociality-v1.mjs && node scripts/check-sociality-v1-build-fix.mjs"
   },
   "dependencies": {
-    "next": "^15.1.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "pg": "^8.13.1",
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@cloudflare/workers-response-store": "^1.2.0",
+    "@noble/hashes": "2.4.0",
+    "@vinext/cloudflare": "^1.4.0",
+    "next": "16.4.6",
+    "pg": "^8.16.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "vinext": "^1.4.6",
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-presigned-post": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
+    "@neon/config": "^1.14.9",
+    "@neon/env": "^2.1.12",
+    "files-sdk": "^3.2.1",
     "bcryptjs": "^2.4.3",
     "jose": "^5.9.6",
     "uuid": "^11.0.3",
     "zod": "^3.24.1",
     "date-fns": "^4.1.0",
     "lucide-react": "^0.468.0",
-    "clsx": "^2.1.1",
-    "@aws-sdk/client-s3": "^3.750.0",
-    "@aws-sdk/s3-request-presigner": "^3.750.0"
+    "clsx": "^2.1.1"
   },
   "devDependencies": {
-    "tailwindcss": "^3.4.16",
-    "postcss": "^8.4.49",
-    "autoprefixer": "^10.4.20",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^15.1.0"
+    "@capacitor/cli": "^8.6.2",
+    "@cloudflare/vite-plugin": "^2.0.0-rc.3",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-rsc": "^0.5.39",
+    "cf": "^1.0.0-rc.3",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "vite": "^8.3.0"
   },
-  "engines": {
-    "node": ">=20"
-  },
-  "type": "module"
+  "allowScripts": {
+    "workerd@1.20261119.1": true
+  }
 }

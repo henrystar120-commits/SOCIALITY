@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../../tailwind.config.js";
 
 :root{--background:#090b10;--foreground:#f8fafc;--card:#111318;--border:rgba(255,255,255,.08);--primary:#38bdf8}
 *{box-sizing:border-box;padding:0;margin:0}

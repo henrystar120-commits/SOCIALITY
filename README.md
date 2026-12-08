@@ -55,12 +55,19 @@ Cette version part de `Sociality-v1-Clean-Foundation` et reprend les besoins de 
 
 ## Stack
 
-- Next.js 15 App Router
+- Next.js 16 App Router
 - React 19
-- Tailwind CSS 3
+- Tailwind CSS 4
 - PostgreSQL / Neon
 - `pg`, `bcryptjs`, `jose`, `zod`
 - AWS SDK S3 pour l'API compatible de Neon Object Storage
+
+
+## Correctif Vercel inclus
+
+Le correctif traite les erreurs de compilation `Can't resolve '@noble/hashes/pbkdf2.js'`, `Can't resolve '@noble/hashes/sha2.js'`, `Can't resolve 'files-sdk'` et `Can't resolve 'files-sdk/neon'`. Ces imports existent encore dans les modules serveur SOCIALITY conservés dans le dépôt principal ; ils sont désormais déclarés comme dépendances directes dans le `package.json` fusionné. Le paquet utilise également le jeu de dépendances Next.js 16 / React 19 du dépôt principal et cible Node.js 22.x.
+
+Le dépôt principal possède déjà un `package-lock.json`. Conserve ce fichier pendant l’application de ce patch : le `npm install` utilisé par le déploiement Vercel le resynchronise avec les dépendances ajoutées. Ne remplace pas le lockfile par un lockfile incomplet généré hors ligne.
 
 ## Installation et déploiement
 
@@ -134,7 +141,7 @@ Le site peut s'ouvrir sans stockage configuré, mais les uploads retourneront un
 - Ajoute `DATABASE_URL`, `JWT_SECRET` et les variables du stockage.
 - Déploie.
 
-Node.js 20 ou supérieur est requis.
+Node.js 22.x est la version ciblée par le dépôt. Vercel doit utiliser Node.js 22.x, pas une version majeure choisie automatiquement.
 
 ### 6. Donner le rôle administrateur
 
@@ -176,6 +183,8 @@ Toutes les routes utilisent les sessions SOCIALITY ; les actions d'écriture exi
 npm run check:v1
 npm run build
 ```
+
+Le contrôle `prebuild` vérifie aussi que les dépendances critiques du dépôt principal sont présentes (`@noble/hashes` et `files-sdk`). Le CSS de la V1 utilise le point d’entrée Tailwind 4 (`@import "tailwindcss"`) et le plugin PostCSS `@tailwindcss/postcss`.
 
 `check:v1` vérifie la présence des routes, composants et migrations obligatoires. `build` exécute ce contrôle automatiquement avant Next.js.
 

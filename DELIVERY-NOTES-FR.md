@@ -24,3 +24,12 @@
 
 ## Contrôles non exécutés
 Le téléchargement npm a échoué dans l'environnement de préparation (résolution DNS `EAI_AGAIN` vers registry.npmjs.org). Par conséquent, `npm install`, `next build` et un test d'intégration réel avec Neon/Object Storage n'ont pas pu être exécutés ici. Le projet contient les scripts nécessaires pour les exécuter après installation dans ton environnement.
+
+
+## Correctif du build Vercel
+
+Le `package.json` V1 précédent ne déclarait pas toutes les dépendances des modules de serveur historiques encore présents dans le dépôt SOCIALITY. Les quatre résolutions de modules signalées par Vercel sont corrigées en déclarant `@noble/hashes` et `files-sdk` directement. La version Node est fixée à `22.x` pour empêcher le saut automatique vers Node 26. Le projet conserve Next.js 16 / React 19 de l’archive principale. Le PostCSS et le CSS sont harmonisés avec Tailwind 4.
+
+**Lockfile :** ne pas supprimer ni remplacer le `package-lock.json` principal pendant l’application du patch. Le déploiement courant utilise `npm install`, qui réconcilie automatiquement le lockfile avec le nouveau `package.json`.
+
+**Limite de vérification :** l’installation npm complète et le build Vercel distant n’ont pas pu être exécutés dans cet environnement (résolution réseau npm indisponible). Le contrôle statique de livraison est inclus dans `prebuild`.
