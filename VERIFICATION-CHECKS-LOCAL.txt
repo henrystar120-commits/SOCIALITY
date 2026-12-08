@@ -1,0 +1,526 @@
+
+> nouveau-reseau@0.1.0 check:sociality
+> node scripts/cleanup-v1-contamination.mjs && node scripts/check-vercel-runtime.mjs && node scripts/check-sociality-integrity.mjs && node scripts/check-sociality-identity-v41.mjs && node scripts/check-algo-core-v44.mjs && node scripts/check-sociality-media-v45.mjs && node scripts/check-algo-conversation-v46.mjs && node scripts/check-sociality-reels-v47.mjs && node scripts/check-sociality-beta-v1.mjs && node scripts/check-sociality-video-v48.mjs && node scripts/check-sociality-beta-launch-v49.mjs && node scripts/check-sociality-unified-beta-v50.mjs && node scripts/check-sociality-capabilities-v51.mjs && node scripts/check-sociality-media-upload-v53.mjs && node scripts/check-sociality-feed-sync-v62.mjs && node scripts/check-sociality-storage-confirm-v63.mjs && node scripts/check-sociality-build-repair-v64.mjs && node scripts/check-sociality-feed-sync-v65.mjs && node scripts/check-sociality-intro-mobile-v66.mjs && node scripts/check-sociality-media-performance-v58.mjs && node scripts/check-sociality-video-hd-v59.mjs && node scripts/check-sociality-media-cleanup-v67.mjs && node scripts/check-sociality-first-run-fullscreen-v68.mjs && node scripts/check-sociality-account-moderation-v69.mjs && node scripts/check-sociality-qwen-premium-v70.mjs && node scripts/check-sociality-topbar-v70-refresh.mjs && node scripts/check-sociality-mobile-native-v1.mjs && node scripts/check-sociality-mobile-native-v2.mjs && node scripts/check-sociality-cinematic-intro-v70.mjs && node scripts/check-sociality-post-delete-photo-editor-v70.mjs && node scripts/check-sociality-core-repair-v70.mjs && node scripts/check-sociality-mobile-unified-v72.mjs && node scripts/check-sociality-identity-badges-v73.mjs && node scripts/check-sociality-hardening-v74.mjs && node scripts/check-sociality-release-integrity-v75.mjs && node scripts/check-sociality-full-coverage-v76.mjs && node scripts/check-sociality-session-messaging-v80.mjs && node scripts/check-sociality-authenticated-bootstrap-v81.mjs && node scripts/check-sociality-navigation-premium-v82.mjs && node scripts/check-sociality-mobile-da-v83.mjs
+
+SOCIALITY_RECOVERY_CLEANUP: aucun artefact V1 isolé détecté.
+SOCIALITY_VERCEL_CHECK: OK — 86 points d’entrée serveur contrôlés, 84 routes API configurées en Node.js, 0 route(s) ajustée(s).
+SOCIALITY_INTEGRITY_CHECK: OK — flux sans faux contenus, API PostgreSQL, déconnexion, permissions de messagerie, concurrence et styles V24 contrôlés.
+OK — Migration tables
+OK — Additive schema
+OK — Account categories
+OK — Identity distinctions
+OK — Role-derived staff markers
+OK — Authenticated admin API
+OK — Reserved badge protection
+OK — Official account type protection
+OK — No role assignment from badge API
+OK — CSRF origin check
+OK — Bootstrap double confirmation
+OK — Bootstrap transaction lock
+OK — Badge UI
+OK — V40 video feed preserved
+OK — Identity admin panel
+OK — Visual classes
+OK — Author role propagation
+SOCIALITY_SIS_V41_CHECK: OK — 17 vérifications structurelles réussies.
+ALGO CORE V44 CHECK: OK — intentions, contexte, connaissances de secours, mémoire Neon, préférences, retours, lab super-admin, moteur de recommandations conservé et migration contrôlés.
+SOCIALITY_MEDIA_V45_CHECK: OK — dépendances Neon/S3, tickets signés, URL présignées et routes vidéo cohérents.
+OK — Version ALGO CORE V46 conversationnelle
+OK — Salutations familières reconnues
+OK — Question de bien-être reconnue
+OK — Réponse de bien-être nuancée reconnue
+OK — Conversation légère reconnue
+OK — Ouverture de discussion reconnue
+OK — Formules de départ reconnues
+OK — Rires et emojis reconnus
+OK — Remerciement et compliment reconnus
+OK — Réponse de salutation naturelle composée
+OK — Profil utilisé sans exposer de données sensibles
+OK — Relance de conversation réciproque
+OK — Réponse de small talk développée
+OK — Invitation à poursuivre l'échange
+OK — Réponse courte oui rattachée à la question précédente
+OK — Réponse courte non rattachée à la question précédente
+OK — Mémoire de dialogue utilisée dans la réponse courte
+OK — Sujet conservé sur un suivi bref
+OK — Recherche de connaissance fiable conservée
+OK — Calcul simple conservé
+OK — Aucun fournisseur IA externe requis par le moteur conversationnel
+ALGO_CONVERSATION_V46_CHECK: OK — conversation courante, contexte, connaissances et calculs contrôlés.
+SOCIALITY_REELS_V47_CHECK: OK — route vidéo, visibilité, récupération et prévention de la régression d'affichage contrôlées.
+SOCIALITY_BETA_V1_CHECK: OK — publication vidéo raccordée, médias Neon, notes sombres, manifest PWA, icônes et service worker contrôlés.
+SOCIALITY_VIDEO_V48_CHECK: OK — migration, file durable, FFmpeg/HLS, accès Premium, Reels, suivi créateur, commandes admin et audit vérifiés.
+SOCIALITY_BETA_LAUNCH_V49_CHECK: OK — API, pagination Réels, lecture progressive, worker H.264/AAC, installation PWA et centre de retours contrôlés.
+OK  single primary feed navigation
+OK  composer available on every main feed
+OK  discovery remains a separate destination
+OK  profile links and customization persisted
+OK  mutual-follow feed filter
+OK  Reels desktop/mobile back navigation
+OK  server-validated account type
+OK  same-origin profile write
+OK  official account type protected
+OK  student account classification
+OK  compact recognition display
+OK  device-aware PWA installation guide
+OK  private API responses are not cached
+OK  V48 video queue worker retained
+OK  V49 beta feedback system retained
+OK  V50 migration present
+OK  health endpoint reports feature readiness
+SOCIALITY UNIFIED BETA V50: 17/17 static checks passed.
+OK  V51 migration exists and is additive
+OK  V51 migration is wrapped in transaction and checks prerequisites
+OK  Message requests have a persisted three-message cap
+OK  Recipient request actions are server-authorized and transactional
+OK  Incoming pending requests are separated from normal inbox
+OK  Profile privacy endpoints support per-field choices
+OK  Profile privacy is enforced in main profile, search, feed, Reels and relation surfaces
+OK  Follow mutations enforce same-origin and respect account blocks
+OK  Story question responses do not leak private responder profile fields
+OK  Reel likes, comments, saves and shares call server APIs
+OK  Comment replies validate the parent belongs to same post
+OK  Watermark export uses an asynchronous job and FFmpeg drawtext
+OK  Watermarked export is stored as an attachment without editing source
+OK  Creator owns the download permission switch
+OK  Premium checkout fails closed without an actual payment provider
+OK  Ad campaigns are drafts/review only with delivery disabled
+OK  ALGO native model is an internal Transformer with no trained checkpoint claim
+OK  ALGO inference requires internal model checkpoint and secret
+OK  ALGO memory requires explicit consent
+OK  Both video workers are exposed through package scripts
+SOCIALITY_CAPABILITIES_V51: OK (20/20 static assertions).
+OK direct post-media upload endpoint exists
+OK signed upload URLs are created server-side
+OK images and videos are both accepted
+OK per-file and total-size limits are enforced
+OK uploaded objects are checked by delayed HEAD, exact size, and binary signature
+OK post row and media rows are committed in one transaction
+OK abort preserves already-published media
+OK upload tickets bind owner, post, object key, MIME and size
+OK normal composer uses prepare / direct PUT / complete
+OK normal composer aborts orphaned uploads on failure
+OK media posts use the direct-upload endpoint before the legacy text-only form path
+SOCIALITY_MEDIA_UPLOAD_V53: 11/11 checks passed.
+SOCIALITY V62 source checks: 32/32 passed
+OK shared delayed verifier is exported
+OK verifier performs HEAD
+OK verifier reads binary prefix
+OK verifier validates actual media signature
+OK verifier uses bounded retry/backoff
+OK photo/video composer imports delayed verifier
+OK photo/video completion awaits delayed verifier
+OK video upload imports delayed verifier
+OK video completion awaits delayed verifier
+OK inconclusive Neon visibility preserves uploaded objects for retry
+SOCIALITY V63 STORAGE CONFIRM: 10/10 passed
+OK Video Studio awaits the actual publication callback
+OK Video Studio validates the server-confirmed post before reporting success
+OK Video Studio exposes a publish callback prop
+OK Main application connects Video Studio to publishStudioVideo
+OK Feed health endpoint exists and is dynamic Node.js
+OK Feed health endpoint checks missing relations and columns
+OK Feed health endpoint is admin-protected
+OK Existing V1 build gate still verifies awaited publication
+SOCIALITY_BUILD_REPAIR_V64_CHECK: OK — 8/8 checks passed.
+OK V1 publication gate remains in prebuild
+OK V49 launch gate remains in prebuild
+OK V62 feed synchronization gate remains in prebuild
+OK V63 upload-confirmation gate remains in prebuild
+OK V64 Studio/build gate remains in prebuild
+OK V65 media direct-stream gate is included in prebuild
+OK Presigned GET helper exists
+OK Video read route authorizes viewer before building redirect
+OK Progressive MP4 is checked in object storage before redirect
+OK Progressive MP4 redirects to the signed object URL
+OK Range requests remain validated before redirect
+OK Fallback streaming remains available when signing fails
+OK Original media route uses a signed redirect
+OK V1 gate still tests awaited Studio publication
+OK V49 gate tests direct MP4 redirect
+OK V62 source checks retained
+OK V63 storage retry checks retained
+OK V64 build gate retained
+OK Studio still awaits real server publication
+OK Admin feed health endpoint remains present
+SOCIALITY_FEED_SYNC_V65: 20/20 checks passed
+OK — Welcome screen is mounted for authenticated first runs
+OK — Cinematic intro has timed automatic transition plus accessible skip
+OK — Intro completion is account-scoped and persisted
+OK — ALGO presenter keeps explicit navigation and a skip-to-setup path
+OK — ALGO presenter covers profiles, Reels, creation and account controls
+OK — Interest choices match the eight supported onboarding categories
+OK — Usage style choices match server validation
+OK — Interests and onboarding status are included in appearance sync
+OK — ALGO recommendation interests are persisted through the existing API
+OK — Existing appearance preferences route accepts onboarding properties
+OK — Loading screen is an accessible busy state
+OK — Loading and intro use custom animated crowns
+OK — ALGO face is animated in the guided tour
+OK — New refinement stylesheet is imported
+OK — Responsive mobile rules exist
+OK — Mobile bottom navigation respects safe areas and touch targets
+OK — Mobile backdrop workload is reduced
+OK — Reduced-motion preference is respected
+OK — ALGO tour offers optional French browser voice without an external provider
+OK — New check is included in prebuild
+OK — New check is included in the manual SOCIALITY check command
+SOCIALITY_INTRO_MOBILE_V66_CHECK: 21/21
+OK New photo uploads are resized to a 1600px maximum and encoded as WebP
+OK Image optimization keeps the original when browser conversion fails or is larger
+OK Image processing is sequential to avoid concurrent bitmap memory spikes
+OK Feed video sources are attached lazily and use preload none
+OK Only one feed video is allowed to autoplay at once
+OK Failed compatible MP4 playback falls back to the original uploaded video
+OK Feed resumes visible video after the browser tab becomes visible
+OK Feed polls server only while a new video is queued or processing
+OK Direct publication route queues standard video jobs in the same DB transaction
+OK Direct publication response includes current processing status and compatible URL
+OK Legacy multipart publication route also queues standard video jobs
+OK Main feed uses the completed lightweight MP4 derivative when available
+OK Reels keep their previous completed derivative while a new job is pending
+OK Video stream authorization also selects the last completed derivative during re-encoding
+OK Unprocessed older videos can be queued in safe batches of ten
+OK Completed videos can be re-encoded in standard lightweight mode
+OK Admin UI exposes a batch action for older videos
+OK Admin UI exposes per-video lightweight re-optimization
+OK Standard HLS reaches Full HD 1080p; Premium can reach 1440p
+OK Standard video encoding skips costly denoise/sharpen filters
+OK Progressive MP4 preserves up to 1920px Full HD when source permits
+OK Stream route serves progressive MP4 using byte ranges and long-lived private cache
+OK Client mapper prefers compatible MP4 URLs for ordinary feed playback
+OK Presigned original media downloads use short private browser caching with cookie variance
+OK V58 quality check is wired into prebuild and project checks
+SOCIALITY_MEDIA_PERFORMANCE_V58: 25/25 checks passed.
+OK V59 worker version is deployed in source
+OK Standard HLS can reach 1080p without upscaling; Premium can reach 1440p
+OK Progressive MP4 keeps up to 1920px on its longest edge
+OK Cancellation removes only the deterministic processed-job prefix
+OK Original uploaded video is never overwritten by the transcode
+OK Admin can enqueue up to ten unprocessed videos
+OK Admin can re-encode completed videos
+OK Direct media publishing queues video jobs in the same transaction
+OK Post soft-delete requests cancellation without deleting original objects
+OK Presigned GET supports private cache policy
+SOCIALITY_VIDEO_HD_V59: 10/10 checks passed.
+OK deleteProcessedVideoObjects is exported
+OK S3 list/delete commands are imported
+OK processed cleanup validates a single five-part job prefix
+OK processed cleanup deletes only objects under the validated prefix
+OK processed cleanup paginates object listing
+OK original media namespace is not used by processed cleanup
+OK existing global purge route uses the exported helper
+OK V67 check is wired into prebuild
+OK V67 check is wired into project-wide checks
+OK all named imports from sociality-media.js resolve
+SOCIALITY_MEDIA_CLEANUP_V67_CHECK: 10/10 checks passed; 0 unresolved media imports.
+OK — React DOM portal is imported
+OK — Fullscreen portal mounts into document.body
+OK — Fullscreen portal locks and restores page scrolling
+OK — Brand intro is rendered through the fullscreen portal
+OK — ALGO first-run guide is rendered through the fullscreen portal
+OK — Intro overlay covers the viewport and escapes width constraints
+OK — ALGO panel fills the viewport instead of a 700px card
+OK — Intro heading contrast is explicitly dark on pearl background
+OK — Mobile guide layout remains responsive with safe-area handling
+OK — Feed video stage preserves the natural portrait/landscape video proportions
+OK — Previous first-run experience and ALGO onboarding remain intact
+OK — All earlier feed/storage/build checks remain in prebuild
+OK — V68 check is included in prebuild and manual project checks
+SOCIALITY_FIRST_RUN_FULLSCREEN_V68_CHECK: 13/13
+OK — V69 migration is additive, transactional and replay-safe
+OK — First-run account type and privacy controls remain independent in the compact setup
+OK — First-run completion is persisted server-side
+OK — Profile privacy is editable and mapped to the client
+OK — Private accounts create cancellable follow requests
+OK — Incoming follow requests can be accepted or rejected by their recipient
+OK — User reports support accounts, posts, video, Reels and comments
+OK — Moderation API enforces server roles and same-origin writes
+OK — Moderation can remove video/post content, suspend, ban and restore accounts
+OK — Sanctions are audited and have a server-side expiry
+OK — Admin UI exposes the dedicated moderation centre
+OK — Account reporting and comment reporting are wired to the client UI
+OK — Kawaii ALGO face and the lock icon exist
+OK — Mobile first-run, account view and moderation receive dedicated layouts
+OK — V69 integrity check is wired into prebuild and project checks
+SOCIALITY_ACCOUNT_MODERATION_V69_CHECK: 15/15
+✅ Qwen 3.8 Flash est le modèle par défaut configurable
+✅ La clé API reste côté serveur et ne sort pas du statut public
+✅ Le statut ne lance aucun appel réseau payant
+✅ L’appel OpenAI-compatible utilise /chat/completions
+✅ La clé est transmise uniquement dans Authorization Bearer
+✅ Les souvenirs personnels sont exclus par défaut
+✅ L’historique envoyé est limité aux 8 messages les plus récents
+✅ La réponse Qwen est bien normalisée pour ALGO
+✅ Les URL non HTTPS / hôtes hors liste sont refusés
+✅ Le mode automatique conserve ALGO local si aucune clé n’est configurée
+✅ L’API ALGO exige le consentement par compte avant tout appel Qwen
+✅ La route de statut expose l’accord utilisateur sans révéler la clé
+✅ Les préférences Neon conservent le choix Qwen opt-in
+✅ Le centre ALGO propose un accord explicite et révocable
+✅ Le panneau Premium affiche V51 et le statut de paiement
+✅ Le backend Premium ne simule aucune configuration de paiement
+✅ V51 crée les durées d’abonnement sans inventer de prix
+
+SOCIALITY V70 : 17/17 contrôles réussis.
+PASS  global header component exists
+PASS  brand is a home link
+PASS  main navigation has home, discover and reels
+PASS  desktop search keeps live search flow
+PASS  Ctrl/Command+K shortcut is implemented
+PASS  create action uses existing create hub
+PASS  message unread count remains connected
+PASS  notifications panel remains accessible
+PASS  account menu includes Ton Centre and F&T ID
+PASS  account menu includes customization, settings and Premium
+PASS  logout still requires a confirmation and server action
+PASS  logout icon exists
+PASS  topbar stylesheet is loaded by app layout
+PASS  mobile breakpoints are present
+PASS  tablet and desktop breakpoints are present
+PASS  full-screen Reels mode remains unobstructed
+PASS  reduced-motion preference is respected
+PASS  obsolete cluttered header markup is removed
+
+SOCIALITY V70 TOPBAR REFRESH: 18/18 checks passed.
+SOCIALITY MOBILE NATIVE V1 — 17/17 contrôles réussis
+✓ La feuille CSS mobile est syntaxiquement analysable
+✓ La feuille mobile est chargée après les styles V70
+✓ Le shell utilise la base native V1 ou sa révision V2
+✓ Le conteneur et le contenu principal ont des points de contrôle responsive
+✓ Le bloc de gestion du compte est ciblé séparément
+✓ La ligne identité du profil est optimisée pour téléphone
+✓ Les contrôles de fil sont adaptés aux petits écrans
+✓ Un vrai layout téléphone existe
+✓ Les très petits écrans ont des règles dédiées
+✓ Les tablettes et appareils pliables ont un layout dédié
+✓ Les encoches et zones système sont prises en compte
+✓ La navigation tactile utilise cinq zones équilibrées
+✓ Le texte du compte ne peut plus être écrasé entre les boutons
+✓ L’identité du profil est structurée en deux colonnes sur téléphone
+✓ ALGO dispose d’un espace mobile plein écran
+✓ La navigation normale reste masquée dans le lecteur Réels
+✓ La commande de contrôle mobile est déclarée
+PASS  V2 stylesheet is imported exactly once
+PASS  application shell declares native-v2 mode
+PASS  chat-open state is exposed on the shell
+PASS  VisualViewport resize and scroll are observed
+PASS  chat pane uses dedicated mobile hook
+PASS  chat composer keeps real send handler
+PASS  chat input exposes mobile keyboard semantics
+PASS  external profile identity has responsive hooks
+PASS  external profile stats keep real server-derived counts
+PASS  own profile stats retain all four real metrics
+PASS  follow action remains connected to existing handler
+PASS  message action opens existing conversation handler
+PASS  mobile destinations include home, discover, notifications and profile
+PASS  mobile dock items are placed inside the five-column grid
+PASS  mobile dock has no fabricated notification marker
+PASS  message notes strip can be hidden in focused chat
+PASS  mobile rules include small-screen and tablet breakpoints
+PASS  safe areas are applied to mobile navigation and composer
+PASS  mobile chat follows visual viewport dimensions
+PASS  desktop dock items remain the desktop presentation
+PASS  reduced-motion preference is respected
+PASS  V2 CSS is not appended to global desktop breakpoint selectors
+PASS  npm script check:mobile:native:v2 exists
+
+23/23 checks passed
+PASS  cinematic stylesheet is imported once
+PASS  first-run intro has three timed scenes
+PASS  intro automatically transitions after the cinematic sequence
+PASS  intro includes an immediate skip action
+PASS  original sound is optional and persisted on this device
+PASS  intro respects reduced-motion preferences
+PASS  ALGO keeps the existing AlgoFace component
+PASS  ALGO has three concise presenter scripts
+PASS  ALGO voice remains user-initiated
+PASS  setup keeps interests, use style, account type and privacy
+PASS  skip path reaches the compact setup step
+PASS  empty-interest setup is allowed with neutral recommendations
+PASS  first-run completion markers remain account-scoped for authenticated users
+PASS  settings contain a replay action
+PASS  replaying the presentation never rewrites account preferences
+PASS  ALGO expressions react while its optional voice is speaking
+PASS  presenter speech has a visual typewriter reveal and cursor
+PASS  mobile cinematic layout has safe-area and compact breakpoints
+PASS  ALGO presenter and preference panels have responsive rules
+PASS  new validation command is registered
+
+20/20 checks passed
+PASS Client deletion calls the authenticated server DELETE route
+PASS Deletion does not depend exclusively on the stale client own flag
+PASS Owner matching is case-insensitive in the server-post mapper
+PASS Deleting state prevents repeated clicks
+PASS Successful deletion removes feed, Reels, profile and Discover copies
+PASS Already-absent posts are treated as idempotent success and stale cards are removed
+PASS Delete action is present in the publication menu
+PASS Delete action is also present in the profile-post detail
+PASS Owned Reels expose a delete action wired to the post deletion handler
+PASS Video deletion is handled through the same post-media cleanup path
+PASS Route authenticates before mutation and checks database ownership
+PASS Delete route hides the post with an idempotent tombstone
+PASS Original media storage keys are collected before deletion
+PASS Processed video derivatives are limited to exact per-job prefixes
+PASS Storage deletion treats already-missing objects as success
+PASS Media rows are kept when storage cleanup is pending
+PASS Post media rows are removed only after successful object cleanup
+PASS Photo editor media reads are authorized through the existing media endpoint
+PASS Photo-edit prepare endpoint validates session, ownership, image MIME and size
+PASS Photo-edit upload uses a signed server-created upload URL and ticket
+PASS Photo-edit completion verifies uploaded bytes before database linking
+PASS Photo edits preserve the existing media row and position
+PASS Old image object is deleted only after the new media reference commits
+PASS Photo editor offers filters, crop, rotation and image adjustments
+PASS Photo editor is mounted into the SOCIALITY application
+PASS Photo edit menu is available for owned image media
+PASS Edited image uploads and refreshes all local surfaces
+
+SOCIALITY POST DELETE + PHOTO EDITOR V70: 27/27 checks passed
+OK Search compares UUID identifiers as text without uuid/text operator mismatch
+OK Search accepts a username typed with the @ prefix
+OK Search preflights its required schema
+OK Follow reads and writes preflight migrations
+OK Follow inserts are idempotent
+OK Follower list joins tolerate UUID/TEXT identifier differences
+OK Conversation creation opens locally before its best-effort list refresh
+OK Conversation list exposes schema readiness instead of generic empty data
+OK Conversation participant joins normalize cross-table identifiers
+OK Message history still works when optional message-assets table is absent
+OK Text messages are not forced through a TEXT-only cast for media_id
+OK Message routes validate schema requirements
+OK Message membership checks normalize identifier types
+OK A duplicate deletion of a missing post returns idempotent success
+OK Stale deleted post cleanup removes feed, profile, Discover, Reel, and reaction state
+OK Old POST_NOT_FOUND responses remove stale cards instead of asking user to refresh
+OK Undefined feed-cache writer is no longer called
+OK Core schema diagnostic declares migration hints
+OK Migration runner allows V35 to create post-media storage before validating V51/V62
+OK V70 message compatibility migration preserves existing media_id type
+OK Discover preflights the schema and surfaces missing relations/columns
+OK Discover media and creator joins normalize TEXT/UUID identifiers
+OK Message request participants are joined using normalized identifiers
+OK Message request list preflights the actual messaging schema
+OK Follow request routes preflight V69/V70 schema before reading
+OK Profile privacy field joins normalize user identifiers
+
+SOCIALITY CORE REPAIR V70: 26/26
+PASS  mobile V1 stylesheet remains loaded
+PASS  mobile V2 stylesheet remains loaded
+PASS  V72 corrective stylesheet is loaded exactly once
+PASS  shared PC navigation retains Accueil, Réels, Messages and Profil
+PASS  desktop dock items have a dedicated selector
+PASS  mobile dock items have a dedicated selector
+PASS  mobile-only destination group is hidden on phones
+PASS  PC destination group is explicitly enabled on phones
+PASS  phone dock keeps five columns and a central create action
+PASS  PC navigation items receive phone-sized touch and label styling
+PASS  narrow menu quick links are arranged in two columns
+PASS  mobile dock labels stay compact on very narrow phones
+PASS  desktop dock visibility is preserved at tablet/desktop widths
+PASS  native mobile layout mode remains present
+
+14/14 checks passed
+PASS identityBadgesForUser is exported
+PASS badge helper accepts DB and API user field formats
+PASS badge values are filtered and deduplicated
+PASS auth-me response passes through safeUser
+PASS login route imports the shared social server module
+PASS safeUser returns identity badges as an array
+SOCIALITY V73 IDENTITY BADGES: 6/6
+PASS profile privacy helper exists and resolves per-user visibility
+PASS private profile fields are redacted by a dedicated helper
+PASS post deletion requires a verified authenticated user
+PASS post deletion uses a transaction
+PASS media deletion verifies ownership before removal
+PASS follow mutations require same-origin validation
+PASS message writes verify membership and block state
+SOCIALITY V74 HARDENING: 7/7
+PASS all checker scripts referenced by prebuild/check:sociality exist
+PASS project declares Node 22 runtime
+PASS Next production build command is defined
+PASS service worker has a versioned cache namespace
+PASS public wallpaper directory is present
+PASS package scripts are not empty
+SOCIALITY V75 RELEASE INTEGRITY: 6/6
+PASS API route exists: src/app/api/auth/me/route.js
+PASS API route exists: src/app/api/auth/login/route.js
+PASS API route exists: src/app/api/auth/logout/route.js
+PASS API route exists: src/app/api/posts/route.js
+PASS API route exists: src/app/api/posts/[id]/route.js
+PASS API route exists: src/app/api/posts/[id]/reaction/route.js
+PASS API route exists: src/app/api/posts/[id]/comments/route.js
+PASS API route exists: src/app/api/follows/route.js
+PASS API route exists: src/app/api/follow-requests/route.js
+PASS API route exists: src/app/api/conversations/route.js
+PASS API route exists: src/app/api/conversations/[id]/messages/route.js
+PASS API route exists: src/app/api/message-requests/route.js
+PASS API route exists: src/app/api/stories/route.js
+PASS API route exists: src/app/api/reels/route.js
+PASS API route exists: src/app/api/discover/route.js
+PASS API route exists: src/app/api/users/[username]/route.js
+PASS API route exists: src/app/api/profile/media/[mediaId]/route.js
+PASS shared server auth exports currentUser
+PASS shared schema preflight helper exists
+PASS message and follow schema descriptors exist
+SOCIALITY V76 FULL COVERAGE: 20/20
+PASS session cookie has a single canonical name
+PASS currentUser hashes and looks up the received session token
+PASS session lookup enforces expiry and active account status
+PASS auth-me route maps confirmed user response
+PASS conversation reads preflight messaging schema before queries
+PASS conversation operations require an authenticated user
+PASS message operations verify conversation membership
+PASS message writes check blocked users and message requests
+PASS follow operations preflight follow schema and authenticate
+PASS core schema declares auth, messaging and follow prerequisites
+SOCIALITY V80 SESSION/MESSAGING: 10/10
+PASS auth state is based on successful /api/auth/me result
+PASS authenticated state is committed before optional storage access
+PASS active-account localStorage read is guarded
+PASS active-account localStorage write is guarded
+PASS post-auth bootstrap errors cannot downgrade a confirmed session
+PASS unavailable status is assigned only in the unconfirmed-auth branch
+PASS service-worker cache namespace is V81+ current release
+SOCIALITY_AUTH_BOOTSTRAP_V81: 7/7 checks passed.
+PASS topbar primary navigation contains Discover
+PASS topbar primary navigation no longer duplicates Home
+PASS topbar primary navigation no longer duplicates Reels
+PASS startConversation navigates before waiting for API
+PASS Messages error state is declared before it is used
+PASS startConversation clears the modal and prepares Messages view
+PASS Discover creator cards provide a direct Message action
+PASS Discover post cards provide a direct Message action
+PASS Premium toolkit includes 14 actionable module cards
+PASS Premium information request opens authenticated in-app support
+PASS No personal phone number is exposed in the public app
+PASS Premium request does not process or activate payment
+PASS Premium shortcuts use implemented destinations
+PASS service-worker cache namespace is bumped for V82
+SOCIALITY_NAVIGATION_PREMIUM_V82: 14/14 checks passed.
+OK Fond 2 is the default wallpaper
+OK Nine provided backgrounds exist
+OK All nine backgrounds are accepted by the wallpaper selector
+OK Post stale-item reconciliation is wired
+OK Local posts do not call server reactions/comments
+OK Scheduled posts are explicitly labelled local-only instead of pretending to publish server-side
+OK Discover messaging opens the chat pane immediately
+OK Discover message button is explicit
+OK ALGO has full-screen state and a Return control
+OK ALGO has practical navigation intents
+OK Mobile profile avatar uses fixed footprint
+OK F&T ID exposes official product association preferences
+OK F&T ID does not claim real SSO without a central backend
+OK Mobile DA stylesheet is imported after previous UI layers
+OK ALGO hides shared navigation when open
+OK Video editor has mobile responsive layout rules
+OK Image optimizer remains restricted to image uploads
+OK Original video upload route remains present
+OK Post actions normalize legacy post-prefixed IDs
+OK All post action API routes normalize incoming IDs
+OK PWA statically caches only the public wallpaper gallery
+OK Reels hide the main site header and dock
+OK Fond 2 is not labelled as City Night
+OK Service worker has V83 cache version
+
+SOCIALITY V83 CHECKS: 24/24 passed
