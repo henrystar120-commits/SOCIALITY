@@ -1,0 +1,9 @@
+SOCIALITY V109 — fichiers à déposer à la racine du dépôt
+
+MODIFIÉ
+src/app/layout.js
+
+NOUVEAU
+src/app/sociality-nextgen-v109.css
+README-SOCIALITY-V109-GITHUB-FR.md
+FILES_INCLUDED_V109.txt

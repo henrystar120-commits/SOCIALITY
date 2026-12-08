@@ -10,6 +10,7 @@ import "./sociality-mobile-native-v2.css";
 import "./sociality-mobile-unified-v72.css";
 import "./sociality-mobile-da-v83.css";
 import "./sociality-professional-glass-v108.css";
+import "./sociality-nextgen-v109.css";
 import PwaInstallPrompt from "./pwa-install-prompt.jsx";
 
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#080a0e" };
@@ -18,8 +19,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata = {
-  title: "SOCIALITY — Le lien en version plus humaine",
-  description: "Connecte-toi au monde, partage tes moments et crée tes connexions.",
+  title: "SOCIALITY — More than social. It's your world.",
+  description: "SOCIALITY réunit créateurs, communautés, vidéos et conversations dans un même univers social.",
   applicationName: "SOCIALITY",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

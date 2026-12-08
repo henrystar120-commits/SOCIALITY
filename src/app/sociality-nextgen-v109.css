@@ -1,0 +1,182 @@
+/* SOCIALITY V109 — finishing layer for the existing SOCIALITY interface.
+   This file only refines presentation; it does not replace app components or APIs. */
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) {
+  --sociality-v109-radius: 18px;
+  --sociality-v109-shadow: 0 8px 26px rgba(10, 13, 18, .14);
+  --sociality-v109-divider: rgba(235, 238, 242, .13);
+  min-width: 0;
+}
+
+/* Keep the main experience centered and prevent nested content from widening it. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-content-layout,
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-main-content {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Feed cards: calm graphite surfaces with a clear content hierarchy. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post {
+  color: #f1f3f5 !important;
+  background: rgba(48, 54, 62, .78) !important;
+  border: 1px solid rgba(232, 236, 241, .14) !important;
+  border-radius: var(--sociality-v109-radius) !important;
+  box-shadow: var(--sociality-v109-shadow) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(112%);
+  backdrop-filter: blur(16px) saturate(112%);
+  transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease !important;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post :is(p, span, button) {
+  text-shadow: none;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post > div:first-of-type {
+  min-width: 0;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post .sociality-post-video-wrap,
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post > div.relative.mx-3 {
+  overflow: hidden;
+  border-radius: 15px;
+  background: rgba(12, 15, 19, .38);
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post .sociality-post-video-wrap video,
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post > div.relative.mx-3 img {
+  display: block;
+  max-width: 100%;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post [class*="absolute right-0 top-10"] {
+  color: #eef0f3 !important;
+  background: rgba(38, 43, 50, .96) !important;
+  border-color: rgba(238, 241, 244, .16) !important;
+  box-shadow: 0 14px 34px rgba(8, 10, 13, .28) !important;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-following-panel {
+  background: rgba(52, 59, 67, .78) !important;
+  border-color: rgba(236, 239, 243, .16) !important;
+  box-shadow: var(--sociality-v109-shadow) !important;
+}
+
+/* Quiet dividers separate actions without turning every control into a pill. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post :is(hr, [class*="border-t"], [class*="border-b"]) {
+  border-color: var(--sociality-v109-divider) !important;
+}
+
+/* Menus, dialogs and form fields use the same neutral material language. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) :is([role="menu"], [role="dialog"], .sociality-note-modal) {
+  border-color: rgba(235, 238, 242, .16) !important;
+  box-shadow: 0 18px 52px rgba(8, 10, 13, .25) !important;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main :is(input, textarea, select) {
+  border-radius: 11px;
+  outline-offset: 2px;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main :is(input, textarea, select):focus-visible {
+  border-color: rgba(224, 229, 235, .58) !important;
+  box-shadow: 0 0 0 3px rgba(225, 230, 236, .11) !important;
+}
+
+/* The active feed tab stays obvious without a bright artificial accent. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-tab[aria-selected="true"] {
+  color: #252a30 !important;
+  background: rgba(232, 235, 239, .94) !important;
+  border: 1px solid rgba(255, 255, 255, .42) !important;
+}
+
+/* The pale glass navigation keeps enough contrast over the graphite canvas. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-global-header {
+  background: rgba(218, 223, 229, .68) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(138%);
+  backdrop-filter: blur(28px) saturate(138%);
+}
+
+.sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 {
+  background: rgba(218, 223, 229, .68) !important;
+  border-color: rgba(255, 255, 255, .62) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(142%) !important;
+  backdrop-filter: blur(30px) saturate(142%) !important;
+}
+
+/* Respect the user's light appearance choice instead of forcing dark controls. */
+.sociality-shell.sociality-professional-ui[data-visual-tone="light"]:not([data-page="Réels"]) {
+  color-scheme: light;
+  color: #20252b !important;
+  --ui-page: #eef0f2;
+  --ui-surface: rgba(255, 255, 255, .78);
+  --ui-raised: rgba(255, 255, 255, .92);
+  --ui-text: #20252b;
+  --ui-muted: #68717c;
+  --ui-border: rgba(39, 46, 54, .13);
+  --adaptive-surface: rgba(255, 255, 255, .78);
+  --adaptive-raised: rgba(255, 255, 255, .92);
+  --adaptive-ink: #20252b;
+  --adaptive-muted: #68717c;
+  --adaptive-border: rgba(39, 46, 54, .13);
+  background-color: #eef0f2 !important;
+  background-image: linear-gradient(180deg, #f6f7f8 0%, #eef0f2 56%, #e8ebee 100%) !important;
+}
+
+.sociality-shell.sociality-professional-ui[data-visual-tone="light"]:not([data-page="Réels"]) main :is(section, article, aside > section) {
+  color: #20252b !important;
+  background-color: rgba(255, 255, 255, .76) !important;
+  border-color: rgba(39, 46, 54, .13) !important;
+  box-shadow: 0 8px 26px rgba(27, 34, 42, .07) !important;
+}
+
+.sociality-shell.sociality-professional-ui[data-visual-tone="light"]:not([data-page="Réels"]) .sociality-feed-post {
+  color: #20252b !important;
+  background: rgba(255, 255, 255, .79) !important;
+  border-color: rgba(39, 46, 54, .13) !important;
+  box-shadow: 0 8px 26px rgba(27, 34, 42, .07) !important;
+}
+
+.sociality-shell.sociality-professional-ui[data-visual-tone="light"]:not([data-page="Réels"]) .sociality-feed-post :is(p, span) {
+  color: inherit;
+}
+
+.sociality-shell.sociality-professional-ui[data-visual-tone="light"]:not([data-page="Réels"]) main :is(input, textarea, select) {
+  color: #20252b !important;
+  background: rgba(255, 255, 255, .84) !important;
+  border-color: rgba(39, 46, 54, .16) !important;
+}
+
+/* Small-screen refinements: no horizontal drift, comfortable tap targets. */
+@media (max-width: 640px) {
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-content-layout {
+    padding-inline: 10px !important;
+  }
+
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post {
+    border-radius: 16px !important;
+  }
+
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post > div:first-of-type {
+    gap: 10px;
+  }
+
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-feed-post img {
+    max-width: 100%;
+  }
+
+  .sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 {
+    bottom: calc(7px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]),
+  .sociality-shell.sociality-professional-ui:not([data-page="Réels"]) * {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
