@@ -1,46 +1,57 @@
-# SOCIALITY — restauration de l'ancienne application + réparation interne
+# SOCIALITY — restauration de l'ancienne interface + réparation interne
 
-Cette livraison repart du ZIP principal `SOCIALITY-main (8).zip`. Elle conserve l'application SOCIALITY historique et rétablit son fonctionnement avec son propre backend et son propre schéma Neon.
+## Ce correctif fait exactement quoi
 
-## Ce qui est conservé
+Cette mise à jour raccorde le système interne à l'application SOCIALITY historique. Elle ne remplace pas SOCIALITY par le starter autonome V1. Elle restaure les fichiers historiques qui ont été écrasés par le starter et conserve l'architecture Neon `sociality_*`.
 
-- L'interface et l'expérience utilisateur originales : page principale, connexion/inscription, navigation PC/mobile, profils, Discover, Réels, stories, messagerie, Premium, ALGO, PWA et administration.
-- Les routes API SOCIALITY existantes et leurs contrôles d'accès.
-- Les tables historiques `sociality_users`, `sociality_sessions`, `sociality_posts`, `sociality_follows`, `sociality_conversations`, etc.
-- Les migrations et les styles de la version principale.
+**L'interface originale reste la référence.** Le grand `src/app/page.js`, les styles, le layout, les écrans de connexion, la navigation PC/mobile, Discover, Reels, Stories, la messagerie, Premium, ALGO, les profils et le centre d'administration sont restaurés depuis `SOCIALITY-main (8).zip`.
 
-Aucun fichier original de l'archive principale n'a été supprimé. Les 482 fichiers originaux sont présents ; seuls `package.json` (scripts de nettoyage et de vérification) et ce `README.md` (consignes de restauration) ont été adaptés. Six fichiers complémentaires assurent la compatibilité, le nettoyage et la documentation.
+## Corrections correspondant aux erreurs Vercel
 
-## Comment le nouveau correctif est relié
+Le contrôle Vercel signalait dix régressions. Le patch restaure les fichiers historiques qui corrigent ces points :
 
-Le starter autonome `SOCIALITY V1 COMPLETE` utilisait un deuxième schéma (`users`, `sessions`, `posts`, `conversations`) et son propre système d'authentification. Le copier par-dessus SOCIALITY aurait fait apparaître une base vide aux utilisateurs et remplacé l'interface historique.
+1. Le fil et les Stories démarrent sans données fictives.
+2. Le fil recharge les publications via `/api/posts`.
+3. Les Stories rechargent les données via `/api/stories`.
+4. La déconnexion appelle `/api/auth/logout` côté serveur.
+5. Les réactions sérialisent les écritures concurrentes avec un verrou PostgreSQL transactionnel.
+6. Les abonnements sont protégés contre les écritures concurrentes.
+7. La création des conversations directes évite les doublons concurrents.
+8. L'API messages vérifie l'appartenance à la conversation avant lecture/écriture.
+9. Les styles historiques `sociality-v24.css` sont réimportés.
+10. Les routes/API d'authentification, profils, publications, stories, notifications et administration natives sont restaurées.
 
-Cette livraison ne lance donc pas deux systèmes parallèles. Elle garde les services internes natifs de SOCIALITY, qui couvrent déjà les publications, réactions, commentaires, stories, abonnements, messagerie, notifications, médias et administration, avec les permissions et règles de confidentialité du projet principal.
+Un alias `/api/feed` est également fourni pour rediriger vers le handler SOCIALITY historique `/api/posts`. Il n'utilise pas une autre base.
 
-Un alias `/api/feed` est ajouté pour les clients qui utilisent le nom de route V1 ; il délègue à `/api/posts` et utilise les tables `sociality_*`. Les API historiques restent la source de vérité.
+## Pourquoi les anciens comptes semblaient avoir disparu
 
-## Comptes et base Neon — lire avant déploiement
+Le starter V1 utilise des tables génériques comme `users` et `sessions`. L'application historique utilise `sociality_users` et `sociality_sessions`. Lorsqu'on remplace les API historiques par celles du starter, le code peut regarder dans une table vide et donner l'impression que les comptes ont été supprimés.
 
-- La livraison ne contient aucune migration destructive et n'exécute aucune commande SQL sur Neon.
-- Elle ne crée pas de nouvelle base et ne bascule pas l'authentification vers une table `users` vide.
-- **Ne lance pas** les migrations du starter autonome `001_initial_schema.sql` et `002_social_platform.sql` sur la base Neon historique.
-- Ne supprime, ne réinitialise et ne remplace pas les tables `sociality_*`.
-- Si le projet Neon et sa branche de production n'ont pas été supprimés ou réinitialisés, les comptes historiques doivent toujours être dans `sociality_users`. Une reconnexion peut être nécessaire après le changement de cookie de session.
+Le patch revient à l'authentification historique et à ses tables. Les migrations V1 inspectées ne contiennent pas de `DROP` ni de `TRUNCATE` des tables historiques. **Je ne peux toutefois pas lire ta base Neon de production depuis ce ZIP**, donc je ne peux pas certifier l'état réel des lignes. Si les données `sociality_users` existent encore, elles seront à nouveau utilisées par l'application restaurée. Il peut être nécessaire de te reconnecter avec ton ancien identifiant et ton mot de passe.
 
-Le fichier `CHECK-ANCIENS-COMPTES-READONLY.sql` est une vérification strictement en lecture seule ; il n'est pas nécessaire de l'exécuter pour déployer.
+## Très important — ne touche pas à Neon
 
-## Déploiement GitHub / Vercel
+- Ne lance pas `migrations/001_initial_schema.sql` ou `migrations/002_social_platform.sql` du starter V1.
+- Ne supprime ni ne renomme les tables `sociality_*`.
+- Ne réinitialise pas la base ou la branche Neon.
+- Ne change pas les variables d'environnement Vercel/Neon.
+- Ce patch n'exécute aucune migration et ne modifie aucune donnée.
 
-1. Décompresser cette archive.
-2. Téléverser **le contenu de l'archive** à la racine du dépôt `henrystar120-commits/SOCIALITY`, branche `main` (les chemins doivent commencer par `src/`, `scripts/`, `migrations/`, etc., et non par un dossier parent).
-3. Remplacer les fichiers de mêmes chemins et valider le commit.
-4. Garder les variables d'environnement Vercel/Neon actuelles ; ne pas créer de nouvelle base pour cette livraison.
-5. Laisser Vercel installer et compiler le projet.
+Le fichier `CHECK-ANCIENS-COMPTES-READONLY.sql` est facultatif et strictement en lecture seule. Ne l'exécute que si tu veux vérifier la présence des tables et le nombre de comptes.
 
-Le projet cible Node.js `22.x`. Le hook `prebuild` retire uniquement les chemins identifiés comme propres au starter V1, puis exécute les vérifications de cohérence SOCIALITY. Il ne touche pas à Neon ni aux tables de comptes.
+## Déploiement GitHub — moins de 100 fichiers
+
+1. Télécharge et décompresse cette archive.
+2. Ouvre le dépôt `henrystar120-commits/SOCIALITY`, branche `main`.
+3. Choisis **Add file → Upload files**.
+4. Glisse le contenu décompressé en gardant exactement les chemins `src/...`, `scripts/...` et les fichiers racine. N'envoie pas un dossier parent.
+5. Accepte le remplacement des fichiers de mêmes noms et commit.
+6. Laisse Vercel lancer le déploiement.
+
+Cette archive est un patch d'overlay : elle ne demande pas de supprimer les autres fichiers du dépôt. Elle est composée de moins de 100 fichiers. Le `package-lock.json` est restauré en cohérence avec le `package.json` historique ; laisse Vercel faire l'installation habituelle.
 
 ## Vérifications
 
-`npm run check:sociality` a été exécuté localement sur cette archive et tous les contrôles statiques disponibles sont passés, y compris les vérifications des routes API, de l'authentification, de la messagerie, des médias, de l'identité, de la modération, de Premium et de la navigation mobile.
+La chaîne `npm run check:sociality` a été exécutée sur la base originale avec le nettoyage V1 et le correctif de compatibilité. Les contrôles statiques historiques V41 à V83, y compris le test d'intégrité qui échouait dans tes logs, sont passés.
 
-Le build Next.js de production et une connexion réelle à Neon/Vercel ne peuvent pas être certifiés hors de ton environnement de déploiement. Le résultat Vercel restera le test final.
+Le build Next.js complet et la connexion réelle à Neon/Vercel ne sont pas certifiés ici : seul le prochain déploiement peut les confirmer.

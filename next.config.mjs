@@ -1,17 +1,20 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // PostgreSQL is loaded only by server routes and must stay external.
+  // SOCIALITY utilise des routes API dynamiques et authentifiées.
+  // Le pilote PostgreSQL reste externe au bundling Next.js.
   serverExternalPackages: ['pg'],
-  images: {
-    remotePatterns: [
-      { protocol: 'https', hostname: '**' },
-      { protocol: 'http', hostname: 'localhost' },
-    ],
-  },
-  // Keep the runtime behavior used by the SOCIALITY repository baseline.
+
+  // Configuration du cache Next.js.
   cacheComponents: false,
+
+  // Préservation de la navigation actuelle.
   partialPrefetching: false,
-  turbopack: { root: process.cwd() },
+
+  // Configuration native de Turbopack.
+  // Aucun loader CSS personnalisé : PostCSS gère Tailwind CSS.
+  turbopack: {
+    root: process.cwd(),
+  },
 };
 
 export default nextConfig;

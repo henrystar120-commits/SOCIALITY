@@ -1,9 +1,12 @@
-import { NextResponse } from 'next/server';
-import { destroySession } from '../../../../lib/auth';
-import { sameOrigin } from '../../../../lib/http';
-
+import {db,json,logoutSession,expiredCookie} from "../../../../lib/server/sociality.js";
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 export async function POST(request) {
-  if (!sameOrigin(request)) return NextResponse.json({ ok: false, error: 'Origine refusée.' }, { status: 403 });
-  await destroySession();
-  return NextResponse.json({ ok: true });
+  try {
+    await db(c=>logoutSession(request,c));
+    return json({ok:true},200,{"Set-Cookie":expiredCookie()});
+  } catch(e) {
+    console.error("LOGOUT",e?.message);
+    return json({ok:false,error:"Déconnexion indisponible."},503,{"Set-Cookie":expiredCookie()});
+  }
 }

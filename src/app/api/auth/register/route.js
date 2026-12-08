@@ -1,72 +1,184 @@
-import { NextResponse } from 'next/server';
-import { z } from 'zod';
-import { query } from '../../../../lib/db';
-import { hashPassword, createSession } from '../../../../lib/auth';
-import { cookies } from 'next/headers';
-import { sameOrigin } from '../../../../lib/http';
+import {
+  db,
+  json,
+  hashPassword,
+  createSession,
+  sessionCookie,
+  safeUser,
+  createRecordId,
+} from "../../../../lib/server/sociality.js";
 
-const schema = z.object({
-  username: z.string().min(3).max(30).regex(/^[a-zA-Z0-9_]+$/),
-  email: z.string().email(),
-  password: z.string().min(8).max(128),
-  displayName: z.string().min(1).max(80),
-});
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_PATTERN = /^[a-z0-9_.]{3,24}$/;
+
+function logRegistrationFailure(error, stage) {
+  const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+  const name = typeof error?.name === "string" ? error.name : "Error";
+  console.error("SOCIALITY_REGISTER_FAILED", {
+    stage,
+    code,
+    name,
+    column: error?.column || null,
+    constraint: error?.constraint || null,
+    table: error?.table || null,
+    message: String(error?.message || error || "Unknown error").slice(0, 350),
+  });
+  return {
+    stage,
+    code,
+    name,
+    column: error?.column || null,
+    constraint: error?.constraint || null,
+  };
+}
+
+function registrationError(error) {
+  if (error?.code === "23502" && String(error?.column || "").toLowerCase() === "email") {
+    return { status: 503, error: "La base de données impose encore une adresse e-mail." };
+  }
+  if (error?.code === "42P01") {
+    return { status: 503, error: "Une table nécessaire à l'inscription est absente de la base Sociality." };
+  }
+  if (error?.code === "42703") {
+    return { status: 503, error: "Une colonne nécessaire à l'inscription est absente de la base Sociality." };
+  }
+  if (error?.code === "23503") {
+    return { status: 503, error: "La relation entre le compte et sa session est incorrecte dans la base Sociality." };
+  }
+  if (error?.code?.startsWith?.("08") || error?.code === "57P01") {
+    return { status: 503, error: "La connexion à la base de données Sociality a échoué. Réessaie dans quelques instants." };
+  }
+  if (error?.code === "42501") {
+    return { status: 503, error: "La base de données refuse une opération nécessaire à l'inscription." };
+  }
+  return { status: 503, error: "Inscription momentanément indisponible. Le diagnostic technique a été enregistré." };
+}
 
 export async function POST(request) {
-  if (!sameOrigin(request)) return NextResponse.json({ ok: false, error: 'Origine refusée.' }, { status: 403 });
+  let body;
   try {
-    const body = await request.json();
-    const data = schema.parse(body);
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "Données d'inscription invalides." }, 400);
+  }
 
-    // Check uniqueness
-    const existing = await query(
-      `SELECT id FROM users WHERE username = $1 OR email = $2`,
-      [data.username.toLowerCase(), data.email.toLowerCase()]
-    );
-    if (existing.rows.length > 0) {
-      return NextResponse.json({ error: 'Username or email already taken' }, { status: 409 });
-    }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ ok: false, error: "Données d'inscription invalides." }, 400);
+  }
+  const rawEmail = body.email ?? body.emailAddress ?? body.mail ?? "";
+  if (rawEmail !== "" && rawEmail !== null && typeof rawEmail !== "string") {
+    return json({ ok: false, error: "Adresse e-mail invalide." }, 400);
+  }
+  const emailText = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+  const email = emailText || null;
+  const username = String(body.username ?? body.pseudo ?? "").trim().toLowerCase();
+  const displayName = String(body.displayName ?? body.fullName ?? body.name ?? "").trim();
+  const password = typeof body.password === "string" ? body.password : "";
 
-    const passwordHash = await hashPassword(data.password);
-    const { rows } = await query(
-      `INSERT INTO users (username, email, password_hash, display_name)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, username, display_name, avatar_url, role, is_verified`,
-      [data.username.toLowerCase(), data.email.toLowerCase(), passwordHash, data.displayName]
-    );
+  if (email && (!EMAIL_PATTERN.test(email) || email.length > 254)) {
+    return json({ ok: false, error: "Adresse e-mail invalide." }, 400);
+  }
+  if (!USERNAME_PATTERN.test(username)) {
+    return json({ ok: false, error: "Pseudo invalide : 3 à 24 caractères (lettres minuscules, chiffres, _ ou .)." }, 400);
+  }
+  if (displayName.length < 2 || displayName.length > 60) {
+    return json({ ok: false, error: "Le nom doit contenir entre 2 et 60 caractères." }, 400);
+  }
+  if (password.length < 10 || password.length > 128) {
+    return json({ ok: false, error: "Le mot de passe doit contenir entre 10 et 128 caractères." }, 400);
+  }
 
-    const user = rows[0];
-    const { token, expiresAt } = await createSession(
-      user.id,
-      request.headers.get('user-agent'),
-      request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip')
-    );
+  let stage = "password-hash";
+  try {
+    const passwordHash = await hashPassword(password);
+    stage = "database-connect";
 
-    const cookieStore = await cookies();
-    cookieStore.set('sociality_session', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      expires: expiresAt,
+    return await db(async (client) => {
+      let transactionOpen = false;
+      try {
+        stage = "transaction-begin";
+        await client.query("BEGIN");
+        transactionOpen = true;
+
+        stage = "duplicate-locks";
+        const lockKeys = [`sociality:username:${username}`];
+        if (email) lockKeys.push(`sociality:email:${email}`);
+        lockKeys.sort();
+        for (const lockKey of lockKeys) {
+          await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)", [lockKey]);
+        }
+
+        stage = "duplicate-check";
+        const duplicates = await client.query(
+          `SELECT
+             EXISTS (SELECT 1 FROM sociality_users WHERE LOWER(username) = $1) AS username_taken,
+             CASE WHEN $2::text IS NULL THEN FALSE
+                  ELSE EXISTS (SELECT 1 FROM sociality_users WHERE LOWER(email) = $2)
+             END AS email_taken`,
+          [username, email],
+        );
+        if (duplicates.rows[0]?.username_taken || duplicates.rows[0]?.email_taken) {
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+          return json({
+            ok: false,
+            error: duplicates.rows[0]?.username_taken
+              ? "Ce pseudo est déjà utilisé. Choisis-en un autre."
+              : "Cette adresse e-mail est déjà associée à un compte.",
+          }, 409);
+        }
+
+        stage = "insert-user";
+        const inserted = await client.query(
+          `INSERT INTO sociality_users
+             (id, email, username, display_name, password_hash, role, status)
+           VALUES ($1, $2, $3, $4, $5, 'user', 'active')
+           RETURNING id, email, username, display_name, avatar_url, bio,
+                     role, status, created_at, account_type, subscription_tier, verification_status,
+                     '[]'::json AS identity_badges`,
+          [createRecordId(), email, username, displayName, passwordHash],
+        );
+        if (!inserted.rows[0]) throw new Error("User insert returned no row");
+
+        stage = "create-session";
+        const token = await createSession(client, inserted.rows[0].id);
+        stage = "transaction-commit";
+        await client.query("COMMIT");
+        transactionOpen = false;
+        return json(
+          { ok: true, user: safeUser(inserted.rows[0]) },
+          201,
+          { "Set-Cookie": sessionCookie(token) },
+        );
+      } catch (error) {
+        if (transactionOpen) {
+          try {
+            await client.query("ROLLBACK");
+          } catch (rollbackError) {
+            console.error("SOCIALITY_REGISTER_ROLLBACK_FAILED", {
+              code: rollbackError?.code || "UNKNOWN",
+              message: String(rollbackError?.message || rollbackError).slice(0, 250),
+            });
+          }
+        }
+        throw error;
+      }
     });
-
-    return NextResponse.json({
-      ok: true,
-      user: {
-        id: user.id,
-        username: user.username,
-        displayName: user.display_name,
-        avatarUrl: user.avatar_url,
-        role: user.role,
-        isVerified: user.is_verified,
-      },
-    });
-  } catch (err) {
-    if (err.name === 'ZodError') {
-      return NextResponse.json({ error: 'Invalid data', details: err.errors }, { status: 400 });
+  } catch (error) {
+    if (error?.code === "23505") {
+      const constraint = String(error?.constraint || "").toLowerCase();
+      return json({
+        ok: false,
+        error: constraint.includes("email") && email
+          ? "Cette adresse e-mail est déjà utilisée."
+          : "Ce pseudo est déjà utilisé.",
+      }, 409);
     }
-    console.error('Register error:', err);
-    return NextResponse.json({ error: 'Registration failed' }, { status: 500 });
+    const diagnostic = logRegistrationFailure(error, stage);
+    const failure = registrationError(error);
+    return json({ ok: false, error: failure.error, diagnostic }, failure.status);
   }
 }

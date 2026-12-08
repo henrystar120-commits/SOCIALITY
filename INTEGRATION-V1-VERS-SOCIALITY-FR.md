@@ -1,7 +1,7 @@
-# Intégration fonctionnelle V1 → SOCIALITY principal
+# Intégration V1 → SOCIALITY historique
 
-Le code du starter V1 n'est volontairement pas copié tel quel dans le projet historique : il utilise `users`, `posts`, `sessions` et `conversations`, alors que l'application SOCIALITY existante utilise les tables `sociality_*`. Copier ses routes d'authentification, sa connexion PostgreSQL et ses migrations aurait recréé deux identités applicatives en parallèle.
+Le starter `SOCIALITY V1 COMPLETE` est un projet autonome avec une autre organisation de tables et un autre parcours d'authentification. Ses endpoints ne doivent pas être copiés par-dessus ceux de SOCIALITY historique.
 
-Les fonctions sociales du starter sont donc raccordées aux systèmes natifs déjà présents dans SOCIALITY. Le seul endpoint de compatibilité ajouté ici est `/api/feed`, qui réutilise exactement le handler `/api/posts`.
+La bonne intégration consiste à conserver les fonctions natives et leurs contrats de données SOCIALITY : comptes `sociality_users`, sessions `sociality_sessions`, publications `sociality_posts`, relations, médias, stories, conversations et notifications. Les routes historiques existent déjà et sont restaurées par ce correctif.
 
-Le front-end historique `src/app/page.js`, ses styles, ses écrans connexion/inscription, le shell applicatif, les outils vidéo/photo, ALGO, Premium et la navigation mobile restent ceux du projet principal. Aucun écran simplifié du starter V1 ne les remplace.
+L'interface historique est conservée. L'alias `/api/feed` appelle l'API `/api/posts` existante au lieu de créer un deuxième fil ou un deuxième schéma. Les migrations V1 ne sont pas exécutées.
