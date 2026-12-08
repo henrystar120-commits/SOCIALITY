@@ -1,0 +1,15 @@
+SOCIALITY V110 — fichiers du patch GitHub
+
+REMPLACER :
+src/app/page.js
+src/app/layout.js
+
+AJOUTER :
+src/app/sociality-nextgen-v110.css
+README-SOCIALITY-V110-INSTAGRAM-UI-FR.md
+FILES_INCLUDED_V110.txt
+
+Dépendance existante requise (fournie par V109, non dupliquée ici) :
+src/app/sociality-nextgen-v109.css
+
+Aucune migration SQL. Aucune modification de .env, de Neon, des comptes ou des routes API.

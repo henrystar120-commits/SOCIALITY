@@ -11,6 +11,7 @@ import "./sociality-mobile-unified-v72.css";
 import "./sociality-mobile-da-v83.css";
 import "./sociality-professional-glass-v108.css";
 import "./sociality-nextgen-v109.css";
+import "./sociality-nextgen-v110.css";
 import PwaInstallPrompt from "./pwa-install-prompt.jsx";
 
 export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#080a0e" };
