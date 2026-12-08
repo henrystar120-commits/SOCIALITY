@@ -1,0 +1,350 @@
+/* SOCIALITY V108 — neutral glass surfaces, calmer interactions and responsive navigation. */
+:root {
+  color-scheme: dark;
+  --sociality-glass-ink: #f2f3f5;
+  --sociality-glass-muted: #c0c4ca;
+  --sociality-glass-border: rgba(235, 238, 242, .16);
+  --sociality-glass-panel: rgba(72, 77, 85, .66);
+}
+
+html,
+body,
+html[data-sociality-theme] body:has(.sociality-shell.sociality-professional-ui) {
+  background: #30353c !important;
+}
+
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) {
+  color: var(--sociality-glass-ink) !important;
+  background: linear-gradient(180deg, #383d45 0%, #2d3239 54%, #292e35 100%) !important;
+  --ui-page: #30353c;
+  --ui-surface: rgba(72, 77, 85, .70);
+  --ui-raised: rgba(86, 91, 100, .66);
+  --ui-text: #f2f3f5;
+  --ui-muted: #c0c4ca;
+  --ui-border: rgba(235, 238, 242, .16);
+  --adaptive-surface: rgba(72, 77, 85, .70);
+  --adaptive-raised: rgba(86, 91, 100, .66);
+  --adaptive-ink: #f2f3f5;
+  --adaptive-muted: #c0c4ca;
+  --adaptive-border: rgba(235, 238, 242, .16);
+}
+
+/* The selected wallpaper remains visible through a quiet grey tint. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-global-wallpaper {
+  filter: grayscale(.28) saturate(.72) brightness(.78);
+  opacity: .76;
+}
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-global-wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(83, 89, 98, .46);
+  pointer-events: none;
+}
+
+/* Cards have a little transparency, depth and blur without excessive shine. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main section,
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main article,
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main aside > section {
+  color: var(--sociality-glass-ink) !important;
+  background-color: var(--sociality-glass-panel) !important;
+  border-color: var(--sociality-glass-border) !important;
+  box-shadow: 0 9px 26px rgba(12, 15, 19, .13) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(118%);
+  backdrop-filter: blur(18px) saturate(118%);
+}
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main :is(input, textarea, select) {
+  color: #f5f6f7 !important;
+  background: rgba(31, 35, 41, .48) !important;
+  border-color: rgba(235, 238, 242, .18) !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) main :is(input, textarea, select)::placeholder {
+  color: rgba(239, 241, 244, .58) !important;
+}
+
+/* Top bar: translucent pale grey. Background content stays visible through it. */
+.sociality-shell.sociality-professional-ui:not([data-page="Réels"]) .sociality-global-header {
+  color: #282d34 !important;
+  background: rgba(221, 225, 231, .62) !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .42) !important;
+  box-shadow: 0 5px 22px rgba(13, 17, 22, .10) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(132%);
+  backdrop-filter: blur(28px) saturate(132%);
+}
+.sociality-shell.sociality-professional-ui .sociality-header-brandmark-word,
+.sociality-shell.sociality-professional-ui .sociality-header-menu-trigger,
+.sociality-shell.sociality-professional-ui .sociality-header-nav-item,
+.sociality-shell.sociality-professional-ui .sociality-header-icon,
+.sociality-shell.sociality-professional-ui .sociality-header-account-trigger {
+  color: #333941 !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-nav-item:hover,
+.sociality-shell.sociality-professional-ui .sociality-header-nav-item.is-active,
+.sociality-shell.sociality-professional-ui .sociality-header-icon:hover,
+.sociality-shell.sociality-professional-ui .sociality-header-icon.is-active,
+.sociality-shell.sociality-professional-ui .sociality-header-account-trigger:hover,
+.sociality-shell.sociality-professional-ui .sociality-header-account-trigger.is-active,
+.sociality-shell.sociality-professional-ui .sociality-header-menu-trigger:hover {
+  color: #20252b !important;
+  background: rgba(255, 255, 255, .42) !important;
+  border-color: rgba(55, 61, 69, .10) !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-nav-item.is-active::after {
+  background: #59616b !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-search {
+  color: #59616b !important;
+  background: rgba(255, 255, 255, .38) !important;
+  border-color: rgba(55, 61, 69, .14) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.28) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-search input {
+  color: #292e35 !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-search input::placeholder,
+.sociality-shell.sociality-professional-ui .sociality-header-search kbd {
+  color: #68717c !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-search kbd {
+  border-color: rgba(55, 61, 69, .12) !important;
+  background: rgba(255,255,255,.34) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-create {
+  color: #f5f6f7 !important;
+  background: #4d545e !important;
+  border-color: rgba(39, 44, 51, .18) !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-header-create:hover {
+  background: #414851 !important;
+  box-shadow: none !important;
+}
+
+/* Bottom navigation: light smoke glass on desktop and on mobile. */
+.sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 {
+  color: #343a42 !important;
+  background: rgba(219, 223, 229, .62) !important;
+  border: 1px solid rgba(255, 255, 255, .56) !important;
+  box-shadow: 0 12px 34px rgba(10, 14, 19, .19), inset 0 1px 0 rgba(255,255,255,.50) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(138%) !important;
+  backdrop-filter: blur(30px) saturate(138%) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-dock-v17::before { border-color: rgba(255,255,255,.28) !important; }
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 button:not(.sociality-create-button) {
+  color: rgba(42, 48, 56, .76) !important;
+  border-radius: 13px !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 button:not(.sociality-create-button):hover,
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 button:not(.sociality-create-button)[aria-current="page"] {
+  color: #20252b !important;
+  background: rgba(255,255,255,.54) !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 button[aria-current="page"]::after {
+  width: 12px !important;
+  height: 2px !important;
+  background: #59616b !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-create-button {
+  width: 54px !important;
+  height: 54px !important;
+  color: #fff !important;
+  background: #4b525c !important;
+  border: 1px solid rgba(255,255,255,.56) !important;
+  box-shadow: 0 4px 13px rgba(14,18,23,.20) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-create-button:hover {
+  background: #3d444d !important;
+  box-shadow: 0 5px 15px rgba(14,18,23,.22) !important;
+}
+
+/* Feed tabs remain available; their layout is deliberately restrained. */
+.sociality-shell.sociality-professional-ui .sociality-feed-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  margin-bottom: 17px !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-tabs {
+  flex: 1 1 auto;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px !important;
+  gap: 3px !important;
+  border: 1px solid rgba(235,238,242,.15) !important;
+  border-radius: 12px !important;
+  background: rgba(45, 50, 57, .44) !important;
+  box-shadow: none !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-tab {
+  min-height: 40px;
+  padding: 0 17px !important;
+  border-radius: 9px !important;
+  color: rgba(242,244,247,.72) !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: color .15s ease, background-color .15s ease !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-tab[aria-selected="true"] {
+  color: #272d34 !important;
+  background: rgba(224,228,233,.90) !important;
+  box-shadow: 0 1px 2px rgba(12,16,20,.10) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-tab:not([aria-selected="true"]):hover {
+  color: #fff !important;
+  background: rgba(255,255,255,.08) !important;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-actions { gap: 7px !important; }
+.sociality-shell.sociality-professional-ui .sociality-feed-action {
+  min-height: 38px;
+  padding: 0 13px !important;
+  border: 1px solid rgba(235,238,242,.16) !important;
+  border-radius: 10px !important;
+  color: rgba(242,244,247,.86) !important;
+  background: rgba(67,72,80,.54) !important;
+  box-shadow: none !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  white-space: nowrap;
+}
+.sociality-shell.sociality-professional-ui .sociality-feed-action:hover:not(:disabled) {
+  color: #fff !important;
+  background: rgba(93,99,108,.68) !important;
+  border-color: rgba(245,247,249,.24) !important;
+}
+
+/* Remove the artificial neon/glow language and keep feedback subtle. */
+.sociality-shell.sociality-professional-ui::before,
+.sociality-shell.sociality-professional-ui::after { display: none !important; animation: none !important; }
+.sociality-shell.sociality-professional-ui button,
+.sociality-shell.sociality-professional-ui a {
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease !important;
+}
+.sociality-shell.sociality-professional-ui button:active { transform: translateY(1px) !important; filter: none !important; }
+.sociality-shell.sociality-professional-ui button[class*="border"]:hover { box-shadow: none !important; }
+.sociality-shell.sociality-professional-ui button:focus-visible,
+.sociality-shell.sociality-professional-ui a:focus-visible {
+  outline: 2px solid rgba(235,239,244,.82) !important;
+  outline-offset: 3px !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 767px) {
+  .sociality-shell.sociality-professional-ui .sociality-global-header-inner { min-height: 56px !important; gap: 5px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-header-primary-nav { display: none !important; }
+  .sociality-shell.sociality-professional-ui .sociality-header-search {
+    flex: 1 1 90px !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    border-radius: 10px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-header-actions { gap: 2px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-feed-controls {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px !important;
+    margin-bottom: 14px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-feed-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-feed-tab {
+    min-width: 0 !important;
+    min-height: 42px !important;
+    padding: 0 5px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-feed-actions {
+    display: flex !important;
+    justify-content: flex-end;
+    width: 100%;
+    min-width: 0;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-feed-action {
+    min-height: 36px !important;
+    padding-inline: 12px !important;
+    font-size: 10px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 {
+    width: calc(100vw - 18px) !important;
+    max-width: 520px !important;
+    min-height: 64px !important;
+    padding: 4px 6px !important;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+    border-radius: 20px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 > div.grid {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) 48px minmax(0,1fr) minmax(0,1fr) !important;
+    gap: 2px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-desktop-dock-item {
+    min-width: 0 !important;
+    min-height: 48px !important;
+    padding: 3px 1px !important;
+    gap: 1px !important;
+    border-radius: 11px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-desktop-dock-item > span:first-child {
+    width: 28px !important;
+    height: 25px !important;
+    min-height: 25px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-desktop-dock-item > span:last-child {
+    font-size: 8px !important;
+    line-height: 1 !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-create-button {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .sociality-shell.sociality-professional-ui .sociality-global-header-inner { padding-inline: 8px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-header-menu-trigger { width: 30px !important; height: 32px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-header-brandmark-word { font-size: 14px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-header-icon,
+  .sociality-shell.sociality-professional-ui .sociality-header-account-trigger {
+    width: 31px !important; min-width: 31px !important; height: 33px !important; min-height: 33px !important;
+  }
+  .sociality-shell.sociality-professional-ui .sociality-feed-action { padding-inline: 9px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 { width: calc(100vw - 12px) !important; padding-inline: 3px !important; }
+  .sociality-shell.sociality-professional-ui .sociality-dock-v17 .sociality-create-button {
+    width: 41px !important; height: 41px !important; min-width: 41px !important; min-height: 41px !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .sociality-shell.sociality-professional-ui .sociality-feed-tabs { flex: 0 1 auto; min-width: 360px; }
+  .sociality-shell.sociality-professional-ui .sociality-dock.sociality-dock-v17 { width: min(580px, calc(100vw - 40px)) !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sociality-shell.sociality-professional-ui,
+  .sociality-shell.sociality-professional-ui * {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
